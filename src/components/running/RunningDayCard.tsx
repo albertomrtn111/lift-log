@@ -1,82 +1,20 @@
-import { CalendarItem, CalendarItemKind } from '@/data/client-schedule'
+import type { CalendarItem } from '@/data/client-schedule'
 import { Card } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import {
-  Footprints,
-  Zap,
-  TrendingUp,
-  Route,
-  Moon,
-  Check,
-  ChevronRight,
-  Minus,
-  Dumbbell,
-  Gauge,
-  Shuffle
-} from 'lucide-react'
+import { Check, ChevronRight, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { getSessionVisual } from '@/components/planning/plan-visuals'
 
 interface RunningDayCardProps {
   item: CalendarItem
   onClick: () => void
 }
 
-const kindConfig: Record<CalendarItemKind, {
-  icon: React.ComponentType<{ className?: string }>
-  color: string
-  bgColor: string
-}> = {
-  cardio: {
-    icon: Footprints,
-    color: 'text-primary',
-    bgColor: 'bg-primary/10'
-  },
-  strength: {
-    icon: Dumbbell,
-    color: 'text-warning',
-    bgColor: 'bg-warning/10'
-  },
-  rest: {
-    icon: Moon,
-    color: 'text-muted-foreground',
-    bgColor: 'bg-muted'
-  },
-}
-
-// Map training types to more specific icons
-function getCardioIcon(trainingType?: string) {
-  switch (trainingType?.toLowerCase()) {
-    case 'series':
-    case 'intervals':
-    case 'hiit':
-      return { icon: Zap, color: 'text-yellow-500', bgColor: 'bg-yellow-500/10' }
-    case 'tempo':
-    case 'umbral':
-      return { icon: Gauge, color: 'text-blue-500', bgColor: 'bg-blue-500/10' }
-    case 'hybrid':
-    case 'hibrido':
-      return { icon: Dumbbell, color: 'text-purple-500', bgColor: 'bg-purple-500/10' }
-    case 'progressive':
-    case 'progresivo':
-    case 'progresivos':
-      return { icon: TrendingUp, color: 'text-indigo-500', bgColor: 'bg-indigo-500/10' }
-    case 'fartlek':
-      return { icon: Shuffle, color: 'text-pink-500', bgColor: 'bg-pink-500/10' }
-    case 'rodaje':
-    case 'tirada_larga':
-    case 'long':
-    default:
-      return { icon: Footprints, color: 'text-green-500', bgColor: 'bg-green-500/10' }
-  }
-}
-
 export function RunningDayCard({ item, onClick }: RunningDayCardProps) {
-  const config = item.kind === 'cardio'
-    ? getCardioIcon(item.trainingType)
-    : kindConfig[item.kind]
-  const Icon = config.icon
+  // Color por deporte e icono por tipo, del catálogo único (diseño §2.3)
+  const visual = getSessionVisual(item)
+  const Icon = visual.icon
   const isRest = item.kind === 'rest'
 
   return (
@@ -101,9 +39,9 @@ export function RunningDayCard({ item, onClick }: RunningDayCardProps) {
         {/* Icon */}
         <div className={cn(
           "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-          config.bgColor
+          visual.tile
         )}>
-          <Icon className={cn("h-5 w-5", config.color)} />
+          <Icon className="h-5 w-5" />
         </div>
 
         {/* Content */}

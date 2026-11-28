@@ -4,7 +4,9 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { roundToDecimals } from '@/lib/format/number'
-import { hasRenderableCardioBlocks, resolveCardioPlanForDisplay } from '@/lib/cardio/structure'
+import { CARDIO_PLAN_SELECT } from '@/lib/cardio/plan-model'
+import type { CardioPlanInput } from '@/types/cardio-plan'
+import { toCardioCalendarItem } from '@/data/client-schedule-cardio'
 import { buildSkipSet, isDaySkipped, mondayOfDate, programDayDate, programWeekOfDate } from '@/lib/training/strength-week-skips'
 import { loadStrengthSkips } from '@/lib/training/strength-week-skips-data'
 import { athleteNoteCells, isClientEditable, logFieldForColumnKey, mapRoutineColumns, nextExerciseLog } from '@/lib/training/exercise-notes'
@@ -34,12 +36,14 @@ export interface CalendarItem {
     cardioSessionId?: string
     activityType?: string
     trainingType?: string
-    description?: string // Added
+    /** Totales que cuentan como total (cardioSessionMetrics): nunca una suma parcial */
     targetDistanceKm?: number
     targetDurationMin?: number
+    /** El total de distancia es previsto o estimado: se pinta con «≈» */
+    targetDistanceApprox?: boolean
     targetPace?: string
-    coachNotes?: string
-    plannedStructure?: any  // jsonb
+    /** Fila del plan tal cual la lee la vista (cardioPlanInput para el atleta). La ficha y la tarjeta salen de aquí */
+    plan_input?: CardioPlanInput
     // Actual results (filled by client)
     actualDistanceKm?: number
     actualDurationMin?: number
@@ -212,46 +216,13 @@ export async function getClientWeeklySchedule(
     // ----- 3. Cardio sessions -----
     const { data: cardioData, error: cardioError } = await supabase
         .from('cardio_sessions')
-        .select(`
-            id, scheduled_date, activity_type, training_type, name, description,
-            target_distance_km, target_duration_min, target_pace,
-            structure, notes, planned_structure, coach_notes, is_completed,
-            actual_distance_km, actual_duration_min, actual_avg_pace,
-            rpe, feedback_notes, avg_heart_rate, max_heart_rate
-        `)
+        .select(`${CARDIO_PLAN_SELECT}, is_completed, actual_distance_km, actual_duration_min, actual_avg_pace, rpe, feedback_notes, avg_heart_rate, max_heart_rate`)
         .eq('client_id', clientId)
         .gte('scheduled_date', startStr)
         .lte('scheduled_date', endStr)
 
-    const cardioItems: CalendarItem[] = (cardioData || []).map((c: any) => {
-        const plannedStructure = resolveCardioPlanForDisplay(c)
-        const hasStructuredPlan = hasRenderableCardioBlocks(plannedStructure)
-
-        return {
-            id: c.id,
-            kind: 'cardio' as const,
-            date: c.scheduled_date,
-            title: c.name || c.structure?.trainingType || c.training_type || c.activity_type || 'Cardio',
-            subtitle: buildCardioSubtitle(c),
-            isCompleted: c.is_completed ?? false,
-            cardioSessionId: c.id,
-            activityType: c.activity_type,
-            trainingType: c.structure?.trainingType || c.training_type || undefined,
-            description: hasStructuredPlan ? undefined : c.description || c.structure?.description || c.planned_structure?.description,
-            targetDistanceKm: c.target_distance_km ? Number(c.target_distance_km) : undefined,
-            targetDurationMin: c.target_duration_min ? Number(c.target_duration_min) : undefined,
-            targetPace: c.target_pace,
-            coachNotes: c.coach_notes || c.notes, // Priority: coach_notes > notes
-            plannedStructure,
-            actualDistanceKm: c.actual_distance_km ? Number(c.actual_distance_km) : undefined,
-            actualDurationMin: c.actual_duration_min ? Number(c.actual_duration_min) : undefined,
-            actualAvgPace: c.actual_avg_pace,
-            rpe: c.rpe,
-            feedbackNotes: c.feedback_notes,
-            avgHeartRate: c.avg_heart_rate ? Number(c.avg_heart_rate) : undefined,
-            maxHeartRate: c.max_heart_rate ? Number(c.max_heart_rate) : undefined,
-        }
-    })
+    // La fila se entrega tal cual la lee la vista común (diseño §5.1)
+    const cardioItems: CalendarItem[] = (cardioData || []).map((c: any) => toCardioCalendarItem(c))
 
     // ----- 4. Combine, sort by date -----
     const allItems = [...allStrength, ...cardioItems].sort(
@@ -797,18 +768,4 @@ export async function saveTrainingCell(
     }
 
     return { success: true };
-}
-
-
-// ------------------------------------------------------------------
-// Helpers
-// ------------------------------------------------------------------
-
-function buildCardioSubtitle(c: any): string {
-    const parts: string[] = []
-    if (c.target_distance_km) parts.push(`${Number(c.target_distance_km)} km`)
-    if (c.target_duration_min) parts.push(`${Number(c.target_duration_min)} min`)
-    if (c.target_pace) parts.push(c.target_pace)
-    if (parts.length === 0 && c.description) return c.description
-    return parts.join(' · ') || c.activity_type || ''
 }

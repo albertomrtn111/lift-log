@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Sheet,
   SheetContent,
@@ -9,41 +9,59 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Card } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { CalendarItem } from '@/data/client-schedule'
+import type { CalendarItem } from '@/data/client-schedule'
 import { formatNumberForInput, roundToDecimals } from '@/lib/format/number'
-import {
-  Activity,
-  MessageSquare,
-  Save,
-  Check,
-  Clock,
-  Route as RouteIcon,
-  Dumbbell,
-  Heart
-} from 'lucide-react'
+import { Activity, Save, Check, Heart } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { hasRenderableCardioBlocks } from '@/lib/cardio/structure'
-import { resolveCardioDisplayKind } from '@/lib/cardio/display-kind'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
+import { CardioPlanView } from '@/components/cardio/CardioPlanView'
 import { toast } from 'sonner'
+
+/** Lo que el atleta registra de una sesión de cardio. La distancia va siempre en km. */
+export interface CardioLogInput {
+  actualDistanceKm?: number
+  actualDurationMin?: number
+  actualAvgPace?: string
+  rpe?: number
+  feedbackNotes?: string
+  avgHeartRate?: number
+  maxHeartRate?: number
+}
 
 interface CardioSessionDetailProps {
   item: CalendarItem | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSave: (itemId: string, data: {
-    actualDistanceKm?: number
-    actualDurationMin?: number
-    actualAvgPace?: string
-    rpe?: number
-    feedbackNotes?: string
-    avgHeartRate?: number
-    maxHeartRate?: number
-  }) => Promise<void> // Lanza si no se guardó: la ficha se queda abierta con los datos
+  onSave: (itemId: string, data: CardioLogInput) => Promise<void> // Lanza si no se guardó: la ficha se queda abierta con los datos
+}
+
+type LogSport = 'run' | 'bike' | 'swim' | 'hybrid' | 'other'
+
+// «Tu registro» según el deporte (diseño §1.2): natación en metros; híbrido con
+// tiempo total y los km de carrera como dato opcional, sin ritmo; bici con
+// velocidad o potencia; otros sin ritmo.
+const LOG_FIELDS: Record<LogSport, {
+  distanceLabel: string
+  distancePlaceholder: string
+  meters: boolean
+  timeFirst: boolean
+  pace: string | null
+  autoPace: boolean
+}> = {
+  run: { distanceLabel: 'Distancia (km)', distancePlaceholder: '8,5', meters: false, timeFirst: false, pace: 'Ritmo medio (min/km)', autoPace: true },
+  swim: { distanceLabel: 'Distancia (m)', distancePlaceholder: '1500', meters: true, timeFirst: false, pace: 'Ritmo medio (/100 m)', autoPace: true },
+  bike: { distanceLabel: 'Distancia (km)', distancePlaceholder: '40', meters: false, timeFirst: false, pace: 'Velocidad o potencia media (opcional)', autoPace: false },
+  hybrid: { distanceLabel: 'Km de carrera (opcional)', distancePlaceholder: '8', meters: false, timeFirst: true, pace: null, autoPace: false },
+  other: { distanceLabel: 'Distancia (km, opcional)', distancePlaceholder: '5', meters: false, timeFirst: true, pace: null, autoPace: false },
+}
+
+function distanceInputValue(km: number | undefined, meters: boolean) {
+  if (km == null) return ''
+  return meters ? formatNumberForInput(km * 1000, 0) : formatNumberForInput(km)
 }
 
 export function CardioSessionDetail({
@@ -52,8 +70,16 @@ export function CardioSessionDetail({
   onOpenChange,
   onSave
 }: CardioSessionDetailProps) {
+  // Lo planificado sale de la vista común: es lo mismo que ve el coach en su vista previa
+  const view = useMemo(() => {
+    if (!item || item.kind !== 'cardio') return null
+    return buildCardioSessionView(item.plan_input ?? { name: item.title, activity_type: item.activityType ?? null, training_type: item.trainingType ?? null })
+  }, [item])
+  const sport: LogSport = (view?.category.sport as LogSport | undefined) ?? 'run'
+  const fields = LOG_FIELDS[sport] ?? LOG_FIELDS.run
+
   // Pre-load values
-  const [distance, setDistance] = useState(formatNumberForInput(item?.actualDistanceKm))
+  const [distance, setDistance] = useState(distanceInputValue(item?.actualDistanceKm, fields.meters))
   const [duration, setDuration] = useState(formatNumberForInput(item?.actualDurationMin))
   const [pace, setPace] = useState(item?.actualAvgPace ?? '')
   const [rpe, setRpe] = useState<number | null>(item?.rpe ?? null)
@@ -61,29 +87,26 @@ export function CardioSessionDetail({
   const [avgHR, setAvgHR] = useState(item?.avgHeartRate?.toString() ?? '')
   const [maxHR, setMaxHR] = useState(item?.maxHeartRate?.toString() ?? '')
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const sportKind = resolveCardioDisplayKind(item?.activityType, item?.trainingType)
 
-  // Effect to auto-calculate pace when distance or duration changes
-  // Logic: Duration (min) / Distance (km) = Pace (min/km)
-  // Format: m:ss
+  // Ritmo calculado al escribir distancia y tiempo (m:ss por km o por 100 m)
   useEffect(() => {
-    if (distance && duration && !pace && sportKind !== 'bike') {
-      const d = parseFloat(distance)
-      const t = parseFloat(duration)
+    if (distance && duration && !pace && fields.autoPace) {
+      const d = parseFloat(distance.replace(',', '.'))
+      const t = parseFloat(duration.replace(',', '.'))
       if (d > 0 && t > 0) {
-        const paceDec = t / (sportKind === 'swim' ? d * 10 : d)
+        const paceDec = t / (fields.meters ? d / 100 : d)
         const pMin = Math.floor(paceDec)
         const pSec = Math.round((paceDec - pMin) * 60)
-        const pSecStr = pSec < 10 ? `0${pSec}` : `${pSec}`
-        setPace(`${pMin}:${pSecStr}`)
+        if (pSec === 60) setPace(`${pMin + 1}:00`)
+        else setPace(`${pMin}:${pSec < 10 ? `0${pSec}` : pSec}`)
       }
     }
-  }, [distance, duration, pace, sportKind])
+  }, [distance, duration, pace, fields.autoPace, fields.meters])
 
   // Reset form when item changes
   useEffect(() => {
     if (item && open) {
-      setDistance(formatNumberForInput(item.actualDistanceKm))
+      setDistance(distanceInputValue(item.actualDistanceKm, fields.meters))
       setDuration(formatNumberForInput(item.actualDurationMin))
       setPace(item.actualAvgPace ?? '')
       setRpe(item.rpe ?? null)
@@ -91,21 +114,20 @@ export function CardioSessionDetail({
       setAvgHR(item.avgHeartRate?.toString() ?? '')
       setMaxHR(item.maxHeartRate?.toString() ?? '')
     }
-  }, [item, open])
+  }, [item, open, fields.meters])
 
   if (!item) return null
 
   const isRest = item.kind === 'rest'
-  const isStrength = item.kind === 'strength'
-  const hasStructuredPlan = hasRenderableCardioBlocks(item.plannedStructure)
 
   const handleSave = async () => {
     setSaveStatus('saving')
+    const distanceValue = distance ? roundToDecimals(distance.replace(',', '.'), fields.meters ? 0 : 2) : undefined
     try {
       await onSave(item.id, {
-        actualDistanceKm: distance ? roundToDecimals(distance) : undefined,
-        actualDurationMin: duration ? roundToDecimals(duration) : undefined,
-        actualAvgPace: pace || undefined,
+        actualDistanceKm: distanceValue === undefined ? undefined : fields.meters ? roundToDecimals(distanceValue / 1000, 3) : distanceValue,
+        actualDurationMin: duration ? roundToDecimals(duration.replace(',', '.')) : undefined,
+        actualAvgPace: fields.pace ? pace || undefined : undefined,
         rpe: rpe ?? undefined,
         feedbackNotes: notes || undefined,
         avgHeartRate: avgHR ? parseInt(avgHR) : undefined,
@@ -122,6 +144,41 @@ export function CardioSessionDetail({
     }
   }
 
+  const distanceField = (
+    <div className="space-y-2">
+      <Label htmlFor="cardio-log-distance" className="text-xs">{fields.distanceLabel}</Label>
+      <Input
+        id="cardio-log-distance"
+        className="min-w-0"
+        type="number"
+        inputMode="decimal"
+        step={fields.meters ? '1' : '0.01'}
+        min="0"
+        max={fields.meters ? '20000' : '400'}
+        placeholder={fields.distancePlaceholder}
+        value={distance}
+        onChange={(e) => setDistance(e.target.value)}
+      />
+    </div>
+  )
+  const durationField = (
+    <div className="space-y-2">
+      <Label htmlFor="cardio-log-duration" className="text-xs">{sport === 'hybrid' ? 'Tiempo total (min)' : 'Tiempo (min)'}</Label>
+      <Input
+        id="cardio-log-duration"
+        className="min-w-0"
+        type="number"
+        inputMode="decimal"
+        step="0.01"
+        min="0"
+        max="999"
+        placeholder="45"
+        value={duration}
+        onChange={(e) => setDuration(e.target.value)}
+      />
+    </div>
+  )
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Sin autofoco: Radix enfocaría el primer campo del registro y en el móvil abriría el teclado al ver la sesión */}
@@ -130,92 +187,15 @@ export function CardioSessionDetail({
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <SheetHeader className="shrink-0 border-b px-5 pb-4 pl-5 pr-16 pt-[calc(env(safe-area-inset-top,0px)+1rem)] text-left">
-          <SheetTitle className="truncate text-xl">{item.title}</SheetTitle>
+          <SheetTitle className="truncate text-xl">{view?.title ?? item.title}</SheetTitle>
         </SheetHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-4 py-5 pb-28 sm:px-6">
-          {/* ── Prescribed Training (read-only) ── */}
-          <Card className="overflow-hidden border-0 shadow-sm bg-muted/20">
-            {/* Header */}
-            <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-              {isStrength ? (
-                <div className="flex items-center justify-center h-6 w-6 rounded-full bg-amber-100 dark:bg-amber-900/40">
-                  <Dumbbell className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                </div>
-              ) : (
-                <div className="flex items-center justify-center h-6 w-6 rounded-full bg-emerald-100 dark:bg-emerald-900/40">
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                </div>
-              )}
-              <h3 className="font-semibold text-sm">
-                {isStrength ? 'Entrenamiento de fuerza' : 'Entrenamiento prescrito'}
-              </h3>
-            </div>
-
-            {/* Target chips (cardio only, conditional) */}
-            {item.kind === 'cardio' && (item.targetDistanceKm || item.targetDurationMin || item.targetPace) && (
-              <div className="flex flex-wrap gap-1.5 px-4 pb-2">
-                {item.targetDistanceKm && (
-                  <Badge variant="secondary" className="gap-1 text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-0">
-                    <RouteIcon className="h-3 w-3" />
-                    {sportKind === 'swim' ? `${Math.round(item.targetDistanceKm * 1000)} m` : `${item.targetDistanceKm} km`}
-                  </Badge>
-                )}
-                {item.targetDurationMin && (
-                  <Badge variant="secondary" className="gap-1 text-xs font-medium bg-primary/10 text-primary border-0">
-                    <Clock className="h-3 w-3" />
-                    {item.targetDurationMin} min
-                  </Badge>
-                )}
-                {item.targetPace && (
-                  <Badge variant="secondary" className="gap-1 text-xs font-medium bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300 border-0">
-                    {item.targetPace} {sportKind === 'swim' ? '/100 m' : sportKind === 'bike' ? '' : '/km'}
-                  </Badge>
-                )}
-              </div>
-            )}
-
-            {/* Strength info */}
-            {isStrength && item.subtitle && (
-              <p className="text-sm text-muted-foreground px-4 pb-2">
-                Programa: {item.programName || item.subtitle}
-              </p>
-            )}
-
-            {/* Body: description + structure */}
-            <div className="px-4 pb-4 space-y-3">
-              {/* Description (main text block) */}
-              {item.description && !hasStructuredPlan && (
-                <p className="text-sm leading-relaxed whitespace-pre-line">
-                  {item.description}
-                </p>
-              )}
-
-              {item.plannedStructure && (
-                <div className="space-y-1.5">
-                  {renderStructure(item.plannedStructure)}
-                </div>
-              )}
-            </div>
-
-            {/* Coach notes — visually separated block */}
-            {item.coachNotes && (
-              <>
-                <div className="border-t border-border/40" />
-                <div className="px-4 py-3 bg-primary/5">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-                      Notas del entrenador
-                    </span>
-                  </div>
-                  <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
-                    {item.coachNotes}
-                  </p>
-                </div>
-              </>
-            )}
-          </Card>
+          {view ? (
+            <CardioPlanView view={view} showTitle={false} />
+          ) : item.subtitle ? (
+            <p className="text-sm text-muted-foreground">{item.subtitle}</p>
+          ) : null}
 
           {/* Client log (editable) - only for cardio sessions */}
           {item.kind === 'cardio' && !isRest && (
@@ -226,42 +206,20 @@ export function CardioSessionDetail({
               </h3>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label className="text-xs">Distancia (km)</Label>
-                  <Input
-                    className="min-w-0"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    placeholder="8.5"
-                    value={distance}
-                    onChange={(e) => setDistance(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs">Tiempo (min)</Label>
-                  <Input
-                    className="min-w-0"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="999"
-                    placeholder="45"
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value)}
-                  />
-                </div>
+                {fields.timeFirst ? <>{durationField}{distanceField}</> : <>{distanceField}{durationField}</>}
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-xs">{sportKind === 'swim' ? 'Ritmo medio (/100 m)' : sportKind === 'bike' ? 'Velocidad/potencia media (opcional)' : 'Ritmo medio (min/km)'}</Label>
-                <Input
-                  placeholder="5:30"
-                  value={pace}
-                  onChange={(e) => setPace(e.target.value)}
-                />
-              </div>
+              {fields.pace && (
+                <div className="space-y-2">
+                  <Label htmlFor="cardio-log-pace" className="text-xs">{fields.pace}</Label>
+                  <Input
+                    id="cardio-log-pace"
+                    placeholder={sport === 'bike' ? '28 km/h' : sport === 'swim' ? '1:55' : '5:30'}
+                    value={pace}
+                    onChange={(e) => setPace(e.target.value)}
+                  />
+                </div>
+              )}
 
               {/* ── Heart Rate divider strip ── */}
               <div className="relative -mx-4 px-4 py-3 bg-rose-50/60 dark:bg-rose-950/20 border-y border-rose-100 dark:border-rose-900/30">
@@ -273,7 +231,7 @@ export function CardioSessionDetail({
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                          <Label className="text-xs">Media (bpm)</Label>
+                          <Label className="text-xs">Media (ppm)</Label>
                           <Input
                               type="number"
                               min="40"
@@ -285,7 +243,7 @@ export function CardioSessionDetail({
                           />
                       </div>
                       <div className="space-y-1.5">
-                          <Label className="text-xs">Máxima (bpm)</Label>
+                          <Label className="text-xs">Máxima (ppm)</Label>
                           <Input
                               type="number"
                               min="40"
@@ -334,7 +292,7 @@ export function CardioSessionDetail({
           )}
         </div>
         {item.kind === 'cardio' && !isRest && (
-          <SheetFooter className="shrink-0 border-t bg-background/95 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-3 backdrop-blur sm:px-6">
+          <SheetFooter className="shrink-0 border-t bg-background px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-3 sm:px-6">
             <div className="flex w-full flex-col gap-2 sm:flex-row">
               <Button
                 variant="outline"
@@ -363,174 +321,4 @@ export function CardioSessionDetail({
       </SheetContent>
     </Sheet>
   )
-}
-
-function formatDistance(km?: number, { preferMeters = false } = {}) {
-  const value = Number(km)
-  if (!Number.isFinite(value) || value <= 0) return null
-  if (value < 1) return `${Math.round(value * 1000)} m`
-  if (preferMeters && value <= 5) return `${Math.round(value * 1000)} m`
-  if (value <= 5) return `${Number.isInteger(value) ? value : value.toFixed(1)} km`
-  return `${Number.isInteger(value) ? value : value.toFixed(1)} km`
-}
-
-function formatDuration(minutes?: number) {
-  const value = Number(minutes)
-  if (!Number.isFinite(value) || value <= 0) return null
-  return Number.isInteger(value) ? `${value}'` : `${value.toFixed(1)} min`
-}
-
-function joinClean(parts: Array<string | null | undefined>) {
-  return parts.filter(Boolean).join(' ')
-}
-
-function normalizeBlockLabel(block: any) {
-  const raw = `${block?.label || block?.name || ''}`.trim()
-  const lower = raw.toLowerCase()
-  if (lower === 'bloque principal') return 'Principal'
-  if (lower === 'vuelta a la calma' || lower === 'vuelta calma') return 'Enfriamiento'
-  if (raw) return raw
-  if (block?.type === 'warmup') return 'Calentamiento'
-  if (block?.type === 'cooldown') return 'Enfriamiento'
-  if (block?.type === 'intervals') return 'Principal'
-  if (block?.type === 'continuous') return 'Continuo'
-  return 'Bloque'
-}
-
-function describeStructuredBlock(block: any) {
-  if (block?.type === 'intervals') {
-    const sets = Number(block.sets)
-    const effort = formatDistance(block.workDistance, { preferMeters: true }) || formatDuration(block.workDuration)
-    const work = Number.isFinite(sets) && sets > 0 && effort ? `${sets} x ${effort}` : effort
-    const target = block.workTargetPace || block.workIntensity || block.workTargetHR
-    const rest = formatDistance(block.restDistance, { preferMeters: true }) || formatDuration(block.restDuration)
-    return joinClean([
-      work,
-      target ? `@ ${target}` : null,
-      block.workTargetRpe ? `RPE ${block.workTargetRpe}` : null,
-      rest ? `rec ${rest}` : null,
-      block.description,
-    ])
-  }
-
-  return joinClean([
-    formatDistance(block?.distance),
-    formatDuration(block?.duration),
-    block?.targetPace || block?.intensity,
-    block?.targetHR,
-    block?.targetRpe ? `RPE ${block.targetRpe}` : null,
-    block?.description,
-  ])
-}
-
-function renderStructuredBlocks(blocks: any[]) {
-  const rows = blocks
-    .map((block, idx) => ({
-      id: block?.id || idx,
-      label: normalizeBlockLabel(block),
-      detail: describeStructuredBlock(block),
-    }))
-    .filter((row) => row.label || row.detail)
-
-  if (rows.length === 0) return null
-
-  return (
-    <div className="space-y-2 pt-1">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        Estructura
-      </p>
-      <ul className="space-y-1.5">
-        {rows.map((row) => (
-          <li key={row.id} className="flex min-w-0 items-start gap-2 text-sm leading-relaxed">
-            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/70" />
-            <p className="min-w-0 break-words">
-              <span className="font-semibold">{row.label}: </span>
-              <span>{row.detail || 'Sin detalles'}</span>
-            </p>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-function renderStructuredSummary(description: string) {
-  const parts = description
-    .split(/\s*·\s*/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-
-  if (parts.length === 0) return null
-
-  const rows = parts.map((detail, idx) => {
-    const isFirst = idx === 0
-    const isLast = idx === parts.length - 1
-    const label = isFirst
-      ? 'Calentamiento'
-      : isLast
-        ? 'Enfriamiento'
-        : parts.length > 3
-          ? `Principal ${idx}`
-          : 'Principal'
-
-    return { id: `${idx}-${detail}`, label, detail }
-  })
-
-  return renderStructuredBlocks(rows.map((row) => ({
-    id: row.id,
-    label: row.label,
-    type: 'summary',
-    targetPace: row.detail,
-  })))
-}
-
-// Render the planned_structure JSONB — supports both structured and legacy formats.
-function renderStructure(structure: any): any {
-  const blocks = Array.isArray(structure) ? structure : structure?.blocks
-  if (Array.isArray(blocks) && blocks.length > 0) {
-    if (hasRenderableCardioBlocks(blocks)) {
-      return renderStructuredBlocks(blocks)
-    }
-
-    return blocks.map((block: any, idx: number) => {
-      const detail = block.description || block.duration || block.distance || ''
-      if (!block.name && !detail) return null
-      return (
-        <div
-          key={block.id || idx}
-          className="flex items-start gap-2.5 text-sm py-1"
-        >
-          <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
-          <div className="leading-relaxed">
-            {block.name && <span className="font-medium">{block.name}: </span>}
-            <span className="text-muted-foreground">{detail}</span>
-          </div>
-        </div>
-      )
-    })
-  }
-
-  if (structure?.mode === 'structured' && typeof structure.description === 'string') {
-    return renderStructuredSummary(structure.description)
-  }
-
-  // Object with description field (simple mode from CardioSessionForm)
-  if (structure?.description && typeof structure.description === 'string') {
-    return (
-      <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
-        {structure.description}
-      </p>
-    )
-  }
-
-  // Simple text description
-  if (typeof structure === 'string') {
-    return (
-      <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
-        {structure}
-      </p>
-    )
-  }
-
-  return null
 }

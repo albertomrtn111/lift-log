@@ -5,7 +5,7 @@ import { Timer, CalendarOff, Dumbbell, Check } from 'lucide-react'
 import { WeekNavigation } from '@/components/running/WeekNavigation'
 import { WeeklySummaryCard } from '@/components/running/WeeklySummaryCard'
 import { RunningDayCard } from '@/components/running/RunningDayCard'
-import { CardioSessionDetail } from '@/components/planning/CardioSessionDetail'
+import { CardioSessionDetail, type CardioLogInput } from '@/components/planning/CardioSessionDetail'
 import {
     CalendarItem,
     getClientWeeklySchedule,
@@ -95,25 +95,13 @@ export default function RunningPageClient({
 
     const handleSaveLog = async (
         itemId: string,
-        data: {
-            actualDistanceKm?: number
-            actualDurationMin?: number
-            actualAvgPace?: string
-            rpe?: number
-            feedbackNotes?: string
-            avgHeartRate?: number
-            maxHeartRate?: number
-        }
+        data: CardioLogInput
     ) => {
         const item = items.find(i => i.id === itemId)
         if (!item) return
 
         if (item.kind === 'cardio' && item.cardioSessionId) {
-            const result = await saveCardioSessionLog(item.cardioSessionId, {
-                ...data,
-                avgHeartRate: data.avgHeartRate,
-                maxHeartRate: data.maxHeartRate,
-            })
+            const result = await saveCardioSessionLog(item.cardioSessionId, data)
             if (!result.success) throw new Error(result.error || 'No se pudo guardar')
             setItems(prev =>
                 prev.map(i =>

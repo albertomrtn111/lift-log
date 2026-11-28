@@ -24,6 +24,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { notifyStravaActivityCompleted, STRAVA_PENDING_UPDATED_EVENT } from '@/lib/strava/events'
 import { RPE_LABELS, dayLabel, groupByDay, inboxRange, inboxTotals } from '@/lib/strava/pending-inbox'
 import { formatCardioIntensity } from '@/lib/cardio/discipline'
+import { cardioSessionViewForRow } from '@/lib/cardio/session-view'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
 
 interface PlannedSessionOption {
@@ -95,16 +96,10 @@ function relativeDayLabel(activityDate: string, sessionDate: string) {
     return diff < 0 ? `${Math.abs(diff)} días antes` : `${diff} días después`
 }
 
-function formatPlannedSession(session: PlannedSessionOption) {
-    const parts: string[] = []
-    if (session.target_distance_km) parts.push(`${Number(session.target_distance_km).toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`)
-    if (session.target_duration_min) parts.push(`${Math.round(Number(session.target_duration_min))} min`)
-    if (session.target_pace) parts.push(session.target_pace)
-    return parts.join(' · ')
-}
-
-function sessionName(session: PlannedSessionOption) {
-    return session.name || session.training_type || session.activity_type || 'Cardio'
+// Cada sesión se describe con la misma vista que ve el atleta en su plan
+// (diseño §1.2): nombre, y totales o bloque principal.
+function plannedSessionView(session: PlannedSessionOption) {
+    return cardioSessionViewForRow(session, { audience: 'athlete' })
 }
 
 function sportOf(activity: PendingStravaActivity) {
@@ -393,7 +388,7 @@ function InboxRow({ activity, onOpen }: { activity: PendingStravaActivity; onOpe
                 {matched ? (
                     <span className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                         <Check className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{sessionName(matched)}</span>
+                        <span className="truncate">{plannedSessionView(matched).title}</span>
                     </span>
                 ) : activity.planned_sessions.length > 0 ? (
                     <span className="mt-1.5 inline-flex rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
@@ -526,14 +521,15 @@ function ActivityDetail({
                         <h4 className="text-sm font-semibold">¿Qué sesión era?</h4>
                         <div className="space-y-2" role="radiogroup" aria-label="Sesión planificada">
                             {plannedSessions.map(session => {
-                                const details = formatPlannedSession(session)
+                                const view = plannedSessionView(session)
+                                const details = view.metricsText ?? view.mainSetText
                                 const sameDay = session.scheduled_date === activity.local_date
                                 return (
                                     <ChoiceCard
                                         key={session.id}
                                         selected={selectedSessionId === session.id}
                                         onSelect={() => onSelectSession(session.id)}
-                                        title={sessionName(session)}
+                                        title={view.title}
                                         subtitle={details || undefined}
                                         badge={relativeDayLabel(activity.local_date, session.scheduled_date)}
                                         badgeStrong={sameDay}
