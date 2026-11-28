@@ -164,7 +164,8 @@ test('switching to quick clears executable blocks and pace but preserves instruc
 })
 
 test('quick mode never revives hidden legacy blocks in calendar totals', () => {
-  assert.deepEqual(cardioSessionMetrics({ structure: { ...complete, mode: 'free_text' }, target_distance_km: 5, target_duration_min: 30 }), { distanceKm: 5, durationMin: 30 })
+  assert.deepEqual(cardioSessionMetrics({ structure: { ...complete, mode: 'free_text' }, target_distance_km: 5, target_duration_min: 30 }),
+    { distanceKm: 5, durationMin: 30, distanceStatus: 'exact', durationStatus: 'exact' })
 })
 
 test('sport metadata matches the editor discipline, including swimming and cycling', () => {
@@ -178,4 +179,30 @@ test('an old timed recovery without a recorded type is not assumed to be station
   const session = { structure: { blocks: [{ type: 'intervals', sets: 3, workDistance: 1, workDuration: 4, restDuration: 2 }] }, target_distance_km: 4 }
   assert.equal(analyzeCardioStructure(session.structure).distanceComplete, false)
   assert.equal(cardioSessionMetrics(session).distanceKm, 4)
+  assert.equal(cardioSessionMetrics(session).distanceStatus, 'declared')
+})
+
+// Foto fija (diseño §6.1 y §5.7, punto 6): estas funciones no cambian en todo el
+// proyecto, porque la detección de resúmenes automáticos depende de su texto.
+// La foto se sacó con la versión de origin/main (b3f7882) sobre los ficheros v1.
+test('summarizeCardioStructure, getCardioStructureLines y la ruta v1 de prepareCardioSessionPlan no cambian', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (name) => JSON.parse(readFileSync(new URL(`./fixtures/cardio/${name}.json`, import.meta.url), 'utf8'))
+  const snapshot = read('frozen-v1-snapshot')
+  const rows = [...read('v1-rows'), ...read('text-rows')]
+  const attempt = (fn) => { try { return { value: fn() } } catch (error) { return { error: error.message } } }
+  assert.equal(Object.keys(snapshot).length, rows.length)
+  for (const { key, row } of rows) {
+    const holder = Array.isArray(row.planned_structure?.blocks) && row.planned_structure.blocks.length ? row.planned_structure : row.structure
+    const current = JSON.parse(JSON.stringify({
+      summarize: attempt(() => summarizeCardioStructure(holder)),
+      summarizeStructure: attempt(() => summarizeCardioStructure(row.structure)),
+      lines: attempt(() => getCardioStructureLines(holder)),
+      linesBlocks: attempt(() => getCardioStructureLines(holder?.blocks ?? [])),
+      prepareEmpty: attempt(() => prepareCardioSessionPlan({ structure: holder, description: '' })),
+      prepareWithMessage: attempt(() => prepareCardioSessionPlan({ structure: holder, description: row.description,
+        targetDistanceKm: row.target_distance_km ?? undefined, targetDurationMin: row.target_duration_min ?? undefined, targetPace: row.target_pace ?? undefined })),
+    }))
+    assert.deepEqual(current, snapshot[key], key)
+  }
 })

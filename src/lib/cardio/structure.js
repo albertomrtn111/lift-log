@@ -1,3 +1,6 @@
+import { cardioPlanInput } from './plan-model.js'
+import { cardioPlanMetrics } from './plan-totals.js'
+
 function numberOrNull(value) {
   const number = Number(value)
   return Number.isFinite(number) && number > 0 ? number : null
@@ -126,11 +129,17 @@ export function calculateCardioStructureTotals(structure) {
   return { distanceKm: totals.distanceKm, durationMin: totals.durationMin }
 }
 
+/**
+ * Distancia (km) y tiempo (min) que cuentan como total de una sesión, con el
+ * estado de cada cifra: `exact` (calculado completo o escrito a mano en texto
+ * libre), `declared` (total previsto del entrenador), `estimated`, `partial` o
+ * `none`. Lee pasos v2 y bloques v1 y nunca devuelve una suma parcial como
+ * total (en ese caso la cifra es null). Diseño §4.3.
+ * @param {Record<string, any> | null | undefined} session fila de cardio_sessions (o el elemento del calendario)
+ * @returns {import('./plan-totals.js').CardioSessionMetrics}
+ */
 export function cardioSessionMetrics(session) {
-  const structure = resolveCardioPlanForDisplay(session) ?? session?.structure
-  const totals = calculateCardioStructureTotals(structure)
-  return { distanceKm: totals.distanceKm ?? numberOrNull(session?.target_distance_km ?? session?.distance_km),
-    durationMin: totals.durationMin ?? numberOrNull(session?.target_duration_min ?? session?.duration_minutes) }
+  return cardioPlanMetrics(cardioPlanInput(session))
 }
 
 export function cardioActivityType(trainingType, requested = '') {

@@ -1,4 +1,6 @@
 import { cardioRecoveryCount } from './structure.js'
+import { expandSteps, isCardioPlanV2, normalizeCardioPlanV2 } from './plan-model.js'
+import { formatTarget } from './plan-targets.js'
 
 function numberOrNull(value) {
   const number = Number(value)
@@ -74,7 +76,41 @@ function describeTarget(segment) {
   ]) || '—'
 }
 
+// Plan por pasos (v2): se despliegan las repeticiones con la misma regla que
+// la vista y los totales. Las estaciones se marcan `station` y no se cortan
+// por distancia (sus metros no son metros del reloj).
+function expandStepSegments(structure) {
+  const plan = normalizeCardioPlanV2(structure, { sport: structure.sport })
+  const env = { sport: plan.sport, context: plan.context ?? null }
+  const segments = expandSteps(plan).map(({ step, sectionKind, inRepeat, round, windowS }) => {
+    const station = step.type === 'station'
+    const recovery = step.type === 'recovery' || step.type === 'rest'
+    const kind = station ? 'station'
+      : recovery ? 'recovery'
+        : sectionKind === 'warmup' ? 'warmup'
+          : sectionKind === 'cooldown' ? 'cooldown'
+            : inRepeat ? 'work' : 'steady'
+    const label = station ? step.exercise?.name || step.label || 'Estación'
+      : kind === 'recovery' ? (step.type === 'rest' ? `Descanso ${round ?? ''}`.trim() : `Rec ${round ?? ''}`.trim())
+        : kind === 'work' ? `Serie ${round ?? ''}`.trim()
+          : step.label || (kind === 'warmup' ? 'Calentamiento' : kind === 'cooldown' ? 'Vuelta calma' : 'Continuo')
+    const duration = step.duration ?? { type: 'open' }
+    const timeTarget = (step.targets ?? []).find((target) => target.type === 'time' && target.min !== undefined && target.min === target.max)
+    const target = (step.targets ?? []).find((target) => target.type !== 'time')
+    return {
+      label,
+      kind,
+      targetDistanceMeters: !station && duration.type === 'distance' ? positiveNumberOrNull(duration.value) : null,
+      targetDurationSec: duration.type === 'time' ? positiveNumberOrNull(duration.value)
+        : positiveNumberOrNull(windowS) ?? (!station && duration.type !== 'distance' && timeTarget ? timeTarget.min : null),
+      target: target ? formatTarget(target, { ...env, style: 'short' }) || null : null,
+    }
+  })
+  return segments.map((segment) => ({ ...segment, targetSummary: describeTarget(segment) }))
+}
+
 function expandPlannedSegments(structure) {
+  if (isCardioPlanV2(structure)) return expandStepSegments(structure)
   const blocks = Array.isArray(structure?.blocks) ? structure.blocks : []
   const segments = []
 
@@ -212,12 +248,20 @@ function analyzeFromStreams(structure, streams) {
   const time = streamData(streams, 'time')
   const distance = streamData(streams, 'distance')
   let cursor = 0
+  let stopped = false
   const segments = []
 
   plannedSegments.forEach((planned, index) => {
+    if (stopped) return
     const basis = planned.targetDistanceMeters ? 'distance' : planned.targetDurationSec ? 'time' : null
     const target = planned.targetDistanceMeters || planned.targetDurationSec
     const isLast = index === plannedSegments.length - 1
+    // Una estación sin tiempo no se puede situar en el registro: lo que viene
+    // después tampoco, así que se deja de cortar ahí.
+    if (!basis && planned.kind === 'station' && !isLast) {
+      stopped = true
+      return
+    }
     const endIndex = basis
       ? findEndIndex({ basis, target, startIndex: cursor, time, distance })
       : isLast

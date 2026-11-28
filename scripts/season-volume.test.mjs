@@ -111,3 +111,20 @@ test('el coach escribe horas, km o sesiones', async () => {
   assert.equal(targetInputValue(42.2, 'km'), '42,2')
   assert.equal(targetInputValue(null, 'km'), '')
 })
+
+test('una simulación Hyrox sin total previsto cuenta como sesión pero no suma km ni minutos', async () => {
+  const { cardioSessionMetrics } = await import('../src/lib/cardio/structure.js')
+  const { readFileSync } = await import('node:fs')
+  const examples = JSON.parse(readFileSync(new URL('./fixtures/cardio/v2-examples.json', import.meta.url), 'utf8'))
+  const hyrox = examples.find((example) => example.key === 'hyrox-simulacion').row
+  const umbral = examples.find((example) => example.key === 'umbral-3x3').row
+  const metrics = cardioSessionMetrics(hyrox)
+  assert.deepEqual([metrics.distanceKm, metrics.durationMin], [null, null], 'un parcial nunca sale como total')
+  const plannedCardio = [hyrox, umbral].map((session) => {
+    const { distanceKm, durationMin } = cardioSessionMetrics(session)
+    return { date: session.scheduled_date, discipline: seasonDiscipline(session.activity_type, session.training_type, session.structure?.trainingType), minutes: durationMin, km: distanceKm }
+  })
+  const week = aggregateSeasonVolume({ ...empty, weekStarts: ['2026-11-30'], plannedCardio })['2026-11-30']
+  assert.deepEqual(week.run.planned, { minutes: 72, km: 13, sessions: 1 })
+  assert.deepEqual(week.other.planned, { minutes: 0, km: 0, sessions: 1 })
+})

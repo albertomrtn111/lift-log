@@ -1,30 +1,13 @@
-import { cardioSessionMetrics } from './structure.js'
+import { buildCardioSessionView } from './session-view.js'
 
-function numberOrNull(value) {
-  const number = Number(value)
-  return Number.isFinite(number) && number > 0 ? number : null
-}
-
-function formatNumber(value) {
-  return String(Number(value.toFixed(3)))
-}
-
-function formatDistanceKm(value) {
-  const distance = numberOrNull(value)
-  return distance ? `${formatNumber(distance)} km` : null
-}
-
-function formatDurationMin(value) {
-  const duration = numberOrNull(value)
-  return duration ? `${formatNumber(duration)} min` : null
-}
-
+/**
+ * Línea de totales de la tarjeta del calendario: la misma `metricsText` que ve
+ * el atleta («≈ 13 km · ≈ 1 h 10 min», «9,6 km + 28 min por tiempo»). Cadena
+ * vacía si no hay nada que mostrar.
+ * @param {Record<string, any> | null | undefined} session fila de cardio_sessions (o el elemento del calendario)
+ * @returns {string}
+ */
 export function buildPlanningCardioSummary(session) {
   if (!session || typeof session !== 'object') return ''
-
-  const { distanceKm: distance, durationMin: duration } = cardioSessionMetrics(session)
-
-  return [formatDistanceKm(distance), formatDurationMin(duration)]
-    .filter(Boolean)
-    .join(' / ')
+  return buildCardioSessionView(session).metricsText ?? ''
 }

@@ -117,3 +117,51 @@ test('analyzeCardioSessionExecution falls back to whole activity without streams
   assert.equal(result.segments[0].actualDistanceMeters, 10000)
   assert.equal(result.segments[0].avgHeartRate, 145)
 })
+
+test('analyzeCardioSessionExecution despliega un plan por pasos con la misma regla que la vista', () => {
+  const result = analyzeCardioSessionExecution({
+    structure: {
+      mode: 'structured', version: 2, sport: 'run', trainingType: 'series', sessionType: 'series',
+      sections: [
+        { id: 'sec-wu', kind: 'warmup', items: [{ id: 'st-1', type: 'active', duration: { type: 'time', value: 600 }, targets: [{ type: 'hr', max: 145 }] }] },
+        { id: 'sec-main', kind: 'main', items: [{ id: 'rep-1', type: 'repeat', times: 2, skip_last_recovery: true, items: [
+          { id: 'st-2', type: 'active', duration: { type: 'distance', value: 1000 }, targets: [{ type: 'pace', min: 255, max: 255, per_m: 1000 }] },
+          { id: 'st-3', type: 'recovery', duration: { type: 'time', value: 120 } },
+        ] }] },
+        { id: 'sec-cd', kind: 'cooldown', items: [{ id: 'st-4', type: 'active', duration: { type: 'time', value: 300 } }] },
+      ],
+      blocks: [{ type: 'continuous', duration: 30 }],
+    },
+    streams: buildOneMinuteStreams(30),
+    laps: [],
+    session: {},
+  })
+  assert.equal(result.source, 'streams')
+  assert.deepEqual(result.segments.map((segment) => segment.label), ['Calentamiento', 'Serie 1', 'Rec 1', 'Serie 2', 'Vuelta calma'])
+  assert.deepEqual(result.segments.map((segment) => segment.kind), ['warmup', 'work', 'recovery', 'work', 'cooldown'])
+  assert.equal(result.segments[1].targetSummary, '1 km 4:15/km')
+  assert.equal(result.segments[0].targetSummary, '10 min <145 ppm')
+  assert.equal(result.segments[1].actualDistanceMeters, 1000)
+})
+
+test('las estaciones no se cortan por distancia y una estación sin tiempo detiene el corte', () => {
+  const result = analyzeCardioSessionExecution({
+    structure: {
+      mode: 'structured', version: 2, sport: 'hybrid', sessionType: 'simulacion',
+      sections: [{ id: 'sec-main', kind: 'main', items: [
+        { id: 'st-r1', type: 'active', duration: { type: 'distance', value: 1000 } },
+        { id: 'st-s1', type: 'station', exercise: { name: 'Remoergómetro' }, duration: { type: 'time', value: 240 } },
+        { id: 'st-r2', type: 'active', duration: { type: 'distance', value: 1000 } },
+        { id: 'st-s2', type: 'station', exercise: { name: 'SkiErg' }, duration: { type: 'distance', value: 1000 } },
+        { id: 'st-r3', type: 'active', duration: { type: 'distance', value: 1000 } },
+      ] }],
+    },
+    streams: buildOneMinuteStreams(30),
+    laps: [],
+    session: {},
+  })
+  assert.deepEqual(result.segments.map((segment) => [segment.label, segment.kind]), [
+    ['Continuo', 'steady'], ['Remoergómetro', 'station'], ['Continuo', 'steady'],
+  ])
+  assert.equal(result.segments[1].actualDurationSec, 240)
+})

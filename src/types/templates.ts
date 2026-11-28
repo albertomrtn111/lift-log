@@ -1,4 +1,5 @@
 import type { MuscleGroup } from '@/lib/training/muscle-groups'
+import type { CardioPlanContext, CardioPlanEstimate, CardioSection, CardioSport } from '@/types/cardio-plan'
 
 // Training Templates Types
 // Based on public.training_templates table
@@ -27,9 +28,19 @@ export interface StrengthStructure {
 export interface CardioStructure {
     mode?: 'free_text' | 'structured'
     trainingType?: 'rodaje' | 'series' | 'tempo' | 'hybrid' | 'progressive' | 'fartlek' | string
-    description?: string  // Simple-mode: free-text training details
-    blocks?: CardioBlock[]
+    description?: string  // Texto libre: el entrenamiento. Por pasos: indicaciones para el atleta
+    blocks?: CardioBlock[]  // v1; en v2 es la sombra generada para lectores antiguos y no se lee
     notes?: string
+
+    // Plan por pasos v2 (diseño §3.2). Se reconoce por mode 'structured' + version 2 + sections.
+    version?: 2
+    sport?: CardioSport
+    sessionType?: string | null
+    pool_length_m?: 25 | 50
+    declared?: { distance_m?: number | null; duration_s?: number | null }
+    sections?: CardioSection[]
+    estimate?: CardioPlanEstimate
+    context?: CardioPlanContext
 }
 
 export type CardioBlockType = 'warmup' | 'continuous' | 'intervals' | 'cooldown' | 'station'
