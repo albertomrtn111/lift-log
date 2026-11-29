@@ -482,8 +482,10 @@ Deno.test('adjust_strength_week previews before and after and saves only when as
   assert.equal(preview.data.adjustment.description, 'Series al 60 % · RIR +1')
   assert.deepEqual(preview.data.season_week, { week_type: 'carga', strength_target: { sessions: 2, sets: 18, rir: 2 } })
 
+  assert.equal(preview.data.notifies_athlete, false, 'una vista previa no avisa')
   const saved = await run('adjust_strength_week', { client_id: client, program_id: PROGRAM, date: '2026-10-14', sets: { mode: 'delta', value: -1 }, note: 'Viaje' })
   assert.equal(saved.data.saved, true)
+  assert.equal(saved.data.notifies_athlete, true, 'semana en curso (hoy es el 16 de octubre en Madrid)')
   assert.deepEqual(writes[0], {
     table: 'strength_week_adjustments', op: 'upsert', options: { onConflict: 'program_id,week_index' },
     row: { coach_id: coach, client_id: client, program_id: PROGRAM, week_index: 1, sets_mode: 'delta', sets_value: -1, rir_delta: 0, note: 'Viaje' },
@@ -496,6 +498,7 @@ Deno.test('remove_strength_week_adjustment and the season see the adjustment', a
   const { run, writes } = fixture(adjustTables(), ok, ON)
   const removed = await run('remove_strength_week_adjustment', { client_id: client, program_id: PROGRAM, week: 2 })
   assert.equal(removed.data.removed, true)
+  assert.equal(removed.data.notifies_athlete, true, 'semana futura')
   assert.equal(removed.data.previous_adjustment.description, 'Series al 60 % · RIR +1')
   assert.deepEqual(writes, [{ table: 'strength_week_adjustments', op: 'delete' }])
   const nothing = await run('remove_strength_week_adjustment', { client_id: client, program_id: PROGRAM, week: 3 })

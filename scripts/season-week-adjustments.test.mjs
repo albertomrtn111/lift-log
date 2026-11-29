@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 const {
   adjustExercise, adjustedTotals, adjustmentError, adjustmentFor, adjustmentFromRow, adjustmentIndex, adjustmentToRow, describeAdjustment,
+  shouldNotifyAdjustment,
 } = await import('../src/lib/training/week-adjustments.js')
 const { aggregateStrengthWeeks } = await import('../src/lib/season/strength.js')
 const { mondayOf } = await import('../src/lib/season/volume.js')
@@ -56,4 +57,11 @@ test('la temporada anota los ajustes de cada semana', () => {
   })
   assert.deepEqual(weeks['2026-11-30'].adjustments, ['«Fuerza 5x5»: Series al 60 % · RIR +1'])
   assert.equal(weeks['2026-11-30'].planned.sets, 5)
+})
+
+test('se avisa al atleta solo si el ajuste es de la semana en curso o de una futura', () => {
+  assert.equal(shouldNotifyAdjustment('2026-12-06', '2026-12-06'), true, 'domingo de la semana en curso')
+  assert.equal(shouldNotifyAdjustment('2026-12-13', '2026-12-06'), true, 'semana futura')
+  assert.equal(shouldNotifyAdjustment('2026-11-29', '2026-12-06'), false, 'semana pasada')
+  assert.equal(shouldNotifyAdjustment(null, '2026-12-06'), false)
 })

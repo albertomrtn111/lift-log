@@ -1,7 +1,8 @@
 -- Plan de temporada con fuerza, fase 3 (NXT-192, propuesta NXT-188 §4.7, §5 y §7).
 --
--- Se aplica con permiso propio de Alberto. Mientras el interruptor
--- src/lib/season/strength-flag.js esté apagado, ni la web ni el MCP la usan.
+-- YA APLICADA en producción el 2026-11-29 con permiso de Alberto (versión
+-- remota 20261129191806). Mientras el interruptor src/lib/season/strength-flag.js
+-- esté apagado, ni la web ni el MCP la usan.
 --
 -- 1. Ajuste de una semana del programa de fuerza (decisión 10: lo hace siempre
 --    el entrenador; la app avisa, pero nunca lo aplica sola). Una fila = «en la

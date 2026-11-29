@@ -2,9 +2,11 @@
 
 import { z } from 'zod'
 import { requireActiveCoachId } from '@/lib/auth/require-coach'
+import { sendPlanUpdatedNotification } from '@/lib/notifications/client'
+import { programWeekRange } from '@/lib/training/strength-week-skips'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import { addDays, mondayOf, strengthTarget } from '@/lib/season/volume'
-import { adjustmentError, adjustmentFromRow, adjustmentToRow, type WeekAdjustment } from '@/lib/training/week-adjustments'
+import { adjustmentError, adjustmentFromRow, adjustmentToRow, shouldNotifyAdjustment, type WeekAdjustment } from '@/lib/training/week-adjustments'
 import { getWeeklySchedule } from './planning-actions'
 
 /**
@@ -40,6 +42,35 @@ function failure(error: unknown): { success: false; error: string } {
 
 function parseLocalDate(value: string) {
     return new Date(`${value}T12:00:00`)
+}
+
+/** Hoy en la zona del espacio (como el resto de la temporada) */
+async function coachToday(supabase: Awaited<ReturnType<typeof requireActiveCoachId>>['supabase'], coachId: string) {
+    const { data } = await supabase.from('coaches').select('timezone').eq('id', coachId).maybeSingle()
+    try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: data?.timezone || 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    } catch {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    }
+}
+
+/**
+ * Avisa al atleta como al quitar un día (como mucho uno cada 12 h), pero solo si
+ * el ajuste es de la semana en curso o de una futura (decisión de Alberto, 2026-11-29).
+ */
+async function notifyAthlete(
+    supabase: Awaited<ReturnType<typeof requireActiveCoachId>>['supabase'],
+    coachId: string,
+    clientId: string,
+    effectiveFrom: string | null,
+    weekIndex: number,
+) {
+    if (!effectiveFrom) return
+    const { end } = programWeekRange(effectiveFrom, weekIndex)
+    if (!shouldNotifyAdjustment(end, await coachToday(supabase, coachId))) return
+    void sendPlanUpdatedNotification(clientId, 'training').catch((error) => {
+        console.warn('[strength-adjustments] Aviso al atleta no enviado:', error)
+    })
 }
 
 function numberOrNull(value: unknown) {
@@ -155,7 +186,7 @@ export async function saveStrengthWeekAdjustment(input: z.infer<typeof adjustmen
 
         const { data: program, error: programError } = await supabase
             .from('training_programs')
-            .select('id, weeks')
+            .select('id, weeks, effective_from')
             .eq('id', data.programId)
             .eq('client_id', data.clientId)
             .eq('coach_id', coachId)
@@ -176,6 +207,7 @@ export async function saveStrengthWeekAdjustment(input: z.infer<typeof adjustmen
                 created_by: user?.id ?? null,
             }, { onConflict: 'program_id,week_index' })
         if (error) throw new Error(error.message)
+        await notifyAthlete(supabase, coachId, data.clientId, program.effective_from, data.weekIndex)
         return { success: true, data: null }
     } catch (error) {
         console.error('[saveStrengthWeekAdjustment] Error:', error)
@@ -195,14 +227,20 @@ export async function removeStrengthWeekAdjustment(input: z.infer<typeof removeS
     try {
         if (!SEASON_STRENGTH_ENABLED) throw new Error('El ajuste de semana aún no está disponible.')
         const data = removeSchema.parse(input)
-        const { supabase } = await requireActiveCoachId(data.coachId)
-        const { error } = await supabase
+        const { supabase, coachId } = await requireActiveCoachId(data.coachId)
+        const { data: removed, error } = await supabase
             .from('strength_week_adjustments')
             .delete()
             .eq('client_id', data.clientId)
             .eq('program_id', data.programId)
             .eq('week_index', data.weekIndex)
+            .select('id')
         if (error) throw new Error(error.message)
+        // Como al restaurar un día: si la semana vuelve a lo del programa, el atleta lo sabe
+        if ((removed ?? []).length > 0) {
+            const { data: program } = await supabase.from('training_programs').select('effective_from').eq('id', data.programId).maybeSingle()
+            await notifyAthlete(supabase, coachId, data.clientId, program?.effective_from ?? null, data.weekIndex)
+        }
         return { success: true, data: null }
     } catch (error) {
         console.error('[removeStrengthWeekAdjustment] Error:', error)

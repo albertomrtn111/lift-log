@@ -219,6 +219,7 @@ export function StrengthWeekAdjustDialog({ clientId, coachId, weekStart, onClose
                             {isDeload && (
                                 <p className="text-xs text-muted-foreground">El atleta verá esa semana las series ajustadas y el aviso «Semana de descarga».</p>
                             )}
+                            <p className="text-xs text-muted-foreground">Si es la semana en curso o una futura, al atleta le llega el aviso de que su entrenamiento ha cambiado.</p>
                         </div>
                     </div>
                 )}

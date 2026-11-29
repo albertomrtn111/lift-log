@@ -164,11 +164,11 @@ export const outputSchemas: Record<string, z.ZodType> = {
   }),
   // Ajuste de una semana del programa de fuerza (fase 3): antes y después.
   adjust_strength_week: z.looseObject({
-    saved: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day,
+    saved: z.boolean(), notifies_athlete: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day,
     adjustment: record.nullable(), previous_adjustment: record.nullable(), exercises: records, totals: record, note: text,
   }),
   remove_strength_week_adjustment: z.looseObject({
-    saved: z.boolean(), removed: z.boolean(), had_adjustment: z.boolean(), program: record, week: z.number().int(),
+    saved: z.boolean(), notifies_athlete: z.boolean(), removed: z.boolean(), had_adjustment: z.boolean(), program: record, week: z.number().int(),
     previous_adjustment: record.nullable(), exercises: records, totals: record,
   }),
   // Una semana: programado y hecho por disciplina; objetivo y avisos si es de la temporada.

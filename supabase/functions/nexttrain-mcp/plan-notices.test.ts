@@ -43,3 +43,14 @@ Deno.test('a failing queue never breaks the tool', async () => {
   await queuePlanChangeNotice(fakeDb({ error: { message: 'no table' } }), 'update_diet_plan', coach, client, {}, {})
   await queuePlanChangeNotice({ from() { throw new Error('boom') } }, 'update_diet_plan', coach, client, {}, {})
 })
+
+Deno.test('a strength week adjustment only queues a notice when the tool says the athlete is notified', async () => {
+  const db = fakeDb()
+  await queuePlanChangeNotice(db, 'adjust_strength_week', coach, client, { record_id: plan }, { saved: true, notifies_athlete: true })
+  await queuePlanChangeNotice(db, 'adjust_strength_week', coach, client, { record_id: plan }, { saved: false, notifies_athlete: false })
+  await queuePlanChangeNotice(db, 'remove_strength_week_adjustment', coach, client, { record_id: plan }, { saved: true, notifies_athlete: false })
+  assert.deepEqual(db.inserts, [{
+    table: 'notification_outbox',
+    row: { coach_id: coach, client_id: client, kind: 'training', plan_id: plan, source: 'mcp' },
+  }])
+})
