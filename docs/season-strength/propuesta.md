@@ -1,6 +1,6 @@
 # Plan de temporada con fuerza: propuesta
 
-Fecha: 2026-11-29 · Tarea: NXT-188 · Base: la versión en producción tras el editor de cardio por pasos (NXT-187) · Estado: **propuesta revisada con las respuestas de Alberto del 2026-11-29. Quedan decisiones abiertas (§10). No hay código.**
+Fecha: 2026-11-29 · Tarea: NXT-188 · Base: la versión en producción tras el editor de cardio por pasos (NXT-187) · Estado: **propuesta cerrada con las decisiones de Alberto del 2026-11-29 (§10). Lista para empezar la fase 1. No hay código.**
 
 Parte de leer el código actual (base de datos, web del entrenador, app del atleta y MCP). No se ha consultado la base de datos de producción: las comprobaciones con datos reales que harían falta antes de programar están en el §9.3.
 
@@ -11,7 +11,7 @@ Parte de leer el código actual (base de datos, web del entrenador, app del atle
 | Planificar la fuerza en la temporada | La fuerza solo tiene un objetivo: **sesiones por semana** | Tres medidas por semana: **sesiones**, **series** e **intensidad (RIR)**. Más adelante, **series por grupo muscular**, también por semana |
 | Bloques, fases y descargas de fuerza | Las fases solo se crean desde la IA y están pensadas para resistencia (base, construcción, taper…). El programa de fuerza prescribe **lo mismo todas las semanas**, así que una descarga no se puede reflejar | Cada fase lleva un **enfoque de fuerza** (hipertrofia, fuerza, potencia…), se edita en la app y se rellena con una plantilla. Después, un **ajuste por semana** del programa que hace el entrenador (por ejemplo, descarga: 60 % de las series y RIR +1) |
 | Ver en Planificación cómo va lo planificado y lo hecho frente a la temporada | La tarjeta de temporada solo compara el **objetivo con lo programado**. No enseña lo hecho ni nada de la fuerza salvo sesiones | La tarjeta enseña **objetivo, programado y hecho** de cada disciplina, con avisos cuando el programa no cuadra con la temporada. En la vista de mes, una tira con el estado de cada semana |
-| Atleta | No ve nada de la temporada | Nada en las dos primeras fases. En la tercera, solo un aviso en las semanas de descarga que el entrenador ha ajustado (por confirmar, §10). Nunca las cifras objetivo |
+| Atleta | No ve nada de la temporada | Nada en las dos primeras fases. En la tercera, un aviso en las semanas que la temporada marca como descarga y, si el entrenador la ha ajustado, las series ajustadas. Nunca las cifras objetivo |
 | IA (MCP) | Lee y escribe la temporada; la fuerza, solo en sesiones | Lee y escribe las nuevas medidas con el mismo cálculo que la app, comprueba que el programa encaja con la temporada y propone ajustes, siempre con vista previa |
 
 Lo más importante:
@@ -22,7 +22,7 @@ Lo más importante:
 4. **Cambios pequeños en la base de datos.** La primera fase añade tres columnas a tablas que ya existen y no toca las tablas de fuerza.
 5. **Cuatro fases.** Las dos primeras solo las nota el entrenador. La tercera la nota el atleta y necesita el visto bueno de Alberto.
 
-Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. También, una sola tarjeta en Planificación con objetivo, programado y hecho, y una sesión cuenta como hecha si está marcada o tiene alguna serie registrada. Solo falta confirmar cómo he entendido la 9 y la 10.
+Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. También, una sola tarjeta en Planificación con objetivo, programado y hecho; una sesión cuenta como hecha si está marcada o tiene alguna serie registrada; el atleta recibe el aviso de semana de descarga, y el ajuste del programa lo hace siempre el entrenador. No queda ninguna decisión abierta.
 
 ---
 
@@ -246,6 +246,7 @@ Prog. 3 h 45 · objetivo 3 h 45 (100 %)    Series    ▓▓▓░░░░░│
 
 - Para una semana futura solo hay objetivo y programado. Para una pasada, el color va con lo hecho.
 - **Avisos**, como mucho dos y por orden de importancia: semana de descarga con el programa igual; series programadas fuera del 90-110 % del objetivo; RIR programado a más de 0,5 del objetivo; semana sin programa de fuerza.
+- Desde la fase 3, el aviso de descarga recuerda al entrenador que el atleta verá «Semana de descarga» esa semana, para que ajuste el programa antes si quiere.
 - Lo que se pierde al juntarlas son los ejercicios por sesión de «Carga de la semana». Se pueden enseñar en pequeño debajo de Fuerza (decisión 7).
 - El cardio también gana lo hecho en esta tarjeta (decisión 8).
 
@@ -300,7 +301,7 @@ Rellenar no borra notas ni tipos de semana puestos a mano sin avisar: si una sem
 
 ### 4.7 Ajustar una semana del programa (fase 3)
 
-Lo hace siempre el entrenador: la app avisa de la descarga, pero no cambia el programa sola (decisión 10, por confirmar). Sale desde el aviso de Planificación o desde la rejilla de Temporada.
+Lo hace siempre el entrenador: la app avisa de la descarga, pero no cambia el programa sola (decisión 10). Sale desde el aviso de Planificación o desde la rejilla de Temporada.
 
 ```text
 Ajustar la semana 7 de «Fuerza 5x5»
@@ -325,11 +326,12 @@ El atleta verá esa semana las series ajustadas y el aviso «Semana de descarga�
 
 ## 5. Qué ve el atleta
 
-Tal como lo he entendido de Alberto (decisión 9, por confirmar):
+Decisión 9:
 
 - **Fases 1 y 2: nada.** Todo es del entrenador.
-- **Fase 3: solo un aviso de descarga.** Cuando el entrenador ajusta una semana de descarga, el atleta ve en Fuerza las series y el RIR ya ajustados y el aviso «Semana de descarga». No ve la temporada, la fase ni la cuenta atrás.
+- **Fase 3: aviso de semana de descarga.** En toda semana que la temporada marca como descarga, el atleta ve en Fuerza el aviso «Semana de descarga». Si el entrenador ha ajustado esa semana del programa, ve además las series y el RIR ya ajustados. No ve la temporada, la fase ni la cuenta atrás.
 - **Nunca** las cifras objetivo ni los porcentajes de cumplimiento.
+- El aviso sale en la fase 3, junto con el ajuste de semana, y no antes. Así el atleta no ve «Semana de descarga» cuando el entrenador todavía no tiene forma de bajarle las series.
 
 ```text
 Fuerza · Día A                       Semana de descarga
@@ -337,7 +339,7 @@ Fuerza · Día A                       Semana de descarga
   Peso muerto rum.  2 × 8   RIR 3
 ```
 
-Como el aviso sale del ajuste que hace el entrenador en el programa, el atleta no necesita leer nada de la temporada.
+Para el aviso, la app del atleta solo sabrá si su semana es de descarga; nada más de la temporada.
 
 ---
 
@@ -384,7 +386,8 @@ Detalle técnico. La regla sigue siendo la de hoy: **solo se guarda el objetivo*
 
 **Fase 3**
 
-- Tabla nueva de ajustes por semana del programa: programa, semana, cómo cambian las series (porcentaje o series por ejercicio), cuánto cambia el RIR y una nota. Una fila por programa y semana, con el mismo patrón que los días quitados de una semana. La lee la app del atleta, que saca de ahí el aviso de descarga. La temporada no se abre al atleta.
+- Tabla nueva de ajustes por semana del programa: programa, semana, cómo cambian las series (porcentaje o series por ejercicio), cuánto cambia el RIR y una nota. Una fila por programa y semana, con el mismo patrón que los días quitados de una semana. La lee la app del atleta para enseñar las series ajustadas.
+- Lectura limitada para el atleta: solo si la semana en curso es de descarga en su temporada, sin abrirle nada más.
 
 **Fase 4**
 
@@ -448,15 +451,12 @@ Respuestas de Alberto del 2026-11-29.
 | 6 | Tipo de semana común o propio de la fuerza | **Común** a todas las disciplinas |
 | 7 | Tarjetas de Planificación | **Una sola tarjeta** con objetivo, programado y hecho cuando hay temporada; sin temporada, «Carga de la semana» como hoy (§4.3) |
 | 8 | Lo hecho del cardio en Planificación | **Sí**, en esa misma tarjeta |
+| 9 | Qué ve el atleta | **Nada en las fases 1 y 2.** En la 3, el aviso «Semana de descarga» en las semanas que la temporada marca como descarga y, si el entrenador la ha ajustado, las series ajustadas. Nunca la temporada ni las cifras objetivo (§5) |
+| 10 | Ajustes de semana del programa | **Los hace siempre el entrenador**, con porcentaje de series y RIR. La app avisa, pero no cambia el programa sola (§4.7) |
 | 11 | Ejercicios que trabajan varios grupos | **Solo el grupo principal** |
 | 12 | Levantamientos clave con e1RM objetivo | **Sí, en la fase 4** |
 | 13 | Tiempo de fuerza en el total de la semana | **No se mide** |
 | 14 | Enfoques de bloque | **Hipertrofia, fuerza, potencia, pico, mantenimiento y recuperación** |
-
-### Por confirmar
-
-- **9 · Qué ve el atleta.** Lo he entendido así: nada en las fases 1 y 2; en la 3, solo el aviso «Semana de descarga» con las series ya ajustadas, sin la temporada, la fase ni la cuenta atrás (§5).
-- **10 · Ajustes de semana del programa.** Lo he entendido así: la app avisa de la descarga y el entrenador decide si ajusta la semana y cuánto (porcentaje de series y RIR); nada se cambia solo (§4.7).
 
 
 ---
