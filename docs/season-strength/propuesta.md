@@ -22,7 +22,7 @@ Lo más importante:
 4. **Cambios pequeños en la base de datos.** La primera fase añade tres columnas a tablas que ya existen y no toca las tablas de fuerza.
 5. **Cuatro fases.** Las dos primeras solo las nota el entrenador. La tercera la nota el atleta y necesita el visto bueno de Alberto.
 
-Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. Quedan abiertas la 4 (qué cuenta como sesión hecha) y la 7 y la 8 (las tarjetas de Planificación, explicadas en el §4.3), y falta confirmar cómo he entendido la 9 y la 10.
+Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. También, una sola tarjeta en Planificación con objetivo, programado y hecho. Queda abierta la 4 (qué cuenta como sesión hecha) y falta confirmar cómo he entendido la 9 y la 10.
 
 ---
 
@@ -230,7 +230,7 @@ Cardio    4 sesiones · 32 km · 225 min
 - La segunda suma lo **programado** en el calendario, sin objetivo y sin lo hecho.
 - Las dos repiten lo programado: las 3 h 45 (225 min) de carrera y las 3 sesiones de fuerza salen dos veces.
 
-**Propuesta:** cuando el atleta tiene temporada, una sola tarjeta con las tres cifras de cada disciplina: lo que se quería hacer (objetivo), lo que hay en el calendario (programado) y lo que el atleta ya ha hecho (hecho). Sin temporada, se queda «Carga de la semana» como hoy. La barra se llena con lo hecho, la marca es lo programado y el final es el objetivo.
+**Decidido (decisión 7):** cuando el atleta tiene temporada, una sola tarjeta con las tres cifras de cada disciplina: lo que se quería hacer (objetivo), lo que hay en el calendario (programado) y lo que el atleta ya ha hecho (hecho). Sin temporada, se queda «Carga de la semana» como hoy. La barra se llena con lo hecho, la marca es lo programado y el final es el objetivo.
 
 ```text
 TEMPORADA · SEMANA 6 DE 16 · Construcción · Fuerza          [Carga]   Ver temporada
@@ -445,6 +445,8 @@ Respuestas de Alberto del 2026-11-29.
 | 3 | Series por grupo muscular: rango por bloque o número por semana | **Número por semana** |
 | 5 | Contar las series de Modo Sala | **No, por ahora** |
 | 6 | Tipo de semana común o propio de la fuerza | **Común** a todas las disciplinas |
+| 7 | Tarjetas de Planificación | **Una sola tarjeta** con objetivo, programado y hecho cuando hay temporada; sin temporada, «Carga de la semana» como hoy (§4.3) |
+| 8 | Lo hecho del cardio en Planificación | **Sí**, en esa misma tarjeta |
 | 11 | Ejercicios que trabajan varios grupos | **Solo el grupo principal** |
 | 12 | Levantamientos clave con e1RM objetivo | **Sí, en la fase 4** |
 | 13 | Tiempo de fuerza en el total de la semana | **No se mide** |
@@ -458,8 +460,6 @@ Respuestas de Alberto del 2026-11-29.
 ### Abiertas
 
 - **4 · Qué cuenta como sesión de fuerza hecha.** Hoy, solo la marcada como hecha. Recomiendo **marcada o con alguna serie registrada ese día**, sin contar dos veces. Cambia las cifras de hecho que ya se ven en Temporada.
-- **7 · Tarjetas de Planificación.** Recomiendo que, con temporada, una sola tarjeta con objetivo, programado y hecho sustituya a las dos de hoy (explicado en el §4.3). La alternativa es dejar las dos.
-- **8 · Lo hecho del cardio en Planificación.** Recomiendo **sí**, en esa misma tarjeta. Va con la 7.
 
 ---
 
