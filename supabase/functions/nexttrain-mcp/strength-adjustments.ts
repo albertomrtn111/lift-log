@@ -112,7 +112,7 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
         value: z.number().optional().describe('percent: de 10 a 300; delta: entero de -20 a 20.'),
       }),
       rir_delta: z.number().min(-5).max(5).default(0).describe('RIR que se suma (en medios, por ejemplo 1 o 0.5).'),
-      note: z.string().trim().max(300).optional().describe('Nota para el entrenador.'),
+      note: z.string().trim().max(300).optional().describe('Nota para el entrenador; el atleta no la ve.'),
       dry_run: z.boolean().default(false).describe('true: devuelve el antes y el después sin guardar.'),
     }).refine(oneOfWeekOrDate, weekOrDateMessage),
     annotations: idempotentWriteAnnotations,

@@ -86,7 +86,20 @@ begin
   if v_weeks is not null then raise exception 'Devolvió semanas fuera del rango: %', v_weeks; end if;
   v_assertions := v_assertions + 1;
 
-  -- 5. Quitar el ajuste es borrar la fila.
+  -- 5. El atleta lee sus ajustes sin la nota (no tiene acceso a la tabla).
+  if not exists (select 1 from public.athlete_week_adjustments(v_program) where week_index = 2 and sets_mode = 'delta' and sets_value = -1 and rir_delta = 0.5) then
+    raise exception 'El atleta no ve su ajuste.';
+  end if;
+  if exists (select 1 from pg_policy where polrelid = 'public.strength_week_adjustments'::regclass and polname = 'strength_week_adjustments_client_select') then
+    raise exception 'El atleta tiene acceso directo a la tabla (y a la nota).';
+  end if;
+  if exists (select 1 from information_schema.routines r join information_schema.parameters p on p.specific_name = r.specific_name
+      where r.routine_schema = 'public' and r.routine_name = 'athlete_week_adjustments' and p.parameter_name = 'note') then
+    raise exception 'athlete_week_adjustments devuelve la nota.';
+  end if;
+  v_assertions := v_assertions + 1;
+
+  -- 6. Quitar el ajuste es borrar la fila.
   delete from public.strength_week_adjustments where program_id = v_program and week_index = 2;
   if exists (select 1 from public.strength_week_adjustments where program_id = v_program) then
     raise exception 'No se quitó el ajuste.';
@@ -94,12 +107,13 @@ begin
   v_assertions := v_assertions + 1;
 
   execute 'reset role';
-  if has_function_privilege('anon', 'public.athlete_deload_weeks(date, date)', 'execute') then
-    raise exception 'anon puede leer las semanas de descarga.';
+  if has_function_privilege('anon', 'public.athlete_deload_weeks(date, date)', 'execute')
+    or has_function_privilege('anon', 'public.athlete_week_adjustments(uuid)', 'execute') then
+    raise exception 'anon puede leer la temporada o los ajustes.';
   end if;
-  if v_assertions <> 5 then raise exception 'No se han completado las 5 verificaciones.'; end if;
+  if v_assertions <> 6 then raise exception 'No se han completado las 6 verificaciones.'; end if;
 end;
 $tests$;
 rollback;
-select 5 as assertions_completed_before_rollback,
+select 6 as assertions_completed_before_rollback,
   not exists(select 1 from public.clients where full_name = 'Strength adjustments rollback test') as temporary_data_rolled_back;

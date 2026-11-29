@@ -797,11 +797,8 @@ async function loadAthleteSeasonWeeks(
     totalWeeks: number,
 ) {
     const [adjustmentsResult, deloadResult] = await Promise.all([
-        supabase
-            .from('strength_week_adjustments')
-            .select('week_index, sets_mode, sets_value, rir_delta')
-            .eq('client_id', clientId)
-            .eq('program_id', programId),
+        // Sin la nota del ajuste: es del entrenador (el atleta no tiene acceso a la tabla)
+        supabase.rpc('athlete_week_adjustments', { p_program_id: programId }),
         effectiveFrom
             ? supabase.rpc('athlete_deload_weeks', {
                 p_from: programDayDate(effectiveFrom, 1, 1),
@@ -818,7 +815,7 @@ async function loadAthleteSeasonWeeks(
             .filter((week) => deloadMondays.has(programDayDate(effectiveFrom, week, 1) ?? ''))
         : []
     return {
-        weekAdjustments: ((adjustmentsResult.data || []) as any[]).map((row) => ({ week: row.week_index as number, ...adjustmentFromRow(row)! })),
+        weekAdjustments: ((adjustmentsResult.data as unknown as any[] | null) || []).map((row) => ({ week: row.week_index as number, ...adjustmentFromRow(row)! })),
         deloadWeeks,
     }
 }
