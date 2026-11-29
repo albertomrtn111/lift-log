@@ -57,6 +57,7 @@ La app explica cómo conectarla en **Ajustes › Asistente de IA** (`/coach/sett
 - `create_season_plan`: crea una temporada completa (volumen base, progresión por semana y fases) en una sola transacción; admite `dry_run`.
 - `update_season_plan`: cambia nombre, notas, evento objetivo, estado, disciplinas, duración o fases.
 - `update_season_weeks`: cambia objetivos, tipo y notas de varias semanas a la vez.
+- `get_week_progress`: cómo va una semana del cliente (programado, hecho y objetivo de la temporada por disciplina, con los avisos de Planificación).
 
 Prompts: `revision_semanal`, `preparar_bloque_siguiente`, `planificar_temporada` y `bandeja_del_dia`.
 
@@ -467,6 +468,20 @@ El MCP lee y escribe la misma temporada que la pestaña Temporada de la app (`se
 - **`update_season_weeks`:** cambios de varias semanas en una sola transacción, con `expected_updated_at`.
 - **`dry_run`:** las tres escrituras lo admiten. `create_season_plan` devuelve la temporada completa con la misma forma que `get_season_plan`; `update_season_weeks`, las semanas cambiadas antes y después; `update_season_plan`, los cambios y sus efectos (semanas y objetivos que se borrarían, nueva fecha final).
 - **Prompt `planificar_temporada`:** reúne objetivo, eventos y volumen real de las últimas semanas, propone fases y progresión, la enseña con `dry_run` y espera la confirmación.
+
+### Fuerza con series y RIR (MCP 0.29.0, NXT-190)
+
+La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-strength/propuesta.md`, fase 1). El cálculo está en `src/lib/season/strength.js`, el mismo módulo que usan Temporada y Planificación:
+
+- **Objetivo:** `season_week_targets.target_sessions`, `target_sets` y `target_rir` (de 0 a 10 en medios). En `targets`, la fuerza admite un número (sesiones, como antes; conserva series y RIR) o `{ sessions, sets, rir }`, donde una clave omitida se conserva y `null` la borra.
+- **Programado:** días de fuerza del calendario sin los quitados por el coach. Series = suma de las prescritas (en una superserie cuenta cada ejercicio); RIR = media pesada por series, sin los ejercicios sin RIR.
+- **Hecho:** series de `training_exercise_sets` con `performed_at`, en el día local del espacio (el criterio de Analítica). Las de Modo Sala no cuentan por ahora. Una sesión hecha es una marcada o un día del programa con series esa semana, sin contarla dos veces.
+- **Avisos** (como mucho dos, por orden): descarga con el programa igual, series fuera del 90-110 %, RIR a más de 0,5 y semana sin programa.
+- **Salida:** en `get_season_plan`, `disciplines.strength` sigue teniendo `target`/`planned`/`done` en sesiones y añade `sets`, `rir` y `programs`; cada semana trae `warnings` si los hay y las fases, `strength_focus`. `totals.strength.sets` suma las series.
+- **`get_week_progress`** (NXT-175): una semana con programado, hecho y objetivo (si es de la temporada) de cada disciplina; cardio en sesiones, minutos y km.
+- **Fases:** `strength_focus` opcional (hipertrofia, fuerza, potencia, pico, mantenimiento o recuperacion).
+
+Migración `20261129120000_season_strength_targets.sql` (columnas nuevas y `nexttrain_season_apply_targets` y `nexttrain_season_replace_phases` con lo nuevo). Verificación: `supabase/tests/mcp_season_plan.sql` (11 verificaciones; termina con `ROLLBACK`). Desde esta versión el MCP tampoco cuenta como programados los días de fuerza quitados por el coach, igual que la web.
 
 Migración `20261027100000_mcp_season_plan.sql`: `create_nexttrain_season_plan` y `update_nexttrain_season_plan` (`SECURITY INVOKER`, RLS del coach, bloqueo por cliente, concurrencia optimista) y funciones auxiliares. Verificación: `supabase/tests/mcp_season_plan.sql` (10 verificaciones; termina con `ROLLBACK`). Pruebas: `deno test supabase/functions/nexttrain-mcp/season.test.ts`. La web solo edita la temporada activa y no escribe fases; las fases que cree el MCP aparecen junto a cada semana en Temporada y en la carga semanal de Planificación.
 

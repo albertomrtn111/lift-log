@@ -48,9 +48,9 @@ import { resolveCardioCategory, STRENGTH_CATEGORY } from '@/lib/cardio/taxonomy'
 import { cardioIcon, sportToneClass } from '@/components/cardio/cardio-icons'
 import { CoachCardioCardBody } from './CoachCardioCard'
 import { useSearchParams } from 'next/navigation'
-import { getSeasonWeekSummary } from '@/app/(coach)/coach/workspace/season-actions'
-import type { SeasonWeekSummary } from '@/types/season'
-import { SeasonWeekLoad } from './plan/season/SeasonWeekLoad'
+import { getSeasonPlanningWeeks } from '@/app/(coach)/coach/workspace/season-actions'
+import type { SeasonPlanningWeeks } from '@/types/season'
+import { SeasonPlanningCard } from './plan/season/SeasonPlanningCard'
 
 // ---------------------------------------------------------------------------
 // Metrics helpers
@@ -266,7 +266,8 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
     const [currentDate, setCurrentDate] = useState(() =>
         requestedWeek && /^\d{4}-\d{2}-\d{2}$/.test(requestedWeek) ? parseLocalDate(requestedWeek) : new Date()
     )
-    const [seasonSummary, setSeasonSummary] = useState<SeasonWeekSummary | null>(null)
+    // Temporada de las semanas visibles: con ella, una sola tarjeta sustituye a «Carga de la semana»
+    const [seasonWeeks, setSeasonWeeks] = useState<SeasonPlanningWeeks | null>(null)
     const [loading, setLoading] = useState(true)
     const [schedule, setSchedule] = useState<UnifiedCalendarItem[]>([])
     const [planningSnapshot, setPlanningSnapshot] = useState<PlanningSnapshot | null>(null)
@@ -328,14 +329,18 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
         try {
             const fetchStart = viewMode === 'week' ? startDate : monthStart
             const fetchEnd = viewMode === 'week' ? endDate : monthEnd
+            // Lunes de las semanas visibles: la de la vista de semana o las filas del mes
+            const seasonMondays = viewMode === 'week'
+                ? [toLocalDateStr(startDate)]
+                : monthWeeks
+                    .filter(week => week.some(day => day.getMonth() === currentDate.getMonth()))
+                    .map(week => toLocalDateStr(week[0]))
             const [result, seasonResult] = await Promise.all([
                 getWeeklySchedule(clientId, fetchStart, fetchEnd, currentDate),
-                viewMode === 'week'
-                    ? getSeasonWeekSummary(clientId, coachId, toLocalDateStr(startDate)).catch(() => null)
-                    : Promise.resolve(null),
+                getSeasonPlanningWeeks(clientId, coachId, seasonMondays).catch(() => null),
             ])
             if (requestId !== fetchRequestId.current) return
-            setSeasonSummary(seasonResult?.success ? seasonResult.data : null)
+            setSeasonWeeks(seasonResult?.success ? seasonResult.data : null)
             if (result.success && result.data) {
                 setPlanningSnapshot(result.data)
                 setSchedule(result.data.items)
@@ -713,13 +718,20 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                     </div>
                 </div>
 
-                {/* Objetivo de temporada frente a lo programado */}
-                {!loading && viewMode === 'week' && seasonSummary && (
-                    <SeasonWeekLoad summary={seasonSummary} onOpenSeason={onOpenSeason} />
+                {/* Con temporada: objetivo, programado y hecho en una sola tarjeta. Sin ella, la carga de la semana. */}
+                {!loading && seasonWeeks && (
+                    <SeasonPlanningCard
+                        data={seasonWeeks}
+                        mode={viewMode}
+                        exercisesPerSession={planningMetrics.strength.sessions > 0 ? planningMetrics.strength.avgExercises : null}
+                        onOpenSeason={onOpenSeason}
+                        onOpenWeek={(weekStart) => {
+                            setCurrentDate(parseLocalDate(weekStart))
+                            setViewMode('week')
+                        }}
+                    />
                 )}
-
-                {/* Metrics */}
-                {!loading && (
+                {!loading && !seasonWeeks && (
                     <PlanningMetrics
                         metrics={planningMetrics}
                         isMonthly={viewMode === 'month'}

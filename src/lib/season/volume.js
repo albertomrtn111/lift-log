@@ -6,6 +6,7 @@
 //   semana" en Planificación). Las importaciones de Strava sin plan no cuentan.
 // - Realizado: sesiones hechas en NexTrain más actividades de Strava que no
 //   estén ya contadas a través de una sesión.
+// - Fuerza: sesiones, series y RIR, con las reglas de strength.js.
 //
 // Las semanas empiezan en lunes y las fechas se tratan como días locales
 // ("YYYY-MM-DD"), igual que el calendario. Puro (sin dependencias de la app)
@@ -13,10 +14,12 @@
 
 import { cardioDiscipline } from '../cardio/discipline.js'
 import { resolveCardioCategory } from '../cardio/taxonomy.js'
+import { MAX_TARGET_SETS, aggregateStrengthWeeks, formatRir, validRir } from './strength.js'
 
 /** @typedef {'run' | 'bike' | 'swim' | 'strength' | 'other'} SeasonDiscipline */
 /** @typedef {'time' | 'distance'} SeasonUnit */
-/** @typedef {{ minutes: number, km: number, sessions: number }} VolumeAmount */
+/** @typedef {{ minutes: number, km: number, sessions: number, sets?: number, rir?: number | null }} VolumeAmount */
+/** @typedef {'minutes' | 'km' | 'sessions' | 'sets' | 'rir'} SeasonMeasure */
 
 /** @type {SeasonDiscipline[]} */
 export const SEASON_DISCIPLINES = ['run', 'bike', 'swim', 'strength', 'other']
@@ -121,17 +124,21 @@ function round(amount) {
  * como realizada no se suma otra vez. Si está emparejada con una sesión que el
  * atleta no ha marcado, sí cuenta: la actividad existe aunque falte el enlace.
  *
+ * La fuerza se calcula en strength.js: sesiones, series y RIR. Una sesión hecha
+ * es una marcada o un día del programa con series registradas esa semana.
+ *
  * @param {{
  *   weekStarts: string[],
  *   plannedCardio: Array<{ date: string, discipline: SeasonDiscipline, minutes: number | null, km: number | null }>,
- *   plannedStrength: Array<{ date: string }>,
+ *   plannedStrength: Array<import('./strength.js').PlannedStrengthDay>,
  *   doneCardio: Array<{ id: string, date: string, discipline: SeasonDiscipline, minutes: number | null, km: number | null, stravaActivityId?: string | null }>,
  *   stravaActivities: Array<{ id: string, date: string, discipline: SeasonDiscipline, minutes: number | null, km: number | null, cardioSessionId?: string | null, matchedSessionId?: string | null }>,
- *   doneStrength: Array<{ date: string }>,
+ *   doneStrength: Array<import('./strength.js').CompletedStrengthSession>,
+ *   loggedStrengthSets?: Array<import('./strength.js').LoggedStrengthSet>,
  * }} input
- * @returns {Record<string, Record<SeasonDiscipline, { planned: VolumeAmount, done: VolumeAmount, doneMissingData: number }>>}
+ * @returns {Record<string, Record<SeasonDiscipline, { planned: VolumeAmount, done: VolumeAmount, doneMissingData: number, doneEstimated?: number, programNames?: string[] }>>}
  */
-export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStrength, doneCardio, stravaActivities, doneStrength }) {
+export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStrength, doneCardio, stravaActivities, doneStrength, loggedStrengthSets = [] }) {
   /** @type {Record<string, Record<string, { planned: VolumeAmount, done: VolumeAmount, doneMissingData: number }>>} */
   const result = {}
   for (const weekStart of weekStarts) {
@@ -146,11 +153,6 @@ export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStreng
     const target = cell(session.date, session.discipline)
     if (target) addTo(target.planned, session.minutes, session.km)
   }
-  for (const session of plannedStrength) {
-    const target = cell(session.date, 'strength')
-    if (target) target.planned.sessions += 1
-  }
-
   const stravaById = new Map(stravaActivities.map((activity) => [activity.id, activity]))
   const countedSessionIds = new Set()
   const countedStravaIds = new Set()
@@ -177,15 +179,24 @@ export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStreng
     if (target) addTo(target.done, activity.minutes, activity.km)
   }
 
-  for (const session of doneStrength) {
-    const target = cell(session.date, 'strength')
-    if (target) target.done.sessions += 1
-  }
-
   for (const week of Object.values(result)) {
     for (const value of Object.values(week)) {
       value.planned = round(value.planned)
       value.done = round(value.done)
+    }
+  }
+
+  const strength = aggregateStrengthWeeks({
+    weekStarts, mondayOf, planned: plannedStrength, completed: doneStrength, loggedSets: loggedStrengthSets,
+  })
+  for (const weekStart of weekStarts) {
+    const week = strength[weekStart]
+    result[weekStart].strength = {
+      planned: { minutes: 0, km: 0, ...week.planned },
+      done: { minutes: 0, km: 0, ...week.done },
+      doneMissingData: 0,
+      doneEstimated: week.doneEstimated,
+      programNames: week.programNames,
     }
   }
   return /** @type {any} */ (result)
@@ -203,14 +214,48 @@ export function measureFor(discipline, unit) {
   return unit === 'distance' ? 'km' : 'minutes'
 }
 
+const TARGET_COLUMN = {
+  minutes: 'target_minutes', km: 'target_km', sessions: 'target_sessions', sets: 'target_sets', rir: 'target_rir',
+}
+
+/** Columna de season_week_targets de cada magnitud */
+export function targetColumn(measure) {
+  return TARGET_COLUMN[measure]
+}
+
 /**
- * Valor de un objetivo guardado en la magnitud de la disciplina.
- * @param {{ target_minutes?: number | null, target_km?: number | null, target_sessions?: number | null } | null | undefined} target
+ * Valor de un objetivo guardado en una magnitud (la fuerza tiene tres:
+ * sesiones, series y RIR).
+ * @param {{ target_minutes?: number | null, target_km?: number | null, target_sessions?: number | null, target_sets?: number | null, target_rir?: number | null } | null | undefined} target
+ * @param {SeasonMeasure} measure
  */
 export function targetAmount(target, measure) {
   if (!target) return null
-  const value = measure === 'sessions' ? target.target_sessions : measure === 'km' ? target.target_km : target.target_minutes
+  const value = target[TARGET_COLUMN[measure]]
   return value === null || value === undefined ? null : Number(value)
+}
+
+/** Objetivo de fuerza de una fila: { sessions, sets, rir } */
+export function strengthTarget(target) {
+  return {
+    sessions: targetAmount(target, 'sessions'),
+    sets: targetAmount(target, 'sets'),
+    rir: targetAmount(target, 'rir'),
+  }
+}
+
+/**
+ * Valor que se guarda de una magnitud, redondeado como en la base de datos.
+ * null si no es válido (fuera de rango o un RIR que no va en medios).
+ */
+export function normalizeTargetValue(value, measure) {
+  if (value === null || value === undefined) return null
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < 0) return null
+  if (measure === 'rir') return validRir(number)
+  if (measure === 'km') return Math.round(number * 10) / 10
+  if (measure === 'sets') return number > MAX_TARGET_SETS ? null : Math.round(number)
+  return Math.round(number)
 }
 
 /**
@@ -236,7 +281,8 @@ export function percentOf(reference, value) {
 
 /**
  * Texto que escribe el coach en una celda a su magnitud: el tiempo en horas
- * ("3", "3,5" o "3:30" → 210 min), la distancia en km y la fuerza en sesiones.
+ * ("3", "3,5" o "3:30" → 210 min), la distancia en km, las sesiones y series
+ * en enteros y el RIR de 0 a 10 en medios ("1,5").
  * Vacío → null; texto no válido → NaN.
  */
 export function parseTargetInput(text, measure) {
@@ -250,6 +296,8 @@ export function parseTargetInput(text, measure) {
   const number = Number(value)
   if (measure === 'minutes') return Math.round(number * 60)
   if (measure === 'sessions') return Number.isInteger(number) ? number : NaN
+  if (measure === 'sets') return Number.isInteger(number) && number <= MAX_TARGET_SETS ? number : NaN
+  if (measure === 'rir') return validRir(number) ?? NaN
   return Math.round(number * 10) / 10
 }
 
@@ -274,8 +322,10 @@ export function formatMinutes(minutes) {
 
 /** Texto de una cantidad en su magnitud */
 export function formatAmount(value, measure) {
+  if (measure === 'rir') return value === null || value === undefined ? 'RIR —' : `RIR ${formatRir(value)}`
   const number = Number(value) || 0
   if (measure === 'minutes') return formatMinutes(number)
   if (measure === 'km') return `${number.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`
+  if (measure === 'sets') return `${number} ${number === 1 ? 'serie' : 'series'}`
   return `${number} ${number === 1 ? 'sesión' : 'sesiones'}`
 }

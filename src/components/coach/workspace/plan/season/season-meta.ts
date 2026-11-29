@@ -1,6 +1,8 @@
 import { Bike, Dumbbell, Route as RouteIcon, Waves, Zap } from 'lucide-react'
 import type { ElementType } from 'react'
-import type { SeasonDiscipline, SeasonWeekType } from '@/types/season'
+import { measureFor } from '@/lib/season/volume'
+import { STRENGTH_MEASURES } from '@/lib/season/strength'
+import type { SeasonDiscipline, SeasonMeasure, SeasonPlan, SeasonWeekType, StrengthFocus } from '@/types/season'
 
 // Mismos colores que Progreso → Cardio (carrera teal, bici ámbar, natación
 // azul, híbrido violeta) y Planificación (fuerza rojo)
@@ -37,4 +39,40 @@ export const DEVIATION_TEXT: Record<string, string> = {
     low: 'text-amber-600 dark:text-amber-400',
     ok: 'text-emerald-600 dark:text-emerald-400',
     high: 'text-violet-600 dark:text-violet-400',
+}
+
+export const MEASURE_LABEL: Record<SeasonMeasure, string> = {
+    minutes: 'Horas',
+    km: 'Km',
+    sessions: 'Sesiones',
+    sets: 'Series',
+    rir: 'RIR',
+}
+
+export const STRENGTH_FOCUS_LABEL: Record<StrengthFocus, string> = {
+    hipertrofia: 'Hipertrofia',
+    fuerza: 'Fuerza',
+    potencia: 'Potencia',
+    pico: 'Pico',
+    mantenimiento: 'Mantenimiento',
+    recuperacion: 'Recuperación',
+}
+
+export interface SeasonColumn {
+    discipline: SeasonDiscipline
+    measure: SeasonMeasure
+    /** Primera columna de su disciplina */
+    first: boolean
+    /** La disciplina tiene varias columnas (fuerza: sesiones, series y RIR) */
+    grouped: boolean
+}
+
+/** Columnas de objetivo de la temporada: una por disciplina y tres para la fuerza */
+export function seasonColumns(season: Pick<SeasonPlan, 'disciplines' | 'primaryUnit'>): SeasonColumn[] {
+    return season.disciplines.flatMap((discipline) => {
+        const measures: SeasonMeasure[] = discipline === 'strength'
+            ? [...STRENGTH_MEASURES]
+            : [measureFor(discipline, season.primaryUnit) as SeasonMeasure]
+        return measures.map((measure, index) => ({ discipline, measure, first: index === 0, grouped: measures.length > 1 }))
+    })
 }

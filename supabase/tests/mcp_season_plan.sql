@@ -153,10 +153,59 @@ begin
   end if;
   v_assertions := v_assertions + 1;
 
+  -- 11. Fuerza con series y RIR (NXT-190): objeto en la base, número como antes y fusión.
+  v_payload := jsonb_build_object(
+    'name', 'Temporada fuerza', 'start_date', v_monday, 'weeks', 4, 'primary_unit', 'time',
+    'disciplines', jsonb_build_array('run', 'strength'), 'status', 'draft',
+    'base_targets', jsonb_build_array(
+      jsonb_build_object('discipline', 'run', 'value', 180),
+      jsonb_build_object('discipline', 'strength', 'value', jsonb_build_object('sessions', 3, 'sets', 54, 'rir', 2))),
+    'week_changes', jsonb_build_array(
+      -- Solo series y RIR: las sesiones de la base se conservan
+      jsonb_build_object('week_start', v_monday + 7, 'targets', jsonb_build_array(
+        jsonb_build_object('discipline', 'strength', 'value', jsonb_build_object('sets', 58, 'rir', 1.5)))),
+      -- Un número sigue siendo sesiones y no borra series ni RIR
+      jsonb_build_object('week_start', v_monday + 14, 'week_type', 'descarga', 'targets', jsonb_build_array(
+        jsonb_build_object('discipline', 'strength', 'value', 2))),
+      -- null en una medida la borra; si no queda ninguna, se borra la fila
+      jsonb_build_object('week_start', v_monday + 21, 'targets', jsonb_build_array(
+        jsonb_build_object('discipline', 'strength', 'value', jsonb_build_object('sessions', null, 'sets', null, 'rir', null))))),
+    'phases', jsonb_build_array(
+      jsonb_build_object('name', 'Fuerza', 'phase_type', 'construccion', 'strength_focus', 'fuerza', 'start_date', v_monday, 'end_date', v_monday + 27)));
+  v_second := public.create_nexttrain_season_plan(v_coach, v_client, v_payload);
+  if (select count(*) from public.season_week_targets t join public.season_weeks w on w.id = t.season_week_id
+      where w.season_plan_id = (v_second->>'id')::uuid and t.discipline = 'strength') <> 3
+    or not exists (select 1 from public.season_week_targets t join public.season_weeks w on w.id = t.season_week_id
+      where w.season_plan_id = (v_second->>'id')::uuid and w.week_start = v_monday + 7 and t.discipline = 'strength'
+        and t.target_sessions = 3 and t.target_sets = 58 and t.target_rir = 1.5)
+    or not exists (select 1 from public.season_week_targets t join public.season_weeks w on w.id = t.season_week_id
+      where w.season_plan_id = (v_second->>'id')::uuid and w.week_start = v_monday + 14 and t.discipline = 'strength'
+        and t.target_sessions = 2 and t.target_sets = 54 and t.target_rir = 2)
+    or not exists (select 1 from public.season_phases where season_plan_id = (v_second->>'id')::uuid and strength_focus = 'fuerza') then
+    raise exception 'Objetivos de fuerza mal guardados.';
+  end if;
+  begin
+    perform public.update_nexttrain_season_plan(v_coach, v_client, (v_second->>'id')::uuid, jsonb_build_object(
+      'expected_updated_at', (v_second->>'updated_at'), 'week_changes', jsonb_build_array(jsonb_build_object('week_start', v_monday,
+        'targets', jsonb_build_array(jsonb_build_object('discipline', 'strength', 'value', jsonb_build_object('rir', 1.3)))))));
+    raise exception 'Se aceptó un RIR que no va en medios.';
+  exception when others then
+    if sqlerrm not like 'El RIR va de 0 a 10 en medios%' then raise; end if;
+  end;
+  begin
+    perform public.update_nexttrain_season_plan(v_coach, v_client, (v_second->>'id')::uuid, jsonb_build_object(
+      'expected_updated_at', (v_second->>'updated_at'), 'week_changes', jsonb_build_array(jsonb_build_object('week_start', v_monday,
+        'targets', jsonb_build_array(jsonb_build_object('discipline', 'run', 'value', jsonb_build_object('sets', 10)))))));
+    raise exception 'Se aceptaron series en carrera.';
+  exception when others then
+    if sqlerrm not like 'Solo la fuerza admite sesiones, series y RIR%' then raise; end if;
+  end;
+  v_assertions := v_assertions + 1;
+
   execute 'reset role';
-  if v_assertions <> 10 then raise exception 'No se han completado las 10 verificaciones.'; end if;
+  if v_assertions <> 11 then raise exception 'No se han completado las 11 verificaciones.'; end if;
 end;
 $tests$;
 rollback;
-select 10 as assertions_completed_before_rollback,
+select 11 as assertions_completed_before_rollback,
   not exists(select 1 from public.clients where full_name = 'MCP season rollback test') as temporary_data_rolled_back;

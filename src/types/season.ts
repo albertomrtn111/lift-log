@@ -3,7 +3,10 @@
 
 export type SeasonDiscipline = 'run' | 'bike' | 'swim' | 'strength' | 'other'
 export type SeasonUnit = 'time' | 'distance'
-export type SeasonMeasure = 'minutes' | 'km' | 'sessions'
+export type SeasonMeasure = 'minutes' | 'km' | 'sessions' | 'sets' | 'rir'
+/** Medidas de la fuerza: sesiones, series y RIR */
+export type StrengthMeasure = 'sessions' | 'sets' | 'rir'
+export type StrengthFocus = 'hipertrofia' | 'fuerza' | 'potencia' | 'pico' | 'mantenimiento' | 'recuperacion'
 export type SeasonWeekType = 'carga' | 'descarga' | 'test' | 'competicion' | 'transicion'
 export type SeasonWeekTiming = 'past' | 'current' | 'future'
 
@@ -11,12 +14,18 @@ export interface SeasonVolumeAmount {
     minutes: number
     km: number
     sessions: number
+    /** Solo fuerza: series (prescritas o registradas) */
+    sets?: number
+    /** Solo fuerza: RIR medio (prescrito pesado por series o registrado) */
+    rir?: number | null
 }
 
 export interface SeasonWeekTarget {
     target_minutes: number | null
     target_km: number | null
     target_sessions: number | null
+    target_sets: number | null
+    target_rir: number | null
 }
 
 export interface SeasonWeekDiscipline {
@@ -25,6 +34,15 @@ export interface SeasonWeekDiscipline {
     done: SeasonVolumeAmount
     /** Sesiones marcadas como hechas sin duración ni distancia */
     doneMissingData: number
+    /** Solo fuerza: series hechas con la fecha estimada (antes del 24-10-2026) */
+    doneEstimated?: number
+    /** Solo fuerza: programas que cubren la semana */
+    programNames?: string[]
+}
+
+export interface SeasonWarning {
+    kind: 'deload' | 'sets' | 'rir' | 'no_program'
+    message: string
 }
 
 export interface SeasonWeek {
@@ -35,7 +53,11 @@ export interface SeasonWeek {
     notes: string | null
     timing: SeasonWeekTiming
     phaseName: string | null
+    /** Enfoque de fuerza de la fase */
+    phaseStrengthFocus: StrengthFocus | null
     disciplines: Record<SeasonDiscipline, SeasonWeekDiscipline>
+    /** Avisos de Planificación (como mucho dos) */
+    warnings: SeasonWarning[]
 }
 
 export interface SeasonPlan {
@@ -54,6 +76,8 @@ export interface SeasonOverview {
     season: SeasonPlan
     weeks: SeasonWeek[]
     today: string
+    /** El espacio usa Modo Sala: sus series no cuentan en la temporada */
+    studioSetsExcluded: boolean
 }
 
 export interface SeasonEventOption {
@@ -63,14 +87,11 @@ export interface SeasonEventOption {
     eventType: string
 }
 
-/** Objetivo de la semana para la cabecera de Planificación */
-export interface SeasonWeekSummary {
-    seasonId: string
-    seasonName: string
-    primaryUnit: SeasonUnit
-    weekNumber: number
+/** Semanas de la temporada que enseña Planificación (una en la vista de semana; las del mes en la de mes) */
+export interface SeasonPlanningWeeks {
+    season: SeasonPlan
     totalWeeks: number
-    weekType: SeasonWeekType
-    phaseName: string | null
-    disciplines: Array<{ discipline: SeasonDiscipline; measure: SeasonMeasure; target: number | null; planned: number }>
+    weeks: SeasonWeek[]
+    today: string
+    studioSetsExcluded: boolean
 }

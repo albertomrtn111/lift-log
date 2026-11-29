@@ -162,6 +162,11 @@ export const outputSchemas: Record<string, z.ZodType> = {
     client_id: z.string(), today: day, season: record.nullable(), seasons: records, upcoming_events: records,
     measures: maybe(record), phases: maybe(records), weeks: maybe(records), totals: maybe(record), note: text,
   }),
+  // Una semana: programado y hecho por disciplina; objetivo y avisos si es de la temporada.
+  get_week_progress: z.looseObject({
+    client_id: z.string(), today: day, week_start: day, week_end: day, timing: z.enum(['past', 'current', 'future']),
+    season: record.nullable(), disciplines: record, warnings: z.array(z.string()), note: text,
+  }),
   // Con dry_run devuelve la vista de la temporada (saved false); al guardar, el resumen.
   create_season_plan: z.looseObject({
     ...createdOrUpdated, saved: maybe(z.boolean()), season: record, weeks: maybe(records), phases: maybe(records),

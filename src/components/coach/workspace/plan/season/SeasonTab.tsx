@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast'
 import {
     archiveSeasonPlan, getSeasonOverview, saveSeasonWeek, saveSeasonWeekTargets, type SeasonTargetChange,
 } from '@/app/(coach)/coach/workspace/season-actions'
+import { measureFor, targetColumn } from '@/lib/season/volume'
 import type { SeasonEventOption, SeasonOverview, SeasonWeek, SeasonWeekTarget, SeasonWeekType } from '@/types/season'
 import { DISCIPLINE_META, dayLabel } from './season-meta'
 import { SeasonCreateDialog } from './SeasonCreateDialog'
@@ -28,12 +29,14 @@ function applyChanges(overview: SeasonOverview, changes: SeasonTargetChange[]): 
             if (!weekChanges.length) return week
             const disciplines = { ...week.disciplines }
             for (const change of weekChanges) {
-                const target: SeasonWeekTarget | null = change.value === null ? null : {
-                    target_minutes: change.discipline !== 'strength' && unit === 'time' ? change.value : null,
-                    target_km: change.discipline !== 'strength' && unit === 'distance' ? change.value : null,
-                    target_sessions: change.discipline === 'strength' ? change.value : null,
+                // Cada cambio toca una medida; las demás de la fila se conservan (la fuerza tiene tres)
+                const measure = change.measure ?? measureFor(change.discipline, unit)
+                const current: SeasonWeekTarget = disciplines[change.discipline].target ?? {
+                    target_minutes: null, target_km: null, target_sessions: null, target_sets: null, target_rir: null,
                 }
-                disciplines[change.discipline] = { ...disciplines[change.discipline], target }
+                const next = { ...current, [targetColumn(measure)]: change.value }
+                const empty = Object.values(next).every((value) => value === null || value === undefined)
+                disciplines[change.discipline] = { ...disciplines[change.discipline], target: empty ? null : next }
             }
             return { ...week, disciplines }
         }),
@@ -209,8 +212,11 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
                 <div>
                     <h3 className="font-semibold">Objetivos por semana</h3>
                     <p className="text-xs text-muted-foreground">
-                        Escribe el objetivo en {season.primaryUnit === 'time' ? 'horas (3, 3,5 o 3:30)' : 'km'}; la fuerza, en sesiones. Debajo, en color, lo programado y lo hecho
-                        (verde dentro del 90-110 %). * Hay sesiones hechas sin duración ni distancia.
+                        Escribe el objetivo en {season.primaryUnit === 'time' ? 'horas (3, 3,5 o 3:30)' : 'km'}
+                        {season.disciplines.includes('strength') ? '; la fuerza, en sesiones, series y RIR (de 0 a 10, con medios: 1,5)' : ''}.
+                        Debajo, en color, lo programado y lo hecho (verde dentro del 90-110 %; el RIR, a 0,5 o menos).
+                        * Hay sesiones hechas sin duración ni distancia o series con la fecha estimada.
+                        {season.disciplines.includes('strength') && overview.studioSetsExcluded ? ' Las series de fuerza son solo las de los entrenos de la app: las de Modo Sala no cuentan.' : ''}
                     </p>
                 </div>
                 <SeasonGrid

@@ -15,7 +15,7 @@ import type { SeasonDiscipline, SeasonEventOption, SeasonUnit } from '@/types/se
 import { DISCIPLINE_META, dayLabel } from './season-meta'
 
 const ALL_DISCIPLINES: SeasonDiscipline[] = ['run', 'bike', 'swim', 'strength', 'other']
-const UNIT_SUFFIX = { minutes: 'h', km: 'km', sessions: 'ses' } as const
+const UNIT_SUFFIX = { minutes: 'h', km: 'km', sessions: 'ses', sets: 'ser', rir: '' } as const
 
 function todayLocal() {
     return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -36,6 +36,9 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
     const [unit, setUnit] = useState<SeasonUnit>('time')
     const [disciplines, setDisciplines] = useState<SeasonDiscipline[]>(['run', 'bike', 'swim', 'strength'])
     const [base, setBase] = useState<Partial<Record<SeasonDiscipline, string>>>({})
+    // Fuerza: series y RIR de partida (las sesiones van en base.strength)
+    const [strengthSets, setStrengthSets] = useState('')
+    const [strengthRir, setStrengthRir] = useState('')
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -61,6 +64,9 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
         discipline,
         parseTargetInput(base[discipline] ?? '', measureFor(discipline, unit)),
     ])) as Record<SeasonDiscipline, number | null>, [base, disciplines, unit])
+    const parsedSets = parseTargetInput(strengthSets, 'sets')
+    const parsedRir = parseTargetInput(strengthRir, 'rir')
+    const hasStrength = disciplines.includes('strength')
 
     const submit = async () => {
         setError(null)
@@ -70,6 +76,8 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
         if (!disciplines.length) return setError('Elige al menos una disciplina.')
         const invalid = disciplines.find((discipline) => Number.isNaN(parsedBase[discipline]))
         if (invalid) return setError(`Revisa el volumen de ${DISCIPLINE_META[invalid].label.toLowerCase()}.`)
+        if (hasStrength && Number.isNaN(parsedSets)) return setError('Las series de fuerza van en un número entero.')
+        if (hasStrength && Number.isNaN(parsedRir)) return setError('El RIR va de 0 a 10, con medios (1,5).')
 
         setSaving(true)
         const result = await createSeasonPlan({
@@ -84,6 +92,7 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
             baseTargets: Object.fromEntries(disciplines
                 .filter((discipline) => (parsedBase[discipline] ?? 0) > 0)
                 .map((discipline) => [discipline, parsedBase[discipline]!])),
+            baseStrength: hasStrength ? { sets: parsedSets || null, rir: parsedRir } : undefined,
         })
         setSaving(false)
         if (!result.success) return setError(result.error)
@@ -169,6 +178,7 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
                         <Label>Disciplinas y volumen de la semana 1</Label>
                         <p className="text-xs text-muted-foreground">
                             El volumen es opcional: se copia a todas las semanas y después ajustas descargas y progresión en la rejilla.
+                            La fuerza se mide en sesiones, series y RIR.
                         </p>
                         <div className="space-y-2">
                             {ALL_DISCIPLINES.map((discipline) => {
@@ -177,31 +187,59 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
                                 const active = disciplines.includes(discipline)
                                 const measure = measureFor(discipline, unit)
                                 return (
-                                    <div key={discipline} className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            aria-pressed={active}
-                                            onClick={() => toggleDiscipline(discipline)}
-                                            className={cn(
-                                                'flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
-                                                active ? cn('border-transparent', meta.chipClass) : 'border-border text-muted-foreground hover:text-foreground'
-                                            )}
-                                        >
-                                            <Icon className="h-4 w-4 shrink-0" />
-                                            <span className="truncate">{meta.label}</span>
-                                        </button>
-                                        <div className="relative w-28 shrink-0">
-                                            <Input
-                                                aria-label={`Volumen semanal de ${meta.label}`}
-                                                inputMode="decimal"
-                                                disabled={!active}
-                                                value={base[discipline] ?? ''}
-                                                onChange={(e) => setBase((current) => ({ ...current, [discipline]: e.target.value }))}
-                                                placeholder={measure === 'minutes' ? '3:30' : measure === 'km' ? '40' : '2'}
-                                                className={cn('pr-9 text-right tabular-nums', active && Number.isNaN(parsedBase[discipline]) && 'border-destructive')}
-                                            />
-                                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{UNIT_SUFFIX[measure]}</span>
+                                    <div key={discipline} className="space-y-1.5">
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                aria-pressed={active}
+                                                onClick={() => toggleDiscipline(discipline)}
+                                                className={cn(
+                                                    'flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
+                                                    active ? cn('border-transparent', meta.chipClass) : 'border-border text-muted-foreground hover:text-foreground'
+                                                )}
+                                            >
+                                                <Icon className="h-4 w-4 shrink-0" />
+                                                <span className="truncate">{meta.label}</span>
+                                            </button>
+                                            <div className="relative w-28 shrink-0">
+                                                <Input
+                                                    aria-label={discipline === 'strength' ? 'Sesiones de fuerza por semana' : `Volumen semanal de ${meta.label}`}
+                                                    inputMode="decimal"
+                                                    disabled={!active}
+                                                    value={base[discipline] ?? ''}
+                                                    onChange={(e) => setBase((current) => ({ ...current, [discipline]: e.target.value }))}
+                                                    placeholder={measure === 'minutes' ? '3:30' : measure === 'km' ? '40' : '3'}
+                                                    className={cn('pr-9 text-right tabular-nums', active && Number.isNaN(parsedBase[discipline]) && 'border-destructive')}
+                                                />
+                                                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{UNIT_SUFFIX[measure]}</span>
+                                            </div>
                                         </div>
+                                        {discipline === 'strength' && active && (
+                                            <div className="flex items-center justify-end gap-2">
+                                                <div className="relative w-28">
+                                                    <Input
+                                                        aria-label="Series de fuerza por semana"
+                                                        inputMode="numeric"
+                                                        value={strengthSets}
+                                                        onChange={(e) => setStrengthSets(e.target.value)}
+                                                        placeholder="50"
+                                                        className={cn('pr-9 text-right tabular-nums', Number.isNaN(parsedSets) && 'border-destructive')}
+                                                    />
+                                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{UNIT_SUFFIX.sets}</span>
+                                                </div>
+                                                <div className="relative w-28">
+                                                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">RIR</span>
+                                                    <Input
+                                                        aria-label="RIR medio de la semana"
+                                                        inputMode="decimal"
+                                                        value={strengthRir}
+                                                        onChange={(e) => setStrengthRir(e.target.value)}
+                                                        placeholder="2"
+                                                        className={cn('pl-10 text-right tabular-nums', Number.isNaN(parsedRir) && 'border-destructive')}
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )
                             })}
