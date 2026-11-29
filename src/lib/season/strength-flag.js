@@ -5,13 +5,13 @@
 // apagado, la web y el MCP hacen lo mismo que antes de la fase 1 y no leen las
 // columnas nuevas, así que main puede salir a producción sin la migración.
 //
-// Para encenderlo, en el despliegue final y con permiso de Alberto:
-//   1. Aplicar las migraciones de la fase 4 que falten. Las de las fases 1 a 3
-//      (20261129120000_season_strength_targets.sql,
-//      20261129150000_season_muscle_targets.sql y
-//      20261129200000_strength_week_adjustments.sql) ya están aplicadas desde el
-//      2026-11-29.
-//   2. Poner esto a true en un PR, desplegar la web y después el MCP.
+// Para encenderlo, en el despliegue final y con permiso de Alberto (se despliega
+// junto con NXT-196, planificar por semanas):
+//   1. Las migraciones de las cuatro fases ya están aplicadas desde el 2026-11-29
+//      (20261129120000_season_strength_targets, 20261129150000_season_muscle_targets,
+//      20261129200000_strength_week_adjustments y 20261129230000_season_key_lifts).
+//   2. Poner esto a true en un PR (y borrar SeasonWeekLoad.tsx), desplegar la web
+//      y después el MCP. Lista completa en las notas de la temporada con fuerza.
 //
 // Lo usan src/app/(coach)/coach/workspace/season-actions.ts, los componentes de
 // plan/season y PlanningTab, y supabase/functions/nexttrain-mcp/season.ts.
