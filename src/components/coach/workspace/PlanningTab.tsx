@@ -51,7 +51,6 @@ import { useSearchParams } from 'next/navigation'
 import { getSeasonPlanningWeeks } from '@/app/(coach)/coach/workspace/season-actions'
 import type { SeasonPlanningWeeks } from '@/types/season'
 import { SeasonPlanningCard } from './plan/season/SeasonPlanningCard'
-import { SeasonWeekLoad } from './plan/season/SeasonWeekLoad'
 import { StrengthWeekAdjustDialog } from './plan/season/StrengthWeekAdjustDialog'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 
@@ -340,7 +339,7 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                 : monthWeeks
                     .filter(week => week.some(day => day.getMonth() === currentDate.getMonth()))
                     .map(week => toLocalDateStr(week[0]))
-            // Con el interruptor apagado, como antes de la fase 1: solo la vista de semana lee la temporada
+            // Con el interruptor apagado (para volver atrás), solo la vista de semana lee la temporada
             const readsSeason = SEASON_STRENGTH_ENABLED || viewMode === 'week'
             const [result, seasonResult] = await Promise.all([
                 getWeeklySchedule(clientId, fetchStart, fetchEnd, currentDate),
@@ -724,11 +723,6 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                         </div>
                     </div>
                 </div>
-
-                {/* Antes de la fase 1 (interruptor apagado): objetivo frente a lo programado y, debajo, la carga */}
-                {!SEASON_STRENGTH_ENABLED && !loading && viewMode === 'week' && seasonWeeks && (
-                    <SeasonWeekLoad data={seasonWeeks} onOpenSeason={onOpenSeason} />
-                )}
 
                 {/* Con temporada: objetivo, programado y hecho en una sola tarjeta. Sin ella, la carga de la semana. */}
                 {SEASON_STRENGTH_ENABLED && !loading && seasonWeeks && (
