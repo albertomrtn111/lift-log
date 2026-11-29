@@ -1,6 +1,6 @@
 # Plan de temporada con fuerza: propuesta
 
-Fecha: 2026-11-29 · Tarea: NXT-188 · Base: la versión en producción tras el editor de cardio por pasos (NXT-187) · Estado: **propuesta para que Alberto la valide o la ajuste. No hay código.**
+Fecha: 2026-11-29 · Tarea: NXT-188 · Base: la versión en producción tras el editor de cardio por pasos (NXT-187) · Estado: **propuesta revisada con las respuestas de Alberto del 2026-11-29. Quedan decisiones abiertas (§10). No hay código.**
 
 Parte de leer el código actual (base de datos, web del entrenador, app del atleta y MCP). No se ha consultado la base de datos de producción: las comprobaciones con datos reales que harían falta antes de programar están en el §9.3.
 
@@ -8,10 +8,10 @@ Parte de leer el código actual (base de datos, web del entrenador, app del atle
 
 | Lo que se pide | Cómo está hoy | Qué propongo |
 |---|---|---|
-| Planificar la fuerza en la temporada | La fuerza solo tiene un objetivo: **sesiones por semana** | Tres medidas por semana: **sesiones**, **series** e **intensidad (RIR)**. Más adelante, **series por grupo muscular** por bloque |
-| Bloques, fases y descargas de fuerza | Las fases solo se crean desde la IA y están pensadas para resistencia (base, construcción, taper…). El programa de fuerza prescribe **lo mismo todas las semanas**, así que una descarga no se puede reflejar | Cada fase lleva un **enfoque de fuerza** (hipertrofia, fuerza, potencia…), se edita en la app y se rellena con una plantilla. Después, un **ajuste por semana** del programa (por ejemplo, descarga: 60 % de las series y RIR +1) |
+| Planificar la fuerza en la temporada | La fuerza solo tiene un objetivo: **sesiones por semana** | Tres medidas por semana: **sesiones**, **series** e **intensidad (RIR)**. Más adelante, **series por grupo muscular**, también por semana |
+| Bloques, fases y descargas de fuerza | Las fases solo se crean desde la IA y están pensadas para resistencia (base, construcción, taper…). El programa de fuerza prescribe **lo mismo todas las semanas**, así que una descarga no se puede reflejar | Cada fase lleva un **enfoque de fuerza** (hipertrofia, fuerza, potencia…), se edita en la app y se rellena con una plantilla. Después, un **ajuste por semana** del programa que hace el entrenador (por ejemplo, descarga: 60 % de las series y RIR +1) |
 | Ver en Planificación cómo va lo planificado y lo hecho frente a la temporada | La tarjeta de temporada solo compara el **objetivo con lo programado**. No enseña lo hecho ni nada de la fuerza salvo sesiones | La tarjeta enseña **objetivo, programado y hecho** de cada disciplina, con avisos cuando el programa no cuadra con la temporada. En la vista de mes, una tira con el estado de cada semana |
-| Atleta | No ve nada de la temporada | Nada en las dos primeras fases. Después, si el entrenador lo activa, solo la semana, la fase y el tipo de semana, y el aviso de descarga. Nunca las cifras objetivo |
+| Atleta | No ve nada de la temporada | Nada en las dos primeras fases. En la tercera, solo un aviso en las semanas de descarga que el entrenador ha ajustado (por confirmar, §10). Nunca las cifras objetivo |
 | IA (MCP) | Lee y escribe la temporada; la fuerza, solo en sesiones | Lee y escribe las nuevas medidas con el mismo cálculo que la app, comprueba que el programa encaja con la temporada y propone ajustes, siempre con vista previa |
 
 Lo más importante:
@@ -22,7 +22,7 @@ Lo más importante:
 4. **Cambios pequeños en la base de datos.** La primera fase añade tres columnas a tablas que ya existen y no toca las tablas de fuerza.
 5. **Cuatro fases.** Las dos primeras solo las nota el entrenador. La tercera la nota el atleta y necesita el visto bueno de Alberto.
 
-Las decisiones que necesito de Alberto están en el §10. Las tres que más cambian el diseño son la 1 (RIR o RPE), la 4 (qué cuenta como sesión hecha) y la 9 (qué ve el atleta).
+Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. Quedan abiertas la 4 (qué cuenta como sesión hecha) y la 7 y la 8 (las tarjetas de Planificación, explicadas en el §4.3), y falta confirmar cómo he entendido la 9 y la 10.
 
 ---
 
@@ -81,8 +81,8 @@ No ve nada de la temporada. La temporada solo la puede leer el equipo del entren
 | Nivel | Qué decide el entrenador | Ejemplo |
 |---|---|---|
 | **Temporada** | Disciplinas, fechas, evento objetivo y volumen de partida | «Hyrox en abril, 16 semanas: carrera y fuerza» |
-| **Bloque** (fase) | Enfoque de fuerza, semanas que dura, cada cuánto hay descarga y, más adelante, series por grupo muscular | «Semanas 5 a 10: fuerza máxima, descarga en la 8. Piernas 12-16 series» |
-| **Semana** | Tipo de semana y objetivos: sesiones, series y RIR | «Semana 6: carga, 3 sesiones, 58 series, RIR 1,5» |
+| **Bloque** (fase) | Enfoque de fuerza, semanas que dura y cada cuánto hay descarga | «Semanas 5 a 10: fuerza máxima, descarga en la 8» |
+| **Semana** | Tipo de semana y objetivos: sesiones, series y RIR y, desde la fase 2, series por grupo muscular | «Semana 6: carga, 3 sesiones, 58 series, RIR 1,5; cuádriceps 14, pecho 12» |
 
 El entrenador puede quedarse en el nivel que quiera: una temporada solo con sesiones por semana sigue funcionando igual que hoy.
 
@@ -93,15 +93,15 @@ El entrenador puede quedarse en el nivel que quiera: una temporada solo con sesi
 | **Sesiones** | Sesiones de fuerza de la semana (frecuencia). Es la que ya existe | Ya existe |
 | **Series** | Series de trabajo de la semana, de todos los ejercicios | 1 |
 | **Intensidad (RIR)** | Cuántas repeticiones se dejan en reserva, de media | 1 |
-| **Series por grupo muscular** | Rango de series por semana para los grupos que elija el entrenador, fijado por bloque | 2 |
+| **Series por grupo muscular** | Series de la semana para los grupos que elija el entrenador, un número por semana como el total | 2 |
 | **Frecuencia por grupo** | Días de la semana en que se trabaja cada grupo. Solo se enseña, sin objetivo | 2 |
-| **Levantamientos clave** | e1RM objetivo de 1 a 3 ejercicios al final de un bloque o en una semana de test | 4, opcional |
+| **Levantamientos clave** | e1RM objetivo de 1 a 3 ejercicios al final de un bloque o en una semana de test | 4 |
 
 Lo que no propongo como objetivo:
 
 - **Tonelaje (kg × reps):** depende de la carga y de los ejercicios elegidos; cambiar sentadilla por prensa lo dispara sin que el entrenamiento sea más duro. Se puede enseñar como dato en lo hecho.
 - **% del 1RM:** la app no prescribe cargas, solo series, reps y RIR. El atleta elige el peso.
-- **Minutos de fuerza:** las sesiones de fuerza no guardan duración. Se podría estimar con series y descansos, pero lo dejo fuera (decisión 13).
+- **Minutos de fuerza:** las sesiones de fuerza no guardan duración. No se miden (decisión 13).
 
 ### 2.3 Bloques con enfoque de fuerza
 
@@ -116,7 +116,7 @@ Cada fase de la temporada lleva, además de su tipo actual, un **enfoque de fuer
 | Mantenimiento | Volumen mínimo para no perder fuerza mientras manda otra disciplina |
 | Recuperación | Transición o vuelta tras lesión |
 
-La plantilla rellena las semanas del bloque de una vez: series de partida, cuánto suben por semana, RIR de partida y de llegada, y cada cuánto hay descarga. Después se retoca cada semana en la rejilla, como hoy.
+La plantilla rellena las semanas del bloque de una vez: series de partida, cuánto suben por semana, RIR de partida y de llegada, y cada cuánto hay descarga. Si el entrenador pone series de partida por grupo muscular, suben y bajan en la misma proporción que el total. Después se retoca cada semana en la rejilla, como hoy.
 
 ### 2.4 Descargas y semanas de test
 
@@ -131,15 +131,15 @@ Las reglas son las de Analítica y Progreso, para que las cifras coincidan.
 | Medida | Objetivo | Programado | Hecho |
 |---|---|---|---|
 | **Sesiones** | Lo que escribe el entrenador | Sesiones de fuerza del calendario esa semana (programa activo y sesiones añadidas a mano), sin los días quitados | Sesiones marcadas como hechas. Propuesta: contar también un día con series registradas aunque no se marcara (decisión 4) |
-| **Series** | Lo que escribe el entrenador | Suma de las series prescritas de los días programados esa semana. En una superserie cuenta cada ejercicio: C1 de 3 series y C2 de 3 series son 6 | Series registradas esa semana por su fecha real, las mismas que cuenta Analítica, de la app y de Modo Sala (decisión 5) |
-| **RIR** | Un número de 0 a 5, con medios | RIR prescrito medio, pesado por series. Los ejercicios sin RIR no cuentan | RIR registrado medio. En sala, si hay RPE: RIR = 10 − RPE |
-| **Series por grupo** (fase 2) | Rango del bloque (mínimo y máximo) | Series prescritas de los ejercicios de ese grupo | Series registradas de ese grupo |
+| **Series** | Lo que escribe el entrenador | Suma de las series prescritas de los días programados esa semana. En una superserie cuenta cada ejercicio: C1 de 3 series y C2 de 3 series son 6 | Series registradas en la app esa semana por su fecha real, con el mismo criterio que Analítica. Las de Modo Sala no cuentan por ahora (decisión 5) |
+| **RIR** | Un número de 0 a 5, con medios | RIR prescrito medio, pesado por series. Los ejercicios sin RIR no cuentan | RIR registrado medio |
+| **Series por grupo** (fase 2) | Un número por semana y grupo | Series prescritas de los ejercicios de ese grupo | Series registradas de ese grupo |
 
 Lectura de colores, igual que hoy:
 
 - **Sesiones y series:** verde entre el 90 y el 110 % de la referencia, ámbar por debajo, violeta por encima y rojo si no hay nada.
 - **RIR:** verde a 0,5 o menos del objetivo, ámbar si queda más lejos del fallo de lo previsto (más suave) y violeta si queda más cerca (más duro).
-- **Series por grupo:** verde dentro del rango, ámbar por debajo y violeta por encima.
+- **Series por grupo:** como las series, verde entre el 90 y el 110 %.
 - La semana en curso se enseña «en curso», sin color de fallo. Una semana futura sin sesiones dice «Sin sesiones aún», como hoy.
 
 Casos especiales:
@@ -148,7 +148,9 @@ Casos especiales:
 - **Ejercicios sin grupo:** cuentan en las series totales y salen como «Sin grupo» en el detalle por grupo, para que el entrenador lo corrija.
 - **Un ejercicio, un grupo:** el press de banca cuenta para pecho y no para tríceps, como en Analítica (decisión 11).
 - **Series de calentamiento:** la app no las distingue. Cuenta lo que el entrenador escribe como series.
+- **Total y grupos:** el total de series de la semana es su propio objetivo. Si el entrenador pone grupos, la app le enseña cuánto suman, pero no tienen por qué coincidir: puede haber grupos sin objetivo.
 - **Series antiguas:** antes del 24-10-2026 la fecha de una serie es estimada. La temporada lo avisa con un asterisco, como ya hace con las sesiones sin datos.
+- **Modo Sala:** las series de sala no cuentan por ahora. En un atleta que entrena también en sala, Analítica enseñará más series que la temporada; la temporada lo indica con «solo entrenos de la app».
 
 ---
 
@@ -195,6 +197,7 @@ Descarga      │ Prog. 2 h 30  │ ⚠ Prog. 3   ⚠ Prog. 54   ⚠ Prog. 2    
 
 - El menú «⋯» de cada semana sigue con «Copiar a la siguiente», «Copiar a todas» y «Reescalar desde aquí»; ahora también copia y reescala las series (el RIR se copia, no se reescala).
 - Al tocar una banda de bloque se abre el editor del bloque (fase 2).
+- Desde la fase 2, el botón **«Por grupo»** cambia la columna de Fuerza por una columna para cada grupo que el entrenador haya elegido (cuádriceps, pecho…), con un objetivo por semana y las mismas herramientas de copiar y reescalar.
 - La gráfica gana el filtro **Fuerza**: barras de series objetivo, marca de lo programado, lo hecho y la línea de RIR. Las semanas de descarga siguen sombreadas.
 
 ### 4.2 Crear temporada
@@ -211,7 +214,23 @@ Volumen de partida (se copia a todas las semanas y después lo ajustas)
 
 ### 4.3 Planificación, vista de semana
 
-La tarjeta de temporada pasa a enseñar **objetivo, programado y hecho** de cada disciplina. La barra se llena con lo hecho, la marca es lo programado y el final es el objetivo.
+**Hoy** hay dos tarjetas encima del calendario de la semana:
+
+```text
+OBJETIVO DE TEMPORADA · SEMANA 6 DE 16          (solo si el atleta tiene temporada)
+Carrera   3 h 45 / 3 h 45   100 % del objetivo
+Fuerza    3 / 3 sesiones    100 % del objetivo
+
+CARGA DE LA SEMANA                              (siempre)
+Fuerza    3 sesiones · 18 ejercicios · 6 ej/sesión
+Cardio    4 sesiones · 32 km · 225 min
+```
+
+- La primera compara lo **programado** con el **objetivo** de la temporada. No dice nada de lo que el atleta ya ha hecho.
+- La segunda suma lo **programado** en el calendario, sin objetivo y sin lo hecho.
+- Las dos repiten lo programado: las 3 h 45 (225 min) de carrera y las 3 sesiones de fuerza salen dos veces.
+
+**Propuesta:** cuando el atleta tiene temporada, una sola tarjeta con las tres cifras de cada disciplina: lo que se quería hacer (objetivo), lo que hay en el calendario (programado) y lo que el atleta ya ha hecho (hecho). Sin temporada, se queda «Carga de la semana» como hoy. La barra se llena con lo hecho, la marca es lo programado y el final es el objetivo.
 
 ```text
 TEMPORADA · SEMANA 6 DE 16 · Construcción · Fuerza          [Carga]   Ver temporada
@@ -227,7 +246,7 @@ Prog. 3 h 45 · objetivo 3 h 45 (100 %)    Series    ▓▓▓░░░░░│
 
 - Para una semana futura solo hay objetivo y programado. Para una pasada, el color va con lo hecho.
 - **Avisos**, como mucho dos y por orden de importancia: semana de descarga con el programa igual; series programadas fuera del 90-110 % del objetivo; RIR programado a más de 0,5 del objetivo; semana sin programa de fuerza.
-- Recomiendo que, cuando hay temporada, esta tarjeta sustituya a «Carga de la semana», porque ya incluye lo programado (decisión 7). Sin temporada, «Carga de la semana» sigue como hoy.
+- Lo que se pierde al juntarlas son los ejercicios por sesión de «Carga de la semana». Se pueden enseñar en pequeño debajo de Fuerza (decisión 7).
 - El cardio también gana lo hecho en esta tarjeta (decisión 8).
 
 ### 4.4 Planificación, vista de mes
@@ -244,18 +263,18 @@ Fuerza · series  ✓ 50/54       … 18/58       ⚠ 54/32         — 58
 
 ### 4.5 Detalle por grupo muscular (fase 2)
 
-Se abre desde «Ver por grupo muscular». Solo aparecen los grupos con rango en el bloque y los que tienen series programadas.
+Se abre desde «Ver por grupo muscular». Solo aparecen los grupos con objetivo esa semana y los que tienen series programadas.
 
 ```text
-Fuerza · series por grupo · semana 6               Bloque «Fuerza» (S5-S10)
+Fuerza · series por grupo · semana 6
 
-Grupo          Rango del bloque   Programado        Hecho      Días
-Cuádriceps     12–16              14  ✓             6 …        2
-Isquiotibiales  8–12               6  ▼ por debajo  2 …        1
-Glúteos         8–12              10  ✓             4 …        2
-Pecho          10–14              12  ✓             6 …        2
-Espalda        12–16              18  ▲ por encima  6 …        2
-Sin grupo       —                  4                0          1   → Asignar grupo
+Grupo          Objetivo   Programado        Hecho      Días
+Cuádriceps     14         14  ✓             6 …        2
+Isquiotibiales 10          6  ▼ por debajo  2 …        1
+Glúteos        10         10  ✓             4 …        2
+Pecho          12         12  ✓             6 …        2
+Espalda        14         18  ▲ por encima  6 …        2
+Sin grupo       —          4                0          1   → Asignar grupo
 ```
 
 ### 4.6 Editor de bloque (fase 2)
@@ -268,9 +287,9 @@ Rellenar las semanas del bloque
   RIR        de [ 3 ] a [ 1 ]
   Descarga   cada [ 4 ] semanas · al [ 60 ] % de las series · RIR [ +2 ]
 
-Series por grupo (opcional)            mín   máx
-  Cuádriceps                           [12]  [16]
-  Pecho                                [10]  [14]
+Series por grupo en la primera semana (opcional; suben y bajan como el total)
+  Cuádriceps                           [ 12 ]
+  Pecho                                [ 10 ]
   + Añadir grupo
 
 Vista previa   S5 50 · RIR 3   S6 54 · 2,5   S7 58 · 2   S8 descarga 35 · 4   S9 62 · 1,5   S10 66 · 1
@@ -281,7 +300,7 @@ Rellenar no borra notas ni tipos de semana puestos a mano sin avisar: si una sem
 
 ### 4.7 Ajustar una semana del programa (fase 3)
 
-Sale desde el aviso de Planificación o desde la rejilla de Temporada.
+Lo hace siempre el entrenador: la app avisa de la descarga, pero no cambia el programa sola (decisión 10, por confirmar). Sale desde el aviso de Planificación o desde la rejilla de Temporada.
 
 ```text
 Ajustar la semana 7 de «Fuerza 5x5»
@@ -306,25 +325,19 @@ El atleta verá esa semana las series ajustadas y el aviso «Semana de descarga�
 
 ## 5. Qué ve el atleta
 
-Recomendación (decisión 9):
+Tal como lo he entendido de Alberto (decisión 9, por confirmar):
 
 - **Fases 1 y 2: nada.** Todo es del entrenador.
-- **Fase 3, si el entrenador lo activa en la temporada:** en su Plan, una línea con la temporada, la semana, la fase y el tipo de semana, y la cuenta atrás al evento. En Fuerza, las series y el RIR ya ajustados y un aviso cuando la semana es de descarga.
-- **Nunca** las cifras objetivo ni los porcentajes de cumplimiento: pueden agobiar y el entrenador es quien interpreta.
+- **Fase 3: solo un aviso de descarga.** Cuando el entrenador ajusta una semana de descarga, el atleta ve en Fuerza las series y el RIR ya ajustados y el aviso «Semana de descarga». No ve la temporada, la fase ni la cuenta atrás.
+- **Nunca** las cifras objetivo ni los porcentajes de cumplimiento.
 
 ```text
-Plan
-┌───────────────────────────────────────────────┐
-│ Hyrox Madrid · semana 7 de 16 · Descarga      │
-│ Faltan 10 semanas                             │
-└───────────────────────────────────────────────┘
-
 Fuerza · Día A                       Semana de descarga
   Sentadilla        3 × 5   RIR 3
   Peso muerto rum.  2 × 8   RIR 3
 ```
 
-Para el atleta, la app solo leerá esos campos de la temporada, sin abrirle el resto.
+Como el aviso sale del ajuste que hace el entrenador en el programa, el atleta no necesita leer nada de la temporada.
 
 ---
 
@@ -334,19 +347,19 @@ La IA hace lo mismo que el entrenador, con las mismas reglas y el mismo cálculo
 
 **Leer**
 
-- `get_season_plan` devuelve para la fuerza de cada semana sesiones, series y RIR (objetivo, programado y hecho), el programa que la cubre y, desde la fase 2, el enfoque de cada bloque y las series por grupo.
+- `get_season_plan` devuelve para la fuerza de cada semana sesiones, series y RIR (objetivo, programado y hecho), el programa que la cubre y, desde la fase 2, el enfoque de cada bloque y las series por grupo de cada semana.
 - Una lectura de **una semana** con objetivo, programado y hecho de todas las disciplinas y los avisos de Planificación. Es lo que pide la tarea NXT-175 («cómo va la semana») y propongo resolverla con esto.
 
 **Escribir**
 
 - `create_season_plan` y `update_season_weeks`: la fuerza acepta un número, que sigue siendo sesiones como hoy, o las tres medidas: `{ "sessions": 3, "sets": 58, "rir": 1.5 }`. Lo que la IA ya hace hoy no se rompe.
-- `update_season_plan`: fases con enfoque de fuerza y, en la fase 2, series por grupo.
+- `update_season_plan`: fases con enfoque de fuerza. `update_season_weeks`, en la fase 2, también series por grupo de cada semana.
 - Fase 3: ajustar y quitar el ajuste de una semana del programa, con vista previa.
 
 **Comprobar y proponer**
 
 - Antes de crear o cambiar un programa, lee los objetivos del bloque. Después, comprueba si lo programado cuadra y lo dice.
-- En una semana de descarga con el programa igual, propone el ajuste y lo enseña en vista previa antes de aplicarlo.
+- En una semana de descarga con el programa igual, se lo dice al entrenador y le propone el ajuste en vista previa. Solo lo aplica si el entrenador se lo pide.
 - Al acabar un bloque, propone el programa del siguiente a partir del enfoque y de lo registrado: e1RM, series por grupo y RIR. Se apoya en el análisis de fuerza de la tarea NXT-177.
 - Nunca toca series registradas.
 
@@ -367,14 +380,13 @@ Detalle técnico. La regla sigue siendo la de hoy: **solo se guarda el objetivo*
 
 **Fase 2**
 
-- Tabla nueva `season_phase_muscle_targets`: fase, grupo muscular (de la lista común), mínimo y máximo de series por semana. Se borra con su fase. Los permisos, los de la temporada.
+- Tabla nueva `season_week_muscle_targets`: semana de la temporada, grupo muscular (de la lista común) y series objetivo. Una fila por semana y grupo; se borra con su semana. Los permisos, los de la temporada.
 
 **Fase 3**
 
-- Tabla nueva de ajustes por semana del programa: programa, semana, cómo cambian las series (porcentaje o series por ejercicio), cuánto cambia el RIR y una nota. Una fila por programa y semana, con el mismo patrón que los días quitados de una semana. La lee la app del atleta.
-- `season_plans`: interruptor «enseñar al atleta», apagado por defecto.
+- Tabla nueva de ajustes por semana del programa: programa, semana, cómo cambian las series (porcentaje o series por ejercicio), cuánto cambia el RIR y una nota. Una fila por programa y semana, con el mismo patrón que los días quitados de una semana. La lee la app del atleta, que saca de ahí el aviso de descarga. La temporada no se abre al atleta.
 
-**Fase 4 (opcional)**
+**Fase 4**
 
 - Tabla de levantamientos clave: temporada, ejercicio de la biblioteca, semana y e1RM objetivo.
 
@@ -385,8 +397,8 @@ Detalle técnico. La regla sigue siendo la de hoy: **solo se guarda el objetivo*
 | Fase | Qué trae | Quién lo nota | Tamaño |
 |---|---|---|---|
 | **1 · Fuerza con series e intensidad** | Sesiones, series y RIR por semana en Temporada y en Crear temporada. Planificación con objetivo, programado y hecho de todas las disciplinas, y avisos. Vista de mes con la tira de semanas. MCP: leer y escribir las tres medidas y la lectura de una semana (NXT-175) | Solo el entrenador | Mediano |
-| **2 · Bloques y grupos musculares** | Fases editables en la app con enfoque de fuerza. Plantilla para rellenar un bloque. Bandas de bloques y programas en Temporada. Series por grupo muscular por bloque y su detalle en Planificación. MCP: fases y grupos | Solo el entrenador | Mediano |
-| **3 · Del plan al programa** | Ajuste de una semana del programa (descargas y progresiones). El atleta ve las series ajustadas y, si el entrenador lo activa, la semana y la fase. MCP: ajustar con vista previa | **Atletas y entrenadores** (necesita el visto bueno de Alberto) | Grande |
+| **2 · Bloques y grupos musculares** | Fases editables en la app con enfoque de fuerza. Plantilla para rellenar un bloque. Bandas de bloques y programas en Temporada. Series por grupo muscular por semana, con su vista «Por grupo» en Temporada y su detalle en Planificación. MCP: fases y grupos | Solo el entrenador | Mediano |
+| **3 · Del plan al programa** | El entrenador ajusta una semana del programa (descargas y progresiones). El atleta ve las series ajustadas y el aviso de descarga. MCP: ajustar con vista previa, solo si el entrenador lo pide | **Atletas y entrenadores** (necesita el visto bueno de Alberto) | Grande |
 | **4 · IA y marcas** | Levantamientos clave con e1RM objetivo y semanas de test. La IA propone la temporada de fuerza y el siguiente bloque a partir de lo registrado (con NXT-177) | Entrenador | Mediano |
 
 Cada fase se cierra cuando está desplegada y comprobada en producción con una cuenta de prueba (`docs/entorno-de-pruebas.md`), y se despliega junto con otros cambios pendientes, no sola.
@@ -399,7 +411,7 @@ Cada fase se cierra cuando está desplegada y comprobada en producción con una 
 
 ### 9.1 Que las cifras no cuadren
 
-Es el riesgo principal: Temporada, Planificación, Analítica, Progreso y la IA enseñarían series distintas. Se evita con un solo módulo de cálculo con pruebas, que usen la web y el MCP, y con las mismas reglas de serie registrada, fecha real y grupo muscular que Analítica (§2.5).
+Es el riesgo principal: Temporada, Planificación, Analítica, Progreso y la IA enseñarían series distintas. Se evita con un solo módulo de cálculo con pruebas, que usen la web y el MCP, y con las mismas reglas de serie registrada, fecha real y grupo muscular que Analítica (§2.5). La única diferencia a propósito son las series de Modo Sala, que la temporada no cuenta por ahora y lo indica.
 
 ### 9.2 Que la temporada pida algo que el programa no puede dar
 
@@ -412,7 +424,7 @@ Consultas de solo lectura, con cifras agregadas y sin datos personales:
 - Cuántas temporadas activas incluyen fuerza y cuántas tienen fases.
 - Qué parte de los ejercicios de programas activos no tiene grupo muscular o no tiene RIR (si son muchos, el RIR programado y el detalle por grupo saldrán pobres).
 - Cuántas semanas tienen series registradas sin la sesión marcada como hecha (para la decisión 4).
-- Cuántos atletas combinan programa de fuerza y Modo Sala (para la decisión 5).
+- Cuántos atletas combinan programa de fuerza y Modo Sala (a ellos les saldrá el aviso de que las series de sala no cuentan).
 
 ### 9.4 Rendimiento
 
@@ -420,24 +432,34 @@ La temporada ya lee todas sus semanas de una vez. Añadir las series registradas
 
 ---
 
-## 10. Decisiones para Alberto
+## 10. Decisiones
 
-Cada una con mi recomendación. Las que más cambian el diseño son la 1, la 4 y la 9.
+Respuestas de Alberto del 2026-11-29.
 
-1. **Intensidad: RIR o RPE.** Recomiendo **RIR**, porque es lo que ya usan los programas y la app del atleta. En sala, el RPE se convierte (RIR = 10 − RPE).
-2. **Objetivo de RIR: un número o un rango.** Recomiendo **un número** con medios (1,5). Un rango complica la rejilla y la lectura de colores.
-3. **Series por grupo muscular: rango por bloque o número por semana.** Recomiendo **rango por bloque**: así piensan los entrenadores el volumen por grupo, y el total por semana ya marca la progresión.
-4. **Qué cuenta como sesión de fuerza hecha.** Hoy, solo la marcada como hecha. Recomiendo **marcada o con alguna serie registrada ese día**, sin contar dos veces. Cambia las cifras de hecho que ya se ven en Temporada.
-5. **Modo Sala.** Recomiendo **contar las series hechas en sala** en lo hecho, como ya hace Analítica. Lo programado en sala queda fuera de la fase 1.
-6. **Tipo de semana común o propio de la fuerza.** Recomiendo **común**. Si hace falta descargar solo la fuerza, se bajan sus objetivos.
-7. **Tarjetas de Planificación.** Recomiendo que, con temporada, la tarjeta de temporada **sustituya** a «Carga de la semana». La alternativa es dejar las dos.
-8. **Lo hecho del cardio en Planificación.** Recomiendo **sí**, en la misma tarjeta. Es lo que se pide y ya está calculado.
-9. **Qué ve el atleta.** Recomiendo **nada en las fases 1 y 2** y, en la 3, **solo la semana, la fase, el tipo de semana y el aviso de descarga**, si el entrenador lo activa. Las alternativas son no enseñar nunca nada o enseñar también las cifras.
-10. **Ajustes de semana del programa (fase 3).** Recomiendo **porcentaje de series y RIR ±** para toda la semana. La alternativa, editar cada semana ejercicio a ejercicio, es mucho más grande y cambia la app del atleta a fondo.
-11. **Ejercicios que trabajan varios grupos.** Recomiendo contar **solo el grupo principal**, como Analítica. Contar secundarios necesitaría datos que la biblioteca no tiene.
-12. **Levantamientos clave con e1RM objetivo (fase 4).** ¿Interesa, o es solo para atletas de competición y se deja para más adelante?
-13. **Tiempo de fuerza en el total de la semana.** Recomiendo **no** por ahora. Las sesiones de fuerza no guardan duración y una estimación confundiría la comparación con el cardio.
-14. **Enfoques de bloque.** ¿Vale la lista hipertrofia, fuerza, potencia, pico, mantenimiento y recuperación, o falta alguno que usen vuestros entrenadores?
+### Decididas
+
+| # | Decisión | Respuesta |
+|---|---|---|
+| 1 | Intensidad: RIR o RPE | **RIR** |
+| 2 | Objetivo de RIR: un número o un rango | **Un número**, con medios (1,5) |
+| 3 | Series por grupo muscular: rango por bloque o número por semana | **Número por semana** |
+| 5 | Contar las series de Modo Sala | **No, por ahora** |
+| 6 | Tipo de semana común o propio de la fuerza | **Común** a todas las disciplinas |
+| 11 | Ejercicios que trabajan varios grupos | **Solo el grupo principal** |
+| 12 | Levantamientos clave con e1RM objetivo | **Sí, en la fase 4** |
+| 13 | Tiempo de fuerza en el total de la semana | **No se mide** |
+| 14 | Enfoques de bloque | **Hipertrofia, fuerza, potencia, pico, mantenimiento y recuperación** |
+
+### Por confirmar
+
+- **9 · Qué ve el atleta.** Lo he entendido así: nada en las fases 1 y 2; en la 3, solo el aviso «Semana de descarga» con las series ya ajustadas, sin la temporada, la fase ni la cuenta atrás (§5).
+- **10 · Ajustes de semana del programa.** Lo he entendido así: la app avisa de la descarga y el entrenador decide si ajusta la semana y cuánto (porcentaje de series y RIR); nada se cambia solo (§4.7).
+
+### Abiertas
+
+- **4 · Qué cuenta como sesión de fuerza hecha.** Hoy, solo la marcada como hecha. Recomiendo **marcada o con alguna serie registrada ese día**, sin contar dos veces. Cambia las cifras de hecho que ya se ven en Temporada.
+- **7 · Tarjetas de Planificación.** Recomiendo que, con temporada, una sola tarjeta con objetivo, programado y hecho sustituya a las dos de hoy (explicado en el §4.3). La alternativa es dejar las dos.
+- **8 · Lo hecho del cardio en Planificación.** Recomiendo **sí**, en esa misma tarjeta. Va con la 7.
 
 ---
 
