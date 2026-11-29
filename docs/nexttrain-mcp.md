@@ -39,10 +39,10 @@ La app explica cómo conectarla en **Ajustes › Asistente de IA** (`/coach/sett
 - `get_recovery_history`: sueño y pasos diarios junto con señales subjetivas de los check-ins.
 - `list_client_events`: carreras, pruebas y objetivos, pasados o futuros.
 - `get_program_history`: lista de bloques con progreso temporal y de sesiones; con `program_id`, ejercicios, resultados y contexto de cambios de bloque.
-- `schedule_cardio_session`: añade una sesión de cardio en modo rápido o estructurado y devuelve la sesión normalizada.
-- `preview_cardio_session`: comprueba el modo, bloques, recuperaciones y totales sin guardar.
-- `get_cardio_session`: lee una sesión con bloques editables y la versión para actualizarla.
-- `update_cardio_session`: edita una sesión existente, mantiene su ID y no modifica los resultados reales.
+- `schedule_cardio_session`: añade una sesión de cardio por pasos (o con un esqueleto, como una simulación Hyrox) o en texto libre, y devuelve lo que verá el atleta.
+- `preview_cardio_session`: prepara la sesión sin guardar: vista del atleta, totales, avisos y plan editable.
+- `get_cardio_session`: lee una sesión con su plan editable (pasos con sus ids), la vista del atleta y la versión para actualizarla.
+- `update_cardio_session`: edita una sesión existente, mantiene su ID, conserva lo guardado de los pasos que siguen y no modifica los resultados reales.
 - `list_exercise_catalog`: busca en el catálogo común de ejercicios de fuerza por nombre, grupo, bloque, material, nombre alternativo o nombre del espacio.
 - `create_strength_program`: crea un programa de fuerza completo en una sola transacción, solo con ejercicios de la biblioteca; por defecto queda en borrador.
 - `update_strength_program`: cambia nombre, semanas, fecha de inicio o estado (activar, archivar, volver a borrador) de un programa de fuerza.
@@ -95,33 +95,50 @@ Prompts: `revision_semanal`, `preparar_bloque_siguiente`, `planificar_temporada`
 - Los eventos no tienen distancia estructurada; solo se extrae si aparece una cantidad explícita en su texto.
 - Las consultas históricas admiten rangos acotados y paginación donde la respuesta puede ser larga.
 
-## Contrato de cardio del MCP
+## Contrato de cardio del MCP (0.28.0)
 
-- `planning_mode` es obligatorio: `quick` para texto libre y `structured` solo para bloques ejecutables. La presencia de bloques no decide el modo.
-- En `quick` se envían descripción, distancia/duración objetivo y notas; no se admiten bloques ni `target_pace`, y `planned_structure` se guarda como `null`.
-- En `structured`, cada bloque incluye `type` y `description`. Los bloques sin series usan `distance_m` (metros totales); los de tipo `intervals` usan `repetitions` y `distance_per_rep_m` (metros de **cada** repetición) o `duration_per_rep_seconds`.
-- `recovery_seconds` y `recovery_distance_m` son **por pausa**, no totales. `recovery_type` distingue `passive` (parado, cero metros) de `active` (con desplazamiento). Si se indica distancia de recuperación se deduce `active`; si solo hay tiempo se deduce `passive`. Indicar distancia con `passive` es un error. Para trote de recuperación por tiempo, indicar expresamente `active`.
-- `recovery_after_last_rep` es `false` por defecto: cuatro repeticiones generan tres recuperaciones. `true` añade una cuarta pausa. La app, el MCP y el análisis posterior de ejecución usan esta misma regla; los bloques antiguos con `restAfterLastRep=true` se respetan.
-- `recovery_target_pace` permite estimar metros de una recuperación activa por tiempo. Nunca se utiliza el ritmo de trabajo para estimar la recuperación. Solo se interpretan ritmos numéricos inequívocos (`5:30/km`, `2:10/100 m`; sin unidad, por km salvo natación). Z2, "suave", rangos, FC y vatios no permiten inventar distancia o duración.
-- La respuesta distingue suma completa, estimada y parcial con `normalized.totals`. Solo las sumas completas se usan automáticamente como objetivo. Cuando faltan datos se devuelve la suma conocida y el objetivo automático queda `null`. Un objetivo global explícito puede acompañar bloques parciales, pero no puede ser menor que lo ya contabilizado.
-- Para sumas completas exactas, una discrepancia de más de 2 m o 0,1 min rechaza el guardado. Las estimaciones por ritmo admiten una tolerancia del 2% en distancia y 5% en tiempo. `distance_validation` y `duration_validation` señalan origen y estado; `totals.breakdown` desglosa calentamiento, trabajo, recuperaciones y vuelta a la calma.
-- El objetivo global admite `target_distance_m` como alternativa a `target_distance_km`, especialmente en natación. No enviar ambas unidades.
-- La respuesta devuelve `normalized.planning_mode`, validación de distancia y duración, desglose, objetivos y ambas estructuras tal como quedaron normalizadas.
-- Los bloques ambiguos del contrato anterior no se interpretan como series: el editor pasa a texto libre y mantiene la descripción existente. Cambiar al modo estructurado no inserta una plantilla de 3×1000.
+Desde la 0.28.0 el MCP guarda las sesiones de cardio **por pasos** (plan v2, `docs/cardio-builder/diseno.md` §3 y §8). La preparación, la lectura y la vista son las de la web: `src/lib/cardio/plan-write.js`, `plan-model.js`, `plan-presets.js`, `plan-context.ts` y `session-view.js`, importados por ruta relativa. Lo que el MCP enseña en `athlete_view` es exactamente lo que verá el atleta.
 
-### Edición de cardio (MCP 0.6.0)
+### Entrada
 
-Leer primero `get_cardio_session(client_id, session_id)`. Devuelve `editable_plan` con distancias en metros/tiempos en segundos y `expected_updated_at`. Al editar, enviar ese valor sin truncar ni recalcular; un cambio simultáneo rechaza el guardado.
+- **Modo.** `planning_mode: "quick"` es texto libre: `description` es el entrenamiento y `target_distance_km` / `target_duration_min` son los de la sesión; no admite pasos, bloques ni `target_pace`, y `planned_structure` queda `null`. Si llegan `sections`, `preset` o `blocks`, el modo es `structured` aunque no se diga.
+- **Deporte y tipo.** `sport` (`run`, `bike`, `swim`, `hybrid`, `other`) y `session_type` (lista en la descripción de la herramienta). Se siguen aceptando `activity_type` y `training_type`, leídos con la taxonomía: «Hyrox», «umbral», «tirada larga» o «intervals» ya no acaban en `other`.
+- **Indicaciones.** En el plan por pasos, `description` son las indicaciones para el atleta: se le muestran encima de los pasos y no deben repetirlos. No se rellena nunca con los pasos ni con las descripciones de los bloques unidas.
+- **`sections`** (recomendado): bloques `warmup` (como mucho uno, el primero), `main` (uno o varios) y `cooldown` (como mucho uno, el último), con pasos y repeticiones en metros y segundos. El esquema es estricto y no recursivo: un bloque lleva pasos o repeticiones; una repetición, pasos o una repetición más (dos niveles como mucho); en EMOM y AMRAP solo pasos. `pace.min/max` y `time.min/max` admiten «m:ss».
+  - Pasos: `active`, `recovery`, `rest` (parado, sin distancia), `station` (ejercicio con `exercise`, `load` y `height_m`; sus metros no suman a los km) y `other`.
+  - Repeticiones: `rounds` (por defecto, con `interval_s` como «salida cada»), `emom` (`times` rondas cada `interval_s`; `interval_scope` `step` alterna un paso por ventana y `round` hace todos en la misma), `amrap` (`time_cap_s`) y `for_time`. En rondas, `skip_last_recovery` es `true` por defecto: cuatro repeticiones tienen tres recuperaciones.
+- **`preset`**: `{ key, division?, category?, half? }` carga un esqueleto de `plan-presets.js` con las mismas cantidades y cargas que la web. Por ejemplo `{ key: "hyrox_simulation", division: "open", category: "women" }`. Mixto solo existe en Dobles. Las estaciones se enlazan con el catálogo común por nombre o alias (solo lectura); si no están, quedan por nombre con `catalog_id: null`.
+- **`blocks`** (contrato antiguo): se sigue aceptando con sus mismas reglas (`distance_per_rep_m`, `recovery_seconds` por pausa, `recovery_type`, `recovery_after_last_rep`), se convierte a pasos y se guarda en v2. La `description` de cada bloque ya no es obligatoria ni se copia la etiqueta en ella.
+- **Totales.** En el plan por pasos, `target_distance_km` (o `target_distance_m`) y `target_duration_min`, o `declared`, son el **total previsto**: solo cuentan si el cálculo de esa magnitud no es exacto. Si contradicen un total exacto (más de 2 m o 6 s), el guardado se rechaza con la diferencia; si se alejan más de un 15 % de un estimado, sale un aviso. No enviar a la vez metros y kilómetros.
 
-`update_cardio_session` admite `name`, `scheduled_date`, notas, objetivos y modo. Omitir `planning_mode` conserva el existente. Para pasar de rápida a estructurada, enviar `planning_mode="structured"` y todos los `blocks`. Para pasar a rápida, enviar `planning_mode="quick"` y una descripción; se vacía `planned_structure`. Enviar bloques en una sesión rápida sin cambiar el modo se rechaza.
+### Qué se guarda
 
-`blocks` reemplaza todos los bloques. Se recalculan los objetivos al cambiar modo/bloques para no conservar kilómetros o tiempos del entrenamiento anterior. Un objetivo global nuevo debe enviarse expresamente cuando los bloques sean parciales. Los cambios de nombre, fecha o notas conservan el resto de la planificación. No se pueden editar con esta herramienta la finalización, los resultados reales ni los datos de Strava. Todas las consultas y escrituras filtran entrenador, cliente y sesión.
+- `structure` y `planned_structure` con `mode: "structured"`, `version: 2`, `sport`, `sessionType`, `trainingType` (compatibilidad), `description`, `notes`, `declared` si lo hay, `sections` con ids estables, `estimate`, `context` y `blocks` (sombra v1 para lectores antiguos; no se lee si hay `version: 2`).
+- `context`: zonas de pulso, ritmo y potencia del atleta y su ritmo suave, sacadas de `athlete_thresholds` con `buildCardioPlanContext`. Solo los tramos suaves (calentamiento, vuelta a la calma, recuperaciones, zona 1-2) se estiman con ese ritmo, y se ven con «≈». Un trabajo sin dato no se estima.
+- `target_distance_km` y `target_duration_min`, cada uno por separado: el total exacto; si no, el previsto; si no, el estimado; y si el cálculo está incompleto, `null`. Una suma parcial nunca se guarda como total. `target_pace` queda `null`.
+- `activity_type` y `training_type` salen de la taxonomía (`cardioStorageFields`).
 
-Ejemplo: 2 km/12 min de calentamiento + 4×1000 m/4 min con recuperaciones activas de 250 m/90 s + 1 km/6 min de vuelta a la calma suma **7,75 km y 38,5 min**. Activar la recuperación final da **8 km y 40 min**. Son tres o cuatro recuperaciones respectivamente, sin sumar las pausas dos veces.
+### Edición
 
-La app usa el mismo motor al guardar desde el editor y para las tarjetas y métricas semanales/mensuales. Las sumas completas prevalecen sobre agregados antiguos erróneos sin modificar registros históricos en la base de datos; cuando faltan datos, el resumen de carga se etiqueta como parcial. Una recuperación antigua por tiempo sin tipo guardado queda indeterminada, no se supone parada; el editor permite elegir su tipo. La modalidad (running, natación, bicicleta) se guarda de forma consistente con el editor.
+Leer primero `get_cardio_session(client_id, session_id)`. Devuelve `editable_plan` (solo claves de la entrada: `planning_mode`, `sport`, `session_type`, `description` ya sin resúmenes automáticos, `pool_length_m`, `declared` y `sections` con sus ids), `stored_version` (1 si la sesión guarda bloques antiguos o texto libre, 2 si guarda pasos) y `expected_updated_at`.
 
-Pruebas: `node --test scripts/cardio-structure.test.mjs scripts/cardio-analysis.test.mjs scripts/cardio-planning-card-summary.test.mjs scripts/mcp-cardio-plan.test.mjs` y `deno test supabase/functions/nexttrain-mcp/cardio.test.ts`. `scripts/cardio-editor-preview.tsx` permite montar el formulario real en un servidor local sin conexión a Supabase; `scripts/cardio-editor-browser.mjs` comprueba crear, guardar, reabrir y editar en 375 px y escritorio, incluidos metros de natación y recuperaciones fraccionarias. Acepta `CARDIO_PREVIEW_URL`, `CARDIO_PLAYWRIGHT_MODULE` (si se usa un navegador del entorno) y `CARDIO_SCREENSHOT`.
+- `update_cardio_session` con `sections` sustituye todos los pasos. Los pasos y repeticiones que conservan su id mantienen lo guardado que el esquema no conoce (de la web o de versiones futuras); los que llegan sin id son nuevos y los que faltan se quitan. Las claves desconocidas de la sesión (`aiPlan`) se conservan siempre.
+- `get` → `update(editable_plan)` sin cambios deja el mismo JSON guardado. Una sesión antigua pasa a v2 con la misma vista para el atleta.
+- Cambiar solo el nombre, la fecha, las indicaciones o las notas conserva el plan tal cual, sin volver a prepararlo.
+- Para pasar a texto libre: `planning_mode: "quick"` y `description`; se vacía `planned_structure`.
+- Un cambio simultáneo rechaza el guardado. Los resultados reales, la finalización y los datos de Strava no se tocan.
+
+### Salidas
+
+- Las cuatro herramientas devuelven `athlete_view` (líneas de `cardioViewToLines`), `totals` (`metrics_text`, `main_set_text`, estado de cada total, `estimate` y lo guardado en `target_*`), `editable_plan` y `stored_version`. Las de vista previa, crear y editar añaden `warnings` (avisos suaves: distancias que no son múltiplo de la piscina, objetivos que van como texto, totales que no se conocen, indicaciones que repiten los pasos, cargas de Hyrox).
+- `preview_cardio_session` no guarda nada y devuelve `suggested_name` con un preset.
+- `list_client_schedule`, `get_cardio_results` y `get_client_overview` leen con `CARDIO_PLAN_COLUMNS` y ya no devuelven `planned_structure` en crudo: traen `plan_summary` (bloque principal y totales, como en el calendario), `category` y, salvo el resumen del cliente, `plan` (como `editable_plan`). Sus `target_*` son los que cuentan, nunca una suma parcial. `get_cardio_results` cambia `planned_intervals` por `plan` y `plan_summary`.
+
+### Vuelta atrás a 0.27.0
+
+La 0.27.0 lee bien las sesiones v2 por la sombra, pero al editarlas las rehace desde ella y pierde las repeticiones anidadas, los detalles de las estaciones y el EMOM. Mientras dure una vuelta atrás, no se editan sesiones v2 con la IA. `scripts/legacy/mcp-cardio-plan-0.27.js` es una copia de la versión antigua para comprobarlo en las pruebas.
+
+Pruebas: `node --test scripts/cardio-*.test.mjs scripts/mcp-*.test.mjs` (incluye `cardio-plan-write`, `cardio-plan-presets` y `mcp-cardio-plan`), `npx -y deno@2.1.4 test --node-modules-dir=none --allow-env --allow-read supabase/functions/nexttrain-mcp/` y `npx -y deno@2.1.4 check --node-modules-dir=none supabase/functions/nexttrain-mcp/index.ts`. No requiere migraciones. Se despliega después de la web que ya lee el plan v2.
 
 ## Nutrición (MCP 0.5.0)
 

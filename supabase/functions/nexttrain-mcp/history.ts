@@ -1,5 +1,7 @@
 import { z } from 'npm:zod@4.3.6'
 import { cardioDiscipline, speedKmh, speedFromPaceSeconds, usesSpeed } from '../../../src/lib/cardio/discipline.js'
+import { CARDIO_PLAN_SELECT } from '../../../src/lib/cardio/plan-model.js'
+import { cardioListItem } from './cardio-plan.js'
 import { findStrengthSession, groupStrengthResults, programProgress, programTransitions, setEvidence } from './strength-progress.js'
 import { programDayDate } from '../../../src/lib/training/strength-week-skips.js'
 import { strengthBlocks, supersetOutput } from './strength-blocks.ts'
@@ -427,15 +429,21 @@ export function registerHistoryTools(server: Server, db: Db, helpers: ToolHelper
     }
   }))
 
+  // Lo planificado de una sesión hecha: el plan (como editable_plan) y su resumen.
+  const plannedOf = (session: Row) => {
+    const item = cardioListItem(session)
+    return { plan_summary: item.plan_summary, plan: item.plan }
+  }
+
   server.registerTool('get_cardio_results', {
     title: 'Cardio realizado y respuesta al estímulo',
-    description: 'Distancia, tiempo, FC, RPE, desnivel, laps y comentarios de cada sesión de cardio, con su disciplina (running, bicicleta, natacion o hibrido). La intensidad es pace (ritmo por km) salvo en bicicleta, donde viene speed_kmh y pace es null. Incluye actividades de Strava no vinculadas a una sesión para evitar huecos.',
+    description: 'Distancia, tiempo, FC, RPE, desnivel, laps y comentarios de cada sesión de cardio, con su disciplina (running, bicicleta, natacion o hibrido). La intensidad es pace (ritmo por km) salvo en bicicleta, donde viene speed_kmh y pace es null. Incluye actividades de Strava no vinculadas a una sesión para evitar huecos. Cada sesión trae lo planificado: plan_summary y plan (los pasos, como editable_plan de get_cardio_session).',
     inputSchema: z.object({ client_id: clientIdSchema, coach_id: coachIdSchema, ...historyDates, limit: z.number().int().min(1).max(60).default(20), offset: z.number().int().min(0).max(500).default(0) }),
     annotations,
   }, async ({ client_id, coach_id, from_date, to_date, limit, offset }: any) => scoped('get_cardio_results', client_id, coach_id, async (coachId, today) => {
     const range = dateRange(today, from_date, to_date, 90)
     const [cardio, strava] = await Promise.all([
-      allRows(() => db.from('cardio_sessions').select('id, scheduled_date, performed_date, name, activity_type, training_type, is_completed, actual_distance_km, actual_duration_min, actual_avg_pace, avg_heart_rate, max_heart_rate, rpe, feedback_notes, source_provider, provider_activity_id, strava_activity_id, planned_structure, source_laps:source_payload->laps, source_elevation:source_payload->total_elevation_gain')
+      allRows(() => db.from('cardio_sessions').select(`${CARDIO_PLAN_SELECT}, performed_date, is_completed, actual_distance_km, actual_duration_min, actual_avg_pace, avg_heart_rate, max_heart_rate, rpe, feedback_notes, provider_activity_id, strava_activity_id, source_laps:source_payload->laps, source_elevation:source_payload->total_elevation_gain`)
         .eq('coach_id', coachId).eq('client_id', client_id).eq('is_completed', true)
         .gte('scheduled_date', range.from_date).lte('scheduled_date', range.to_date)
         .order('scheduled_date', { ascending: false }).order('id', { ascending: true }), 'las sesiones de cardio'),
@@ -474,7 +482,7 @@ export function registerHistoryTools(server: Server, db: Db, helpers: ToolHelper
         max_heart_rate: num(session.max_heart_rate) ?? num(linked?.max_heartrate),
         rpe: num(session.rpe) ?? num(linked?.rpe), elevation_gain_m: num(linked?.total_elevation_gain) ?? num(session.source_elevation),
         laps: lapData, splits_km: linked?.splits_metric,
-        comments: session.feedback_notes ?? linked?.athlete_notes ?? null, planned_intervals: session.planned_structure,
+        comments: session.feedback_notes ?? linked?.athlete_notes ?? null, ...plannedOf(session),
       }
     })
     for (const activity of strava) {
