@@ -86,7 +86,9 @@ Deno.test('phases and week changes are translated from week numbers to Mondays a
 })
 
 Deno.test('the season view orders weeks and disciplines and only adds past and current weeks to date', () => {
-  const view = buildSeasonView(season, null, '2026-10-16')
+  // Con el interruptor apagado (vuelta atrás): la fuerza solo en sesiones
+  const OFF = { strength: false }
+  const view = buildSeasonView(season, null, '2026-10-16', {}, OFF)
   assert.deepEqual(view.season.disciplines, ['run', 'bike', 'strength'])
   assert.equal(view.season.current_week_number, 1)
   assert.deepEqual(view.measures, { run: 'minutes', bike: 'minutes', strength: 'sessions' })
@@ -97,7 +99,10 @@ Deno.test('the season view orders weeks and disciplines and only adds past and c
   assert.deepEqual(view.weeks[0].disciplines, { run: { target: 180 }, bike: { target: null }, strength: { target: 2 } })
   assert.deepEqual(view.totals.run, { measure: 'minutes', target_total: 300, target_to_date: 180 })
   assert.deepEqual(view.phases[0], { name: 'Base', phase_type: 'base', start_date: '2026-10-12', end_date: '2026-10-25', focus: null, from_week: 1, to_week: 2 })
-  assert.deepEqual(buildSeasonView(season, null, '2026-10-16', { from_date: '2026-10-19' }).weeks.map((week) => week.week_number), [2])
+  assert.deepEqual(buildSeasonView(season, null, '2026-10-16', { from_date: '2026-10-19' }, OFF).weeks.map((week) => week.week_number), [2])
+  // Encendido (lo que está en producción desde el despliegue final): sesiones, series y RIR
+  assert.deepEqual(buildSeasonView(season, null, '2026-10-16', {}, { strength: true }).weeks[0].disciplines.strength,
+    { target: 2, sets: { target: null }, rir: { target: null } })
 })
 
 Deno.test('get_season_plan compares targets with planned and done volume like the app', async () => {

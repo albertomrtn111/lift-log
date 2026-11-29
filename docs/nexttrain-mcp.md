@@ -470,9 +470,9 @@ El MCP lee y escribe la misma temporada que la pestaña Temporada de la app (`se
 - **`dry_run`:** las tres escrituras lo admiten. `create_season_plan` devuelve la temporada completa con la misma forma que `get_season_plan`; `update_season_weeks`, las semanas cambiadas antes y después; `update_season_plan`, los cambios y sus efectos (semanas y objetivos que se borrarían, nueva fecha final).
 - **Prompt `planificar_temporada`:** reúne objetivo, eventos y volumen real de las últimas semanas, propone fases y progresión, la enseña con `dry_run` y espera la confirmación.
 
-### Fuerza con series y RIR (MCP 0.29.0, NXT-190)
+### Fuerza con series y RIR (MCP 0.29.0, NXT-190; encendida en 0.30.0)
 
-**Interruptor:** todo esto va detrás de `SEASON_STRENGTH_ENABLED` (`src/lib/season/strength-flag.js`), apagado hasta el despliegue final de las cuatro fases (decisión de Alberto del 2026-11-29). Apagado, el MCP hace lo de antes (la fuerza en sesiones, sin `get_week_progress`) y no lee las columnas nuevas; solo se queda el arreglo de los días quitados. Las migraciones de las fases 1 y 2 ya están aplicadas (2026-11-29). Para encenderlo: aplicar las de las fases 3 y 4, ponerlo a `true` y desplegar la web y después el MCP.
+**Interruptor:** todo esto va detrás de `SEASON_STRENGTH_ENABLED` (`src/lib/season/strength-flag.js`), encendido en el despliegue final de las cuatro fases junto con NXT-196 (MCP 0.30.0). Las migraciones de las cuatro fases están aplicadas (2026-11-29). Para volver atrás sin tocar la base de datos: ponerlo a `false` y desplegar la web y el MCP; el MCP vuelve a lo de antes (la fuerza en sesiones, sin `get_week_progress` ni levantamientos clave) y los datos guardados se quedan.
 
 La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-strength/propuesta.md`, fase 1). El cálculo está en `src/lib/season/strength.js`, el mismo módulo que usan Temporada y Planificación:
 
