@@ -471,7 +471,7 @@ El MCP lee y escribe la misma temporada que la pestaña Temporada de la app (`se
 
 ### Fuerza con series y RIR (MCP 0.29.0, NXT-190)
 
-**Interruptor:** todo esto va detrás de `SEASON_STRENGTH_ENABLED` (`src/lib/season/strength-flag.js`), apagado hasta el despliegue final de las cuatro fases (decisión de Alberto del 2026-11-29). Apagado, el MCP hace lo de antes (la fuerza en sesiones, sin `get_week_progress`) y no lee las columnas nuevas; solo se queda el arreglo de los días quitados. La migración de la fase 1 ya está aplicada (2026-11-29). Para encenderlo: aplicar las de las fases siguientes, ponerlo a `true` y desplegar la web y después el MCP.
+**Interruptor:** todo esto va detrás de `SEASON_STRENGTH_ENABLED` (`src/lib/season/strength-flag.js`), apagado hasta el despliegue final de las cuatro fases (decisión de Alberto del 2026-11-29). Apagado, el MCP hace lo de antes (la fuerza en sesiones, sin `get_week_progress`) y no lee las columnas nuevas; solo se queda el arreglo de los días quitados. Las migraciones de las fases 1 y 2 ya están aplicadas (2026-11-29). Para encenderlo: aplicar las de las fases 3 y 4, ponerlo a `true` y desplegar la web y después el MCP.
 
 La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-strength/propuesta.md`, fase 1). El cálculo está en `src/lib/season/strength.js`, el mismo módulo que usan Temporada y Planificación:
 
@@ -487,7 +487,7 @@ La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-str
 
 - **Series por grupo muscular:** `season_week_muscle_targets` (un número por semana y grupo, solo grupos que cuentan para el volumen). En `update_season_weeks` y `create_season_plan`, `muscle_targets: { "Cuádriceps": 14, "Pecho": null }` por semana y `base_muscle_targets` en la creación para todas las semanas. En la lectura, `strength.muscle_groups` con objetivo, programado, hecho y días de cada grupo; `sin_grupo` y `otros_grupos` (Piernas, Cuerpo completo…) cuentan en el total pero no por grupo. El grupo es el de Analítica: el principal del catálogo o, sin catálogo, el de la clave interna (`src/lib/season/muscle-groups.js`).
 - **Bloques:** `strength_focus` en las fases. La web los edita y los rellena con la plantilla de `src/lib/season/block-template.js`; el MCP los escribe con `update_season_plan` y las semanas con `update_season_weeks`.
-- Migración `20261129150000_season_muscle_targets.sql` (tabla, `nexttrain_season_apply_muscle_targets` y `nexttrain_season_apply_week_changes` con `muscle_targets`); necesita permiso propio para aplicarse. Verificación: `supabase/tests/mcp_season_plan.sql` (12 verificaciones).
+- Migración `20261129150000_season_muscle_targets.sql` (tabla, `nexttrain_season_apply_muscle_targets` y `nexttrain_season_apply_week_changes` con `muscle_targets`), aplicada el 2026-11-29. Verificación: `supabase/tests/mcp_season_plan.sql` (12 verificaciones).
 
 Migración `20261129120000_season_strength_targets.sql` (columnas nuevas y `nexttrain_season_apply_targets` y `nexttrain_season_replace_phases` con lo nuevo). Verificación: `supabase/tests/mcp_season_plan.sql` (11 verificaciones; termina con `ROLLBACK`). Desde esta versión el MCP tampoco cuenta como programados los días de fuerza quitados por el coach, igual que la web.
 

@@ -1,7 +1,8 @@
 -- Plan de temporada con fuerza, fase 2 (NXT-191, propuesta NXT-188 §7).
 --
--- Se aplica con permiso propio de Alberto. Mientras el interruptor
--- src/lib/season/strength-flag.js esté apagado, el código no usa esta tabla.
+-- YA APLICADA en producción el 2026-11-29 con permiso de Alberto (versión
+-- remota 20261129185900). Mientras el interruptor src/lib/season/strength-flag.js
+-- esté apagado, el código no usa esta tabla.
 --
 -- Series objetivo por grupo muscular y semana: un número por semana, como el
 -- total de series (decisión 3). Solo el grupo principal de cada ejercicio
