@@ -38,7 +38,7 @@ export function supersetOutput(entry: any) {
 
 
 /** Texto común para el campo `superset` de las herramientas que escriben programas. */
-export const SUPERSET_FIELD_DESCRIPTION = 'Superserie: la misma etiqueta (por ejemplo "C") en 2 a 4 ejercicios seguidos del mismo día los enlaza para hacerlos alternando series (C1, C2…). Dentro del bloque, rest_seconds de cada ejercicio es el paso al siguiente (0 = sin descanso) y el del último, el descanso tras la ronda; las rondas son el mayor número de series. Un ejercicio que se queda solo con su etiqueta va suelto.'
+export const SUPERSET_FIELD_DESCRIPTION = 'Superserie: la misma etiqueta (por ejemplo "C") en 2 o más ejercicios seguidos del mismo día los enlaza para hacerlos alternando series (C1, C2, C3…): superserie, triserie, serie gigante o circuito, sin límite de ejercicios. Dentro del bloque, rest_seconds de cada ejercicio es el paso al siguiente (0 = sin descanso) y el del último, el descanso tras la ronda; las rondas son el mayor número de series. Un ejercicio que se queda solo con su etiqueta va suelto.'
 
 /** Frase para las descripciones de las herramientas de fuerza. */
-export const SUPERSET_TOOL_NOTE = 'Superseries: pon la misma etiqueta en `superset` a 2-4 ejercicios seguidos del mismo día; get_program_history devuelve la letra (block) y la superserie de cada ejercicio.'
+export const SUPERSET_TOOL_NOTE = 'Superseries: pon la misma etiqueta en `superset` a 2 o más ejercicios seguidos del mismo día (circuitos incluidos); get_program_history devuelve la letra (block) y la superserie de cada ejercicio.'

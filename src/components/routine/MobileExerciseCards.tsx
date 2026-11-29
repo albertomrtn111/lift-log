@@ -7,7 +7,7 @@ import { hasPendingSets, pendingFieldClass } from './PendingSaveBanner';
 import { Button } from '@/components/ui/button';
 import { ProgressRing } from '@/components/ui/progress-ring';
 import { MUSCLE_GROUP_LABELS } from '@/lib/training/muscle-groups';
-import { buildExerciseBlocks, interleaveRounds } from '@/lib/training/supersets';
+import { buildExerciseBlocks, interleaveRounds, joinLabels, supersetKindLabel } from '@/lib/training/supersets';
 
 interface MobileExerciseCardsProps {
   exercises: TrainingExercise[];
@@ -700,7 +700,7 @@ export function MobileExerciseCards({
           return `${member.label} → ${members[index + 1].label}: ${seconds ? `${seconds} s` : 'sin descanso'}`;
         }).join(' · ');
     const restSummary = [transitionText, roundRestText ? `${roundRestText} tras la ronda` : null].filter(Boolean).join(' · ');
-    const kindLabel = block.kind === 'triserie' ? 'Triserie' : block.kind === 'serie gigante' ? 'Serie gigante' : 'Superserie';
+    const kindLabel = supersetKindLabel(members.length);
     const allTips = members.flatMap(member => member.coachTexts.map(({ col, value }) => ({ key: `${member.exercise.id}-${col.id}`, label: member.label, value })));
     const plannedPerMember = members.map(member => (getBaseBlock(member.exercise.id).series || 0));
     const maxPlanned = Math.max(0, ...plannedPerMember);
@@ -829,7 +829,7 @@ export function MobileExerciseCards({
                 {shortMembers.length > 0 && maxPlanned > 0 && (
                   <p className="flex gap-2 text-[12.5px] leading-snug text-amber-600 dark:text-amber-400">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    {shortMembers.map(member => member.label).join(' y ')} {shortMembers.length === 1 ? 'tiene' : 'tienen'} menos series: en las últimas rondas solo se hace lo que quede.
+                    {joinLabels(shortMembers.map(member => member.label))} {shortMembers.length === 1 ? 'tiene' : 'tienen'} menos series: en las últimas rondas solo se hace lo que quede.
                   </p>
                 )}
                 <Button

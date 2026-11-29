@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { BarChart3, ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MUSCLE_GROUP_LABELS, normalizeMuscleGroup, type MuscleGroup } from '@/lib/training/muscle-groups'
-import { supersetInfoById } from '@/lib/training/supersets'
+import { joinLabels, supersetInfoById, supersetKindLabel } from '@/lib/training/supersets'
 
 // ---------------------------------------------------------------------------
 // Datos del programa tal y como los guarda el editor
@@ -327,7 +327,7 @@ function ExercisesView({ detail, week }: { detail: ProgramDetail; week: number }
                                             </div>
                                             {info?.isSuperset && (
                                                 <p className="mt-0.5 text-[11px] font-medium text-primary">
-                                                    {info.kind === 'superserie' ? 'Superserie' : info.kind === 'triserie' ? 'Triserie' : 'Serie gigante'} con {info.with.join(', ')}
+                                                    {supersetKindLabel(info.size)} con {joinLabels(info.with)}
                                                 </p>
                                             )}
                                             {(prescription || details.length > 0) && (

@@ -35,7 +35,6 @@ import { useExerciseCatalog } from '@/hooks/use-exercise-catalog'
 import { catalogGroupToMuscleGroup, type CatalogExercise } from '@/lib/training/exercise-catalog'
 import { resolveStrengthStructure } from '@/lib/training/strength-catalog'
 import {
-    MAX_SUPERSET_SIZE,
     applySupersetUpdates,
     buildExerciseBlocks,
     describeSupersetFlow,
@@ -487,7 +486,7 @@ function DayEditor({ day, onUpdate, onDelete, catalog, catalogLoading, catalogEr
                     <tbody className="divide-y">
                         {blocks.map((block, blockIndex) => {
                             const nextBlock = blocks[blockIndex + 1]
-                            const canLinkNext = Boolean(nextBlock) && block.members.length + (nextBlock?.members.length ?? 0) <= MAX_SUPERSET_SIZE
+                            const canLinkNext = Boolean(nextBlock)
                             const renderRow = (ex: any, label: string, superset: boolean, linkNextId: string | null) => (
                                 <tr key={ex.id} className={cn('group hover:bg-muted/20 transition-colors', superset && 'bg-primary/[0.04]')}>
                                     <td className="p-2">
@@ -572,13 +571,14 @@ function DayEditor({ day, onUpdate, onDelete, catalog, catalogLoading, catalogEr
                                                 >
                                                     <Unlink className="h-4 w-4" />
                                                 </Button>
-                                            ) : linkNextId ? (
+                                            ) : null}
+                                            {linkNextId ? (
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
                                                     className="h-8 w-8 text-muted-foreground hover:text-primary"
-                                                    title="Enlazar con el siguiente como superserie"
-                                                    aria-label={`Enlazar ${label} con el siguiente como superserie`}
+                                                    title={superset ? 'Añadir el siguiente a la superserie' : 'Enlazar con el siguiente como superserie'}
+                                                    aria-label={superset ? `Añadir a la superserie el ejercicio que va después de ${label}` : `Enlazar ${label} con el siguiente como superserie`}
                                                     onClick={() => linkWithNext(ex.id, linkNextId)}
                                                 >
                                                     <Link2 className="h-4 w-4" />
@@ -619,7 +619,7 @@ function DayEditor({ day, onUpdate, onDelete, catalog, catalogLoading, catalogEr
                                             </div>
                                         </td>
                                     </tr>
-                                    {block.members.map((member) => renderRow(member.exercise, member.label, true, null))}
+                                    {block.members.map((member) => renderRow(member.exercise, member.label, true, member.isLast && canLinkNext ? nextBlock!.members[0].exercise.id : null))}
                                 </React.Fragment>
                             )
                         })}
