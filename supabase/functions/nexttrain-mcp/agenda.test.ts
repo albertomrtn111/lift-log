@@ -155,7 +155,7 @@ Deno.test('create_client_event applies the app defaults and blank texts become n
   assert.equal(data.created, true)
   assert.deepEqual(writes[0].insert, {
     coach_id: coach, client_id: ana, title: '10K de Madrid', event_date: '2026-11-15', event_type: 'race', status: 'planned', priority: 'b',
-    location: null, target: 'Sub 45', notes: null,
+    location: null, target: 'Sub 45', notes: null, result_time_seconds: null, result_position: null, result_notes: null,
   })
   assert.throws(() => fixture().tools.get('create_client_event').config.inputSchema.parse({ client_id: ana, title: 'X', event_date: '2026-11-15', event_type: 'marathon' }))
   const foreignClient = await run('create_client_event', { client_id: foreign, title: 'X', event_date: '2026-11-15' })
@@ -173,6 +173,34 @@ Deno.test('update_client_event keeps omitted fields and rejects stale versions',
   assert.equal(tables.client_events[0].status, 'planned')
   const otherClient = await run('update_client_event', { client_id: bea, event_id: eventId, expected_updated_at: data.event.updated_at, status: 'cancelled' })
   assert.match(otherClient.error, /no encontrado/)
+})
+
+Deno.test('update_client_event records the race result and clears it when the event is reopened', async () => {
+  const { run, tables } = fixture()
+  const done = await run('update_client_event', {
+    client_id: ana, event_id: eventId, expected_updated_at: v1,
+    status: 'completed', result_time: '3:28:15', result_position: 152, result_notes: '  Buenas sensaciones  ',
+  })
+  assert.equal(done.data.event.status, 'completed')
+  assert.equal(tables.client_events[0].result_time_seconds, 12495)
+  assert.equal(tables.client_events[0].result_position, 152)
+  assert.equal(tables.client_events[0].result_notes, 'Buenas sensaciones')
+  assert.equal(done.data.event.result_time, '3:28:15')
+  assert.equal(done.data.event.result_pace_per_km, '4:56 /km')
+
+  // Editar solo el comentario conserva la marca
+  const edited = await run('update_client_event', { client_id: ana, event_id: eventId, expected_updated_at: done.data.event.updated_at, result_notes: 'Calambre en el 35' })
+  assert.equal(edited.data.event.result_time_seconds, 12495)
+
+  const badTime = await run('update_client_event', { client_id: ana, event_id: eventId, expected_updated_at: edited.data.event.updated_at, result_time: 'sub 3' })
+  assert.match(badTime.error, /Marca no válida/)
+
+  const reopened = await run('update_client_event', { client_id: ana, event_id: eventId, expected_updated_at: edited.data.event.updated_at, status: 'planned' })
+  assert.equal(reopened.data.event.result_time_seconds, null)
+  assert.equal(reopened.data.event.result_notes, null)
+
+  const notCompleted = await run('update_client_event', { client_id: ana, event_id: eventId, expected_updated_at: reopened.data.event.updated_at, result_time: '3:30:00' })
+  assert.match(notCompleted.error, /Solo un evento completado/)
 })
 
 Deno.test('get_coach_inbox gathers checkins to review, unlinked Strava activities and due tasks of active clients', async () => {

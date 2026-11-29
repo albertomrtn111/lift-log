@@ -136,6 +136,10 @@ export interface ClientEvent {
     location: string | null
     target: string | null
     notes: string | null
+    /** NXT-198: marca en segundos, solo en eventos completados */
+    result_time_seconds?: number | null
+    result_position?: number | null
+    result_notes?: string | null
     created_by: string | null
     created_at: string
     updated_at: string

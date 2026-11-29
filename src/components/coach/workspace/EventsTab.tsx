@@ -11,7 +11,9 @@ import {
     MapPin,
     MoreHorizontal,
     Pencil,
+    RotateCcw,
     Target,
+    Timer,
     Trash2,
     Trophy,
     XCircle,
@@ -46,9 +48,11 @@ import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { parseLocalDate } from '@/lib/date-utils'
 import type { ClientEvent, ClientEventPriority, ClientEventStatus, ClientEventType } from '@/data/workspace'
+import { eventDistanceKm, formatResultPace, formatResultTime } from '@/lib/events/result'
 import {
     createClientEventAction,
     deleteClientEventAction,
+    setClientEventStatusAction,
     updateClientEventAction,
 } from './event-actions'
 
@@ -68,6 +72,24 @@ type EventFormState = {
     location: string
     target: string
     notes: string
+    resultTime: string
+    resultPosition: string
+    resultNotes: string
+}
+
+type ResultFormState = Pick<EventFormState, 'resultTime' | 'resultPosition' | 'resultNotes'>
+
+/** Carreras y tests tienen marca; concentraciones y otros, solo comentario. */
+function hasTimedResult(eventType: ClientEventType) {
+    return eventType === 'race' || eventType === 'test'
+}
+
+function resultFromEvent(event: ClientEvent | null): ResultFormState {
+    return {
+        resultTime: formatResultTime(event?.result_time_seconds) ?? '',
+        resultPosition: event?.result_position ? String(event.result_position) : '',
+        resultNotes: event?.result_notes ?? '',
+    }
 }
 
 const eventTypeLabels: Record<ClientEventType, string> = {
@@ -130,6 +152,7 @@ function createEmptyForm(): EventFormState {
         location: '',
         target: '',
         notes: '',
+        ...resultFromEvent(null),
     }
 }
 
@@ -143,6 +166,7 @@ function formFromEvent(event: ClientEvent): EventFormState {
         location: event.location ?? '',
         target: event.target ?? '',
         notes: event.notes ?? '',
+        ...resultFromEvent(event),
     }
 }
 
@@ -187,19 +211,104 @@ function PriorityBadge({ priority }: { priority: ClientEventPriority }) {
     )
 }
 
+function ResultFields({
+    eventType,
+    value,
+    onChange,
+}: {
+    eventType: ClientEventType
+    value: ResultFormState
+    onChange: (next: ResultFormState) => void
+}) {
+    const timed = hasTimedResult(eventType)
+
+    return (
+        <div className="grid gap-4 sm:grid-cols-2">
+            {timed && (
+                <>
+                    <label className="space-y-2">
+                        <span className="text-sm font-medium">Marca</span>
+                        <Input
+                            value={value.resultTime}
+                            onChange={event => onChange({ ...value, resultTime: event.target.value })}
+                            placeholder="3:28:15"
+                            inputMode="numeric"
+                            autoComplete="off"
+                        />
+                        <span className="block text-xs text-muted-foreground">Horas:minutos:segundos o minutos:segundos.</span>
+                    </label>
+                    <label className="space-y-2">
+                        <span className="text-sm font-medium">Puesto <span className="font-normal text-muted-foreground">(opcional)</span></span>
+                        <Input
+                            value={value.resultPosition}
+                            onChange={event => onChange({ ...value, resultPosition: event.target.value })}
+                            placeholder="152"
+                            inputMode="numeric"
+                            autoComplete="off"
+                        />
+                    </label>
+                </>
+            )}
+            <label className="space-y-2 sm:col-span-2">
+                <span className="text-sm font-medium">{timed ? 'Comentario' : 'Cómo fue'} <span className="font-normal text-muted-foreground">(opcional)</span></span>
+                <Textarea
+                    value={value.resultNotes}
+                    onChange={event => onChange({ ...value, resultNotes: event.target.value })}
+                    placeholder={timed ? 'Sensaciones, ritmo por tramos, incidencias...' : 'Qué tal fue, conclusiones...'}
+                />
+            </label>
+        </div>
+    )
+}
+
+function EventResultSummary({ event }: { event: ClientEvent }) {
+    const time = formatResultTime(event.result_time_seconds)
+    const pace = event.event_type === 'race'
+        ? formatResultPace(event.result_time_seconds, eventDistanceKm(event))
+        : null
+    if (!time && !event.result_position && !event.result_notes) return null
+
+    return (
+        <div className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-400">
+                <Timer className="h-3 w-3" />
+                Resultado
+            </p>
+            {(time || event.result_position) && (
+                <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    {time && <span className="text-lg font-bold tabular-nums">{time}</span>}
+                    {pace && <span className="text-sm text-muted-foreground tabular-nums">{pace}</span>}
+                    {event.result_position && (
+                        <span className="text-sm font-medium">Puesto {event.result_position.toLocaleString('es-ES')}</span>
+                    )}
+                </p>
+            )}
+            {event.result_notes && (
+                <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{event.result_notes}</p>
+            )}
+        </div>
+    )
+}
+
 function EventCard({
     event,
     onEdit,
     onDelete,
+    onComplete,
+    onSetStatus,
     deleting,
 }: {
     event: ClientEvent
     onEdit: (event: ClientEvent) => void
     onDelete: (event: ClientEvent) => void
+    onComplete: (event: ClientEvent) => void
+    onSetStatus: (event: ClientEvent, status: ClientEventStatus) => void
     deleting: boolean
 }) {
     const daysUntil = getDaysUntil(event.event_date)
     const isInactive = event.status === 'completed' || event.status === 'cancelled'
+    // Ya pasó y nadie lo ha cerrado: se pide el resultado
+    const awaitingResult = event.status === 'planned' && daysUntil < 0
 
     return (
         <Card className={cn('p-4 transition-colors', isInactive && 'bg-muted/25')}>
@@ -240,6 +349,30 @@ function EventCard({
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
+                                    {event.status !== 'completed' && (
+                                        <DropdownMenuItem onClick={() => onComplete(event)} disabled={deleting}>
+                                            <CheckCircle2 className="mr-2 h-4 w-4" />
+                                            Marcar como completado
+                                        </DropdownMenuItem>
+                                    )}
+                                    {event.status === 'completed' && (
+                                        <DropdownMenuItem onClick={() => onComplete(event)} disabled={deleting}>
+                                            <Timer className="mr-2 h-4 w-4" />
+                                            Editar resultado
+                                        </DropdownMenuItem>
+                                    )}
+                                    {event.status === 'planned' && (
+                                        <DropdownMenuItem onClick={() => onSetStatus(event, 'cancelled')} disabled={deleting}>
+                                            <XCircle className="mr-2 h-4 w-4" />
+                                            Marcar como cancelado
+                                        </DropdownMenuItem>
+                                    )}
+                                    {event.status !== 'planned' && (
+                                        <DropdownMenuItem onClick={() => onSetStatus(event, 'planned')} disabled={deleting}>
+                                            <RotateCcw className="mr-2 h-4 w-4" />
+                                            Volver a planificado
+                                        </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuItem onClick={() => onEdit(event)}>
                                         <Pencil className="mr-2 h-4 w-4" />
                                         Editar
@@ -278,6 +411,41 @@ function EventCard({
                             )}
                         </div>
                     )}
+
+                    {event.status === 'completed' && <EventResultSummary event={event} />}
+
+                    {awaitingResult && (
+                        <div className="mt-3 flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-sm">
+                                <span className="font-medium">Ya ha pasado.</span>{' '}
+                                <span className="text-muted-foreground">
+                                    {hasTimedResult(event.event_type) ? '¿Cómo fue? Apunta la marca.' : '¿Se hizo?'}
+                                </span>
+                            </p>
+                            <div className="flex shrink-0 gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="min-h-10 flex-1 sm:min-h-8 sm:flex-none"
+                                    disabled={deleting}
+                                    onClick={() => onSetStatus(event, 'cancelled')}
+                                >
+                                    No se hizo
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    className="min-h-10 flex-1 gap-1.5 sm:min-h-8 sm:flex-none"
+                                    disabled={deleting}
+                                    onClick={() => onComplete(event)}
+                                >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    {hasTimedResult(event.event_type) ? 'Registrar resultado' : 'Completado'}
+                                </Button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </Card>
@@ -290,6 +458,8 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
     const [dialogOpen, setDialogOpen] = useState(false)
     const [editingEvent, setEditingEvent] = useState<ClientEvent | null>(null)
     const [form, setForm] = useState<EventFormState>(createEmptyForm)
+    const [resultEvent, setResultEvent] = useState<ClientEvent | null>(null)
+    const [resultForm, setResultForm] = useState<ResultFormState>(() => resultFromEvent(null))
 
     const { upcomingEvents, pastEvents, nextEvent, mainObjectives } = useMemo(() => {
         const upcoming = events.filter(event => event.status === 'planned' && getDaysUntil(event.event_date) >= 0)
@@ -330,6 +500,9 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
                 location: form.location,
                 target: form.target,
                 notes: form.notes,
+                resultTime: form.resultTime,
+                resultPosition: form.resultPosition,
+                resultNotes: form.resultNotes,
             }
 
             const result = editingEvent
@@ -349,6 +522,48 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
                     description: result.error,
                     variant: 'destructive',
                 })
+            }
+        })
+    }
+
+    const openResultDialog = (event: ClientEvent) => {
+        setResultEvent(event)
+        setResultForm(resultFromEvent(event))
+    }
+
+    const handleSaveResult = (formEvent: FormEvent<HTMLFormElement>) => {
+        formEvent.preventDefault()
+        if (!resultEvent) return
+        const wasCompleted = resultEvent.status === 'completed'
+
+        startTransition(async () => {
+            const result = await setClientEventStatusAction(coachId, clientId, resultEvent.id, 'completed', resultForm)
+            if (result.success) {
+                toast({
+                    title: wasCompleted ? 'Resultado guardado' : 'Evento completado',
+                    description: wasCompleted ? 'Se ha actualizado el resultado.' : 'Ya aparece en el historial con su resultado.',
+                })
+                setResultEvent(null)
+                onRefresh()
+            } else {
+                toast({ title: 'No se pudo guardar', description: result.error, variant: 'destructive' })
+            }
+        })
+    }
+
+    const handleSetStatus = (event: ClientEvent, status: ClientEventStatus) => {
+        startTransition(async () => {
+            const result = await setClientEventStatusAction(coachId, clientId, event.id, status)
+            if (result.success) {
+                toast({
+                    title: status === 'cancelled' ? 'Evento cancelado' : 'Evento planificado',
+                    description: status === 'planned' && event.status === 'completed'
+                        ? 'Se ha quitado el resultado.'
+                        : undefined,
+                })
+                onRefresh()
+            } else {
+                toast({ title: 'No se pudo actualizar', description: result.error, variant: 'destructive' })
             }
         })
     }
@@ -430,6 +645,8 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
                                         event={event}
                                         onEdit={openEditDialog}
                                         onDelete={handleDelete}
+                                        onComplete={openResultDialog}
+                                        onSetStatus={handleSetStatus}
                                         deleting={isPending}
                                     />
                                 ))}
@@ -455,6 +672,8 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
                                         event={event}
                                         onEdit={openEditDialog}
                                         onDelete={handleDelete}
+                                        onComplete={openResultDialog}
+                                        onSetStatus={handleSetStatus}
                                         deleting={isPending}
                                     />
                                 ))}
@@ -564,6 +783,20 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
                                 />
                             </label>
 
+                            {form.status === 'completed' && (
+                                <div className="space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 sm:col-span-2">
+                                    <p className="flex items-center gap-1.5 text-sm font-semibold">
+                                        <Timer className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                        Resultado
+                                    </p>
+                                    <ResultFields
+                                        eventType={form.eventType}
+                                        value={form}
+                                        onChange={next => setForm(prev => ({ ...prev, ...next }))}
+                                    />
+                                </div>
+                            )}
+
                             <label className="space-y-2 sm:col-span-2">
                                 <span className="text-sm font-medium">Notas</span>
                                 <Textarea
@@ -584,6 +817,36 @@ export function EventsTab({ coachId, clientId, events, onRefresh }: EventsTabPro
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={resultEvent !== null} onOpenChange={open => { if (!open) setResultEvent(null) }}>
+                <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {resultEvent?.status === 'completed' ? 'Editar resultado' : 'Marcar como completado'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {resultEvent
+                                ? `${resultEvent.title} · ${format(parseLocalDate(resultEvent.event_date), "d 'de' MMMM yyyy", { locale: es })}`
+                                : null}
+                            {resultEvent?.target ? ` · Objetivo: ${resultEvent.target}` : null}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {resultEvent && (
+                        <form onSubmit={handleSaveResult} className="space-y-4">
+                            <ResultFields eventType={resultEvent.event_type} value={resultForm} onChange={setResultForm} />
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => setResultEvent(null)}>
+                                    Cancelar
+                                </Button>
+                                <Button type="submit" disabled={isPending} className="gap-2">
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    {isPending ? 'Guardando...' : resultEvent.status === 'completed' ? 'Guardar resultado' : 'Marcar como completado'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
                 </DialogContent>
             </Dialog>
         </div>
