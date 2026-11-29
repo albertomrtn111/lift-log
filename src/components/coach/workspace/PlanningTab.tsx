@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, subWeeks, addMonths, subMonths, isSameDay } from 'date-fns'
 import { parseLocalDate } from '@/lib/date-utils'
 import { es } from 'date-fns/locale'
-import { ChevronLeft, ChevronRight, Dumbbell, Activity, Calendar as CalendarIcon, CalendarX2, Loader2, CheckCircle2, MoreHorizontal, Trash2, Pencil, GripVertical, Copy, FileText, Timer, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Dumbbell, Calendar as CalendarIcon, CalendarX2, Loader2, CheckCircle2, MoreHorizontal, Trash2, Pencil, GripVertical, Copy, FileText, Layers, RotateCcw, Footprints } from 'lucide-react'
 import { toast as sonnerToast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -12,10 +12,12 @@ import { cn } from '@/lib/utils'
 import { getWeeklySchedule, updateCardioSession, moveSession, deleteStrengthSession, materializeVirtualSession, duplicateStrengthSession, duplicateCardioSession } from '@/app/(coach)/coach/workspace/planning-actions'
 import { restoreStrengthDayWeekAction, skipStrengthDayWeekAction, type StrengthSkipInput } from '@/app/(coach)/coach/workspace/strength-skip-actions'
 import { UnifiedCalendarItem, PlanningSnapshot, PlanningDayContext } from '@/types/planning'
-import { CardioStructure } from '@/types/templates'
 import { useToast } from '@/hooks/use-toast'
 import { PlanningAddSessionDialog } from './PlanningAddSessionDialog'
-import { CardioSessionForm } from './CardioSessionForm'
+import { CardioSessionForm, type CardioLegacySubmit } from './CardioSessionForm'
+import { CardioSessionEditorDialog, type CardioEditorPayload } from './CardioSessionEditorDialog'
+import { forgetLegacyCardioEditor, prefersLegacyCardioEditor } from '@/components/coach/cardio-editor/CardioSessionEditor'
+import { useCardioEditorContexts } from './use-cardio-editor-context'
 import { CardioRemovalDialog } from './CardioRemovalDialog'
 import { PlanningAIWeeklyDialog } from './plan/PlanningAIWeeklyDialog'
 import { PlanningAIBlockDialog } from './plan/PlanningAIBlockDialog'
@@ -38,8 +40,13 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { buildPlanningCardioSummary } from '@/lib/cardio/planning-card-summary'
 import { cardioSessionMetrics } from '@/lib/cardio/structure'
+import { makesWeekApprox } from '@/lib/cardio/plan-totals'
+import { cardioPlanInput } from '@/lib/cardio/plan-model'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
+import { resolveCardioCategory, STRENGTH_CATEGORY } from '@/lib/cardio/taxonomy'
+import { cardioIcon, sportToneClass } from '@/components/cardio/cardio-icons'
+import { CoachCardioCardBody } from './CoachCardioCard'
 import { useSearchParams } from 'next/navigation'
 import { getSeasonWeekSummary } from '@/app/(coach)/coach/workspace/season-actions'
 import type { SeasonWeekSummary } from '@/types/season'
@@ -51,39 +58,49 @@ import { SeasonWeekLoad } from './plan/season/SeasonWeekLoad'
 
 interface PlanningMetricsData {
     strength: { sessions: number; totalExercises: number; avgExercises: number }
-    cardio: { sessions: number; totalKm: number; totalMin: number; distanceIncomplete: boolean; durationIncomplete: boolean }
-    hybrid: { sessions: number; totalMin: number }
+    cardio: { sessions: number; totalKm: number; totalMin: number; distanceApprox: boolean; durationApprox: boolean }
+    hybrid: { sessions: number; totalMin: number; durationApprox: boolean }
 }
 
-function getCardioDistance(item: UnifiedCalendarItem & { type: 'cardio' }): number {
-    return cardioSessionMetrics(item).distanceKm ?? 0
+type CardioItem = UnifiedCalendarItem & { type: 'cardio' }
+
+/** La fila de la sesión tal cual la lee la vista común (la misma que el atleta). */
+function planInputOf(item: CardioItem) {
+    return item.plan_input ?? cardioPlanInput(item)
 }
 
-function getCardioDuration(item: UnifiedCalendarItem & { type: 'cardio' }): number {
-    return cardioSessionMetrics(item).durationMin ?? 0
+/** Categoría de la taxonomía (deporte, tipo, icono y color) de una sesión de cardio. */
+function categoryOf(item: CardioItem) {
+    return resolveCardioCategory(planInputOf(item))
+}
+
+/** Totales de una sesión: nunca una suma a medias (cardioSessionMetrics). */
+function metricsOf(item: CardioItem) {
+    return cardioSessionMetrics(planInputOf(item))
 }
 
 function computePlanningMetrics(items: UnifiedCalendarItem[], weekCount: number): PlanningMetricsData {
     const strengthSessions = items.filter(i => i.type === 'strength')
-    const cardioSessions = items.filter(
-        i => i.type === 'cardio' && (i as any).structure?.trainingType !== 'hybrid'
-    ) as Array<UnifiedCalendarItem & { type: 'cardio' }>
-    const hybridSessions = items.filter(
-        i => i.type === 'cardio' && (i as any).structure?.trainingType === 'hybrid'
-    ) as Array<UnifiedCalendarItem & { type: 'cardio' }>
+    const cardioItems = items.filter((i): i is CardioItem => i.type === 'cardio')
+    const cardioSessions = cardioItems.filter(item => categoryOf(item).sport !== 'hybrid')
+    const hybridSessions = cardioItems.filter(item => categoryOf(item).sport === 'hybrid')
 
     const strengthCount = strengthSessions.length
     const totalExercises = strengthSessions.reduce((sum, s) => sum + ((s as any).exercise_count ?? 0), 0)
     const avgExercises = strengthCount > 0 ? Math.round((totalExercises / strengthCount) * 10) / 10 : 0
 
+    // «≈» si algún total es previsto, estimado o se conoce en parte (misma regla que el atleta)
+    const cardioMetrics = cardioSessions.map(metricsOf)
     const cardioCount = cardioSessions.length
-    const totalKm = cardioSessions.reduce((sum, s) => sum + getCardioDistance(s), 0)
-    const cardioTotalMin = cardioSessions.reduce((sum, s) => sum + getCardioDuration(s), 0)
-    const distanceIncomplete = cardioSessions.some(session => cardioSessionMetrics(session).distanceKm === null)
-    const durationIncomplete = cardioSessions.some(session => cardioSessionMetrics(session).durationMin === null)
+    const totalKm = cardioMetrics.reduce((sum, m) => sum + (m.distanceKm ?? 0), 0)
+    const cardioTotalMin = cardioMetrics.reduce((sum, m) => sum + (m.durationMin ?? 0), 0)
+    const distanceApprox = cardioMetrics.some(m => makesWeekApprox(m.distanceStatus))
+    const durationApprox = cardioMetrics.some(m => makesWeekApprox(m.durationStatus))
 
+    const hybridMetrics = hybridSessions.map(metricsOf)
     const hybridCount = hybridSessions.length
-    const totalMin = hybridSessions.reduce((sum, s) => sum + getCardioDuration(s), 0)
+    const totalMin = hybridMetrics.reduce((sum, m) => sum + (m.durationMin ?? 0), 0)
+    const hybridDurationApprox = hybridMetrics.some(m => makesWeekApprox(m.durationStatus))
 
     if (weekCount <= 1) {
         return {
@@ -92,9 +109,9 @@ function computePlanningMetrics(items: UnifiedCalendarItem[], weekCount: number)
                 sessions: cardioCount,
                 totalKm: Math.round(totalKm * 10) / 10,
                 totalMin: Math.round(cardioTotalMin),
-                distanceIncomplete, durationIncomplete,
+                distanceApprox, durationApprox,
             },
-            hybrid: { sessions: hybridCount, totalMin: Math.round(totalMin) },
+            hybrid: { sessions: hybridCount, totalMin: Math.round(totalMin), durationApprox: hybridDurationApprox },
         }
     }
 
@@ -110,11 +127,12 @@ function computePlanningMetrics(items: UnifiedCalendarItem[], weekCount: number)
             sessions: r1(cardioCount),
             totalKm: Math.round((totalKm / weekCount) * 10) / 10,
             totalMin: Math.round(cardioTotalMin / weekCount),
-            distanceIncomplete, durationIncomplete,
+            distanceApprox, durationApprox,
         },
         hybrid: {
             sessions: r1(hybridCount),
             totalMin: Math.round(totalMin / weekCount),
+            durationApprox: hybridDurationApprox,
         },
     }
 }
@@ -156,22 +174,13 @@ const toLocalDateStr = (d: Date) => {
     return `${y}-${m}-${day}`
 }
 
-const cardioTypeLabels: Record<string, string> = {
-    rodaje: 'Rodaje',
-    series: 'Series',
-    tempo: 'Tempo',
-    progressive: 'Progresivo',
-    fartlek: 'Fartlek',
-    hybrid: 'Híbrido',
-    bike: 'Bicicleta',
-    swim: 'Natación',
-    other: 'Otro',
-}
-
-
-function getCardioTypeLabel(type?: string) {
-    if (!type) return 'Cardio'
-    return cardioTypeLabels[type] || `${type.charAt(0).toUpperCase()}${type.slice(1)}`
+/** Color e icono de una sesión del calendario: color por deporte, icono por tipo (diseño §2.3). */
+function sessionVisual(item: UnifiedCalendarItem) {
+    if (item.type === 'strength') {
+        return { tone: sportToneClass(STRENGTH_CATEGORY.tone), Icon: cardioIcon(STRENGTH_CATEGORY.icon), label: STRENGTH_CATEGORY.label }
+    }
+    const category = categoryOf(item)
+    return { tone: sportToneClass(category.tone), Icon: cardioIcon(category.icon), label: category.label }
 }
 
 
@@ -223,26 +232,15 @@ function DroppableDay({ dateStr, isOver, children }: { dateStr: string; isOver?:
 // ---------------------------------------------------------------------------
 
 function DragOverlayCard({ item }: { item: UnifiedCalendarItem }) {
-    if (item.type === 'strength') {
-        return (
-            <Card className="bg-red-600 dark:bg-red-700 border-red-500 text-white shadow-2xl w-[200px] rotate-2 scale-105">
-                <CardContent className="p-3">
-                    <div className="flex items-center gap-2">
-                        <Dumbbell className="h-4 w-4 text-white/90" />
-                        <span className="font-bold text-sm line-clamp-1">
-                            {(item as any).training_days?.name || 'Fuerza'}
-                        </span>
-                    </div>
-                </CardContent>
-            </Card>
-        )
-    }
+    const { tone, Icon } = sessionVisual(item)
+    const title = item.type === 'strength' ? ((item as any).training_days?.name || 'Fuerza') : (item.name || 'Cardio')
     return (
-        <Card className="bg-green-100 dark:bg-green-900/30 text-green-900 dark:text-green-100 shadow-2xl w-[200px] rotate-2 scale-105 border-none">
-            <CardContent className="p-3">
+        <Card className={cn('relative w-[200px] rotate-2 scale-105 overflow-hidden border border-border bg-card shadow-2xl', tone)}>
+            <span className="nt-sport-fill absolute inset-y-0 left-0 w-1" aria-hidden />
+            <CardContent className="p-3 pl-4">
                 <div className="flex items-center gap-2">
-                    <Activity className="h-4 w-4" />
-                    <span className="font-bold text-sm line-clamp-1">{item.name || 'Cardio'}</span>
+                    <Icon className="nt-sport-text h-4 w-4 shrink-0" />
+                    <span className="line-clamp-1 text-sm font-bold">{title}</span>
                 </div>
             </CardContent>
         </Card>
@@ -275,6 +273,8 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
     // Días de fuerza quitados por el coach solo en su semana: se pintan aparte, tachados.
     const [skippedStrength, setSkippedStrength] = useState<UnifiedCalendarItem[]>([])
     const [editingSession, setEditingSession] = useState<UnifiedCalendarItem | null>(null)
+    // «Usar el editor anterior» (diseño §6.5): se recuerda en el navegador
+    const [legacyEditor, setLegacyEditor] = useState(false)
     const [activeItem, setActiveItem] = useState<UnifiedCalendarItem | null>(null)
     const [viewMode, setViewMode] = useState<'week' | 'month'>('week')
     const [duplicatingItem, setDuplicatingItem] = useState<UnifiedCalendarItem | null>(null)
@@ -442,29 +442,28 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
     // Other handlers
     // -----------------------------------------------------------------------
 
-    const handleUpdateCardio = async (data: { name: string; description?: string; structure: CardioStructure; targetDistanceKm?: number; targetDurationMin?: number; targetPace?: string }) => {
-        if (!editingSession || editingSession.type !== 'cardio') return
-        try {
-            const res = await updateCardioSession({
-                id: editingSession.id,
-                name: data.name,
-                description: data.description,
-                structure: data.structure,
-                targetDistanceKm: data.targetDistanceKm,
-                targetDurationMin: data.targetDurationMin,
-                targetPace: data.targetPace,
-            })
-            if (res.success) {
-                toast({ title: "Sesión actualizada", description: "Los cambios se han guardado correctamente." })
-                setEditingSession(null)
-                fetchSchedule()
-            } else {
-                toast({ title: "Error", description: res.error || "No se pudo actualizar", variant: "destructive" })
-            }
-        } catch (error) {
-            toast({ title: "Error", description: "Ocurrió un error inesperado", variant: "destructive" })
-        }
+    const editingCardio = editingSession?.type === 'cardio' ? editingSession : null
+    const editingPlanInput = editingCardio ? planInputOf(editingCardio) : null
+    const editorContext = useCardioEditorContexts(clientId, Boolean(editingCardio) && !legacyEditor)
+
+    const openCardioEditor = (item: UnifiedCalendarItem) => {
+        setLegacyEditor(prefersLegacyCardioEditor())
+        setEditingSession(item)
     }
+
+    // Guarda lo que devuelve cualquiera de los dos editores. Si falla, el error
+    // se enseña dentro del editor, que sigue abierto.
+    const saveEditedCardio = async (name: string, draft: CardioEditorPayload['draft'], expectedUpdatedAt: string | null) => {
+        if (!editingCardio) return
+        const res = await updateCardioSession({ id: editingCardio.id, name, draft, expectedUpdatedAt })
+        if (!res.success) throw new Error(res.error || 'No se ha podido guardar la sesión.')
+        toast({ title: "Sesión actualizada", description: "Los cambios se han guardado correctamente." })
+        setEditingSession(null)
+        fetchSchedule()
+    }
+
+    const handleEditorSave = (payload: CardioEditorPayload) => saveEditedCardio(payload.name, payload.draft, payload.expectedUpdatedAt)
+    const handleLegacySave = (data: CardioLegacySubmit) => saveEditedCardio(data.name, data.draft, data.expectedUpdatedAt)
 
     // NXT-149: el aviso dice lo que registró el atleta y, si está hecha, va a la papelera.
     const handleDeleteCardio = (e: React.MouseEvent, sessionId: string) => {
@@ -841,7 +840,7 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                                                         ) : (
                                                             <CardioCard
                                                                 item={item}
-                                                                onEdit={() => setEditingSession(item)}
+                                                                onEdit={() => openCardioEditor(item)}
                                                                 onDuplicate={(e) => handleDuplicateCardio(e, item.id)}
                                                                 onDuplicateToDate={() => setDuplicatingItem(item)}
                                                                 onDelete={(e) => handleDeleteCardio(e, item.id)}
@@ -918,20 +917,12 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                                     >
                                         <span className={cn('text-sm font-semibold tabular-nums', isTodayDate && 'text-primary')}>{format(day, 'd')}</span>
                                         <span className="flex h-1.5 items-center gap-0.5">
-                                            {items.slice(0, 3).map(item => {
-                                                const cardioType = item.type === 'cardio' ? ((item as any).structure?.trainingType || 'rodaje') : null
-                                                return (
-                                                    <span
-                                                        key={item.id}
-                                                        className={cn(
-                                                            'h-1.5 w-1.5 rounded-full',
-                                                            item.type === 'strength' ? 'bg-red-500'
-                                                                : cardioType === 'series' ? 'bg-yellow-500'
-                                                                    : cardioType === 'rodaje' ? 'bg-green-500' : 'bg-blue-500'
-                                                        )}
-                                                    />
-                                                )
-                                            })}
+                                            {items.slice(0, 3).map(item => (
+                                                <span
+                                                    key={item.id}
+                                                    className={cn('nt-sport-fill h-1.5 w-1.5 rounded-full', sessionVisual(item).tone)}
+                                                />
+                                            ))}
                                         </span>
                                     </button>
                                 )
@@ -1013,36 +1004,22 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                                                     </div>
                                                     <div className="space-y-0.5">
                                                         {visible.map(item => {
-                                                            const structure = item.type === 'cardio' ? (item as any).structure : null
-                                                            const cardioType = structure?.trainingType || 'rodaje'
+                                                            const visual = sessionVisual(item)
+                                                            const PillIcon = visual.Icon
                                                             return (
                                                                 <div
                                                                     key={item.id}
                                                                     className={cn(
-                                                                        "text-[10px] rounded-md px-1.5 py-1 font-medium group/pill relative",
-                                                                        "border border-transparent",
-                                                                        item.type === 'strength'
-                                                                            ? "bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-200 hover:border-red-300 dark:hover:border-red-700"
-                                                                            : cardioType === 'series'
-                                                                                ? "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-200 hover:border-yellow-300 dark:hover:border-yellow-700"
-                                                                                : cardioType === 'tempo'
-                                                                                    ? "bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 hover:border-blue-300 dark:hover:border-blue-700"
-                                                                                    : "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200 hover:border-green-300 dark:hover:border-green-700"
+                                                                        "nt-sport-tile text-[10px] rounded-md px-1.5 py-1 font-medium group/pill relative",
+                                                                        "border border-transparent hover:border-current",
+                                                                        visual.tone
                                                                     )}
+                                                                    title={visual.label}
                                                                 >
                                                                     <div className="flex items-center justify-between gap-0.5">
-                                                                        <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                                                                            <span className="flex-shrink-0 opacity-70">
-                                                                                {item.type === 'strength'
-                                                                                    ? '🏋️'
-                                                                                    : cardioType === 'series'
-                                                                                        ? '⚡'
-                                                                                        : cardioType === 'tempo'
-                                                                                            ? '🎯'
-                                                                                            : '🏃'
-                                                                                }
-                                                                            </span>
-                                                                            <span className="truncate">
+                                                                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                                                                            <PillIcon className="h-3 w-3 flex-shrink-0" aria-hidden />
+                                                                            <span className="truncate text-foreground">
                                                                                 {item.type === 'strength'
                                                                                     ? ((item as any).training_days?.name || 'Fuerza')
                                                                                     : (item.name || 'Cardio')
@@ -1061,7 +1038,7 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                                                                             </DropdownMenuTrigger>
                                                                             <DropdownMenuContent align="end" className="text-xs">
                                                                                 {item.type === 'cardio' && (
-                                                                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setEditingSession(item) }}>
+                                                                                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openCardioEditor(item) }}>
                                                                                         <Pencil className="mr-2 h-3 w-3" /> Editar
                                                                                     </DropdownMenuItem>
                                                                                 )}
@@ -1149,24 +1126,28 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                     </div>
                 )}
 
-                {/* Edit Cardio Dialog */}
-                <Dialog open={!!editingSession} onOpenChange={(val) => !val && setEditingSession(null)}>
-                    <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+                {/* Editar cardio: el editor por pasos y, como respaldo, el anterior */}
+                <CardioSessionEditorDialog
+                    open={Boolean(editingCardio) && !legacyEditor && editorContext.ready}
+                    initial={editingPlanInput}
+                    date={editingCardio?.date ?? null}
+                    contexts={editorContext.contexts}
+                    onSave={handleEditorSave}
+                    onClose={() => setEditingSession(null)}
+                    onUseLegacyEditor={() => setLegacyEditor(true)}
+                />
+                <Dialog open={Boolean(editingCardio) && legacyEditor} onOpenChange={(val) => !val && setEditingSession(null)}>
+                    <DialogContent className="sm:max-w-[640px] max-h-[90vh] overflow-y-auto">
                         <DialogHeader>
-                            <DialogTitle>Editar Sesión de Cardio</DialogTitle>
+                            <DialogTitle>Editar sesión de cardio</DialogTitle>
                         </DialogHeader>
-                        {editingSession && editingSession.type === 'cardio' && (
+                        {editingCardio && legacyEditor && (
                             <CardioSessionForm
-                                initialData={{
-                                    name: editingSession.name,
-                                    description: editingSession.description,
-                                    structure: editingSession.structure,
-                                    targetDistanceKm: editingSession.target_distance_km,
-                                    targetDurationMin: editingSession.target_duration_min,
-                                    targetPace: editingSession.target_pace,
-                                }}
-                                onSubmit={handleUpdateCardio}
+                                key={`${editingCardio.id}:${editingCardio.updated_at ?? ''}`}
+                                initial={editingPlanInput}
+                                onSubmit={handleLegacySave}
                                 onCancel={() => setEditingSession(null)}
+                                onUseNewEditor={() => { forgetLegacyCardioEditor(); setLegacyEditor(false) }}
                             />
                         )}
                     </DialogContent>
@@ -1246,20 +1227,23 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
     const canSkip = item.type === 'strength' && Boolean(item.week_index) && !item.is_completed && Boolean(onSkip)
 
     return (
-        <Card className="group relative cursor-pointer overflow-hidden border-none bg-red-100 text-red-950 shadow-sm transition-opacity hover:opacity-80 dark:bg-red-900/30 dark:text-red-50">
-            <div className="absolute left-0 top-0 h-full w-1 bg-red-500" />
-            <CardContent className="p-3">
-                <div className="flex items-start justify-between mb-2">
-                    <Badge variant="secondary" className="h-5 border-none bg-white/50 px-1.5 py-0 text-[10px] backdrop-blur-sm dark:bg-black/20">
-                        Fuerza
-                    </Badge>
+        <Card className={cn('group relative cursor-pointer overflow-hidden border border-border/70 bg-card shadow-sm transition-colors hover:border-border', sportToneClass(STRENGTH_CATEGORY.tone))}>
+            <span className="nt-sport-fill absolute inset-y-0 left-0 w-1" aria-hidden />
+            <CardContent className="p-3 pl-4">
+                <div className="mb-1.5 flex items-start justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="nt-sport-tile flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+                            <Dumbbell className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Fuerza</span>
+                    </span>
                     <div className="flex items-center gap-1">
                         {(item as any).is_completed && <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     variant="ghost"
-                                    className="h-7 w-7 rounded-full p-0 hover:bg-black/5 dark:hover:bg-white/10"
+                                    className="h-7 w-7 rounded-full p-0 hover:bg-black/5 dark:hover:bg-white/10 relative before:absolute before:-inset-2 before:content-[''] lg:before:hidden"
                                     onClick={(e) => e.stopPropagation()}
                                 >
                                     <MoreHorizontal className="h-4 w-4 opacity-70" />
@@ -1298,12 +1282,9 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
                         <GripVertical className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-40" />
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Dumbbell className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-                    <span className="line-clamp-2 text-sm font-bold leading-snug">
-                        {(item as any).training_days?.name || 'Sesión de fuerza'}
-                    </span>
-                </div>
+                <h4 className="line-clamp-2 text-sm font-bold leading-snug text-foreground">
+                    {(item as any).training_days?.name || 'Sesión de fuerza'}
+                </h4>
             </CardContent>
         </Card>
     )
@@ -1343,47 +1324,31 @@ function CardioCard({
     onDuplicateToDate,
     onDelete
 }: {
-    item: UnifiedCalendarItem & { type: 'cardio' }
+    item: CardioItem
     onEdit: () => void
     onDuplicate: (e: React.MouseEvent) => void
     onDuplicateToDate?: () => void
     onDelete: (e: React.MouseEvent) => void
 }) {
-    const structure = item.structure as any
-    const type = structure?.trainingType || 'rodaje'
-    const summaryLine = buildPlanningCardioSummary(item)
+    const planInput = planInputOf(item)
+    const view = useMemo(() => buildCardioSessionView(planInput), [planInput])
 
     return (
-        <Card className={cn("border-none shadow-sm hover:opacity-80 transition-opacity cursor-pointer relative overflow-hidden group",
-            type === 'rodaje' ? "bg-green-100 dark:bg-green-900/30 text-green-900 dark:text-green-100" :
-                type === 'series' ? "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-900 dark:text-yellow-100" :
-                    "bg-blue-100 dark:bg-blue-900/30 text-blue-900 dark:text-blue-100"
-        )}>
-            <div className={cn("absolute top-0 left-0 w-1 h-full",
-                type === 'rodaje' ? "bg-green-500" :
-                    type === 'series' ? "bg-yellow-500" : "bg-blue-500"
-            )} />
-            <CardContent className="p-3">
-                <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
-                            Cardio
-                        </Badge>
-                        <Badge variant="outline" className="text-[10px] h-5 bg-white/40 dark:bg-black/15 border-transparent">
-                            {getCardioTypeLabel(type)}
-                        </Badge>
-                    </div>
-                    <div className="flex items-center gap-1">
-                        {item.is_completed && <CheckCircle2 className="h-3 w-3 text-green-600 dark:text-green-400" />}
-
+        <div className="group cursor-pointer">
+            <CoachCardioCardBody
+                view={view}
+                completed={item.is_completed}
+                menu={(
+                    <>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     variant="ghost"
-                                    className="h-7 w-7 rounded-full p-0 hover:bg-black/10 dark:hover:bg-white/10"
+                                    className="h-7 w-7 rounded-full p-0 hover:bg-muted relative before:absolute before:-inset-2 before:content-[''] lg:before:hidden"
                                     onClick={(e) => e.stopPropagation()}
+                                    aria-label={`Opciones de ${view.title}`}
                                 >
-                                    <MoreHorizontal className="h-3 w-3 text-muted-foreground" />
+                                    <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
@@ -1407,21 +1372,11 @@ function CardioCard({
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
-
-                        <GripVertical className="h-3 w-3 text-muted-foreground/40 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </div>
-                </div>
-
-                <h4 className="font-bold text-sm mb-1 leading-snug">{item.name}</h4>
-
-                {summaryLine && (
-                    <div className="inline-flex max-w-full items-center gap-1 rounded-md bg-white/50 dark:bg-black/15 px-2 py-1 text-[10px] font-medium">
-                        <Timer className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{summaryLine}</span>
-                    </div>
+                        <GripVertical className="h-3 w-3 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
+                    </>
                 )}
-            </CardContent>
-        </Card>
+            />
+        </div>
     )
 }
 
@@ -1443,7 +1398,7 @@ function PlanningMetrics({ metrics, isMonthly, hasData }: {
             key: 'strength',
             label: 'Fuerza',
             icon: Dumbbell,
-            tone: 'bg-red-500/10 text-red-600 dark:text-red-400',
+            tone: sportToneClass('strength'),
             stats: [
                 { value: fmtNum(metrics.strength.sessions), unit: sessionUnit(metrics.strength.sessions) },
                 { value: fmtNum(metrics.strength.totalExercises), unit: 'ejercicios' },
@@ -1453,22 +1408,22 @@ function PlanningMetrics({ metrics, isMonthly, hasData }: {
         metrics.cardio.sessions > 0 && {
             key: 'cardio',
             label: 'Cardio',
-            icon: Activity,
-            tone: 'bg-green-500/10 text-green-600 dark:text-green-400',
+            icon: Footprints,
+            tone: sportToneClass('run'),
             stats: [
                 { value: fmtNum(metrics.cardio.sessions), unit: sessionUnit(metrics.cardio.sessions) },
-                metrics.cardio.totalKm > 0 && { value: fmtNum(metrics.cardio.totalKm), unit: metrics.cardio.distanceIncomplete ? 'km (parcial)' : 'km' },
-                metrics.cardio.totalMin > 0 && { value: fmtNum(metrics.cardio.totalMin), unit: metrics.cardio.durationIncomplete ? 'min (parcial)' : 'min' },
+                metrics.cardio.totalKm > 0 && { value: `${metrics.cardio.distanceApprox ? '≈ ' : ''}${fmtNum(metrics.cardio.totalKm)}`, unit: 'km' },
+                metrics.cardio.totalMin > 0 && { value: `${metrics.cardio.durationApprox ? '≈ ' : ''}${fmtNum(metrics.cardio.totalMin)}`, unit: 'min' },
             ].filter(Boolean) as Array<{ value: string; unit: string }>,
         },
         metrics.hybrid.sessions > 0 && {
             key: 'hybrid',
             label: 'Híbridos',
-            icon: Timer,
-            tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
+            icon: Layers,
+            tone: sportToneClass('hybrid'),
             stats: [
                 { value: fmtNum(metrics.hybrid.sessions), unit: sessionUnit(metrics.hybrid.sessions) },
-                metrics.hybrid.totalMin > 0 && { value: fmtNum(metrics.hybrid.totalMin), unit: 'min' },
+                metrics.hybrid.totalMin > 0 && { value: `${metrics.hybrid.durationApprox ? '≈ ' : ''}${fmtNum(metrics.hybrid.totalMin)}`, unit: 'min' },
             ].filter(Boolean) as Array<{ value: string; unit: string }>,
         },
     ].filter(Boolean) as Array<{ key: string; label: string; icon: React.ElementType; tone: string; stats: Array<{ value: string; unit: string }> }>
@@ -1487,7 +1442,7 @@ function PlanningMetrics({ metrics, isMonthly, hasData }: {
                     const Icon = row.icon
                     return (
                         <li key={row.key} className={cn('flex items-center gap-3 px-4 py-2.5', index > 0 && 'sm:border-l sm:border-border/60')}>
-                            <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', row.tone)}>
+                            <span className={cn('nt-sport-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', row.tone)}>
                                 <Icon className="h-4 w-4" />
                             </span>
                             <div className="min-w-0">

@@ -11,7 +11,7 @@ import {
 import { WeeklySummary } from '@/components/planning/WeeklySummary'
 import { PlanningDayCard } from '@/components/planning/PlanningDayCard'
 import { PlanMonthGrid, PlanWeekStrip } from '@/components/planning/PlanCalendar'
-import { CardioSessionDetail } from '@/components/planning/CardioSessionDetail'
+import { CardioSessionDetail, type CardioLogInput } from '@/components/planning/CardioSessionDetail'
 import { parseDateStr, toLocalDateStr } from '@/components/planning/plan-visuals'
 import { addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, isSameMonth, isSameWeek, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -243,13 +243,7 @@ export default function PlanningPageClient({
 
     const handleSaveLog = async (
         itemId: string,
-        data: {
-            actualDistanceKm?: number
-            actualDurationMin?: number
-            actualAvgPace?: string
-            rpe?: number
-            feedbackNotes?: string
-        }
+        data: CardioLogInput
     ) => {
         const item = items.find(i => i.id === itemId)
         if (!item) return

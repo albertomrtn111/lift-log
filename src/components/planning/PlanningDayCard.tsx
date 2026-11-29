@@ -1,14 +1,17 @@
+'use client'
+
+import { useMemo } from 'react'
 import type { CalendarItem } from '@/data/client-schedule'
 import { Check, ChevronRight, Clock, Gauge, HeartPulse, Route } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  formatKm,
   formatMinutes,
+  formatSportDistance,
   getSessionStatus,
   getSessionVisual,
 } from './plan-visuals'
-import { resolveCardioDisplayKind } from '@/lib/cardio/display-kind'
 import { formatSpeed, speedKmh } from '@/lib/cardio/discipline'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
 
 interface PlanningDayCardProps {
   item: CalendarItem
@@ -30,16 +33,18 @@ export function PlanningDayCard({ item, today, onClick }: PlanningDayCardProps) 
   const status = getSessionStatus(item, today)
   const Icon = visual.icon
   const isCompleted = status === 'completed'
+  const isCardio = item.kind === 'cardio'
+  // Lo planificado sale de la misma vista que la ficha (y que el calendario del coach)
+  const view = useMemo(() => (isCardio && item.plan_input ? buildCardioSessionView(item.plan_input) : null), [isCardio, item.plan_input])
 
-  // Con la sesión hecha se enseña lo realizado; si no, el objetivo
-  const distance = isCompleted ? (item.actualDistanceKm ?? item.targetDistanceKm) : item.targetDistanceKm
-  const duration = isCompleted ? (item.actualDurationMin ?? item.targetDurationMin) : item.targetDurationMin
+  // Con la sesión hecha se enseña lo realizado
+  const distance = item.actualDistanceKm
+  const duration = item.actualDurationMin
   // En bici, lo realizado se enseña como velocidad (23,4 km/h), no como ritmo por km
-  const isBike = item.kind === 'cardio' && resolveCardioDisplayKind(item.activityType, item.trainingType) === 'bike'
-  const actualIntensity = isBike ? (formatSpeed(speedKmh(distance, duration)) ?? item.actualAvgPace) : item.actualAvgPace
-  const pace = isCompleted ? (actualIntensity ?? item.targetPace) : item.targetPace
-  const hasMetrics = item.kind === 'cardio' && Boolean(distance || duration || pace)
-  const fallbackLine = item.kind === 'strength' ? item.subtitle : (!hasMetrics ? item.subtitle : undefined)
+  const isBike = visual.sport === 'bike'
+  const pace = isBike ? (formatSpeed(speedKmh(distance, duration)) ?? item.actualAvgPace) : item.actualAvgPace
+  const showActual = isCardio && isCompleted && Boolean(distance || duration || pace || item.avgHeartRate)
+  const plannedLine = isCardio ? (view?.metricsText ?? view?.mainSetText ?? item.subtitle) : item.subtitle
 
   return (
     <button
@@ -60,33 +65,31 @@ export function PlanningDayCard({ item, today, onClick }: PlanningDayCardProps) 
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {visual.label}
           </span>
           {status === 'missed' && (
-            <span className="rounded-full bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground">
               No realizada
             </span>
           )}
         </div>
 
         <h4 className="mt-0.5 truncate text-[15px] font-semibold leading-snug text-foreground">
-          {item.title}
+          {view?.title ?? item.title}
         </h4>
 
-        {hasMetrics && (
+        {showActual ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {distance ? <Metric icon={Route}>{formatKm(distance)}</Metric> : null}
+            {distance ? <Metric icon={Route}>{formatSportDistance(distance, visual.sport)}</Metric> : null}
             {duration ? <Metric icon={Clock}>{formatMinutes(duration)}</Metric> : null}
             {pace ? <Metric icon={Gauge}>{pace}</Metric> : null}
-            {isCompleted && item.avgHeartRate ? <Metric icon={HeartPulse}>{item.avgHeartRate} ppm</Metric> : null}
+            {item.avgHeartRate ? <Metric icon={HeartPulse}>{item.avgHeartRate} ppm</Metric> : null}
           </div>
-        )}
-
-        {fallbackLine && (
-          <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{fallbackLine}</p>
-        )}
+        ) : plannedLine ? (
+          <p className="mt-1 line-clamp-2 text-xs tabular-nums text-muted-foreground">{plannedLine}</p>
+        ) : null}
       </div>
 
       {isCompleted ? (

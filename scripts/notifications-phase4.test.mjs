@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { test } from 'node:test'
 
 import {
@@ -58,8 +59,21 @@ test('a day the coach removed that week is not reminded, other weeks are', () =>
 
 test('cardio sessions are described with their target', () => {
   assert.equal(describeCardio({ name: 'Rodaje Z2', target_duration_min: 45 }), 'Rodaje Z2 · 45 min')
-  assert.equal(describeCardio({ training_type: 'series', target_distance_km: 8.5 }), 'series · 8,5 km')
-  assert.equal(describeCardio({}), 'Cardio')
+  // Sin nombre, el tipo de la taxonomía
+  assert.equal(describeCardio({ training_type: 'series', target_distance_km: 8.5 }), 'Series · 8,5 km')
+  assert.equal(describeCardio({}), 'Carrera')
+})
+
+// «Hoy toca» con la misma vista que ve el atleta (diseño §5.6)
+const v2Rows = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('./fixtures/cardio/v2-examples.json', import.meta.url), 'utf8')).map(({ key, row }) => [key, row]))
+
+test('«Hoy toca» de una sesión por pasos: estimado con «≈» y nunca un total a medias', () => {
+  assert.equal(buildTodayWorkoutCopy({ strength: [], cardio: [v2Rows['umbral-3x3']] }).title, 'Hoy toca: Umbral 3 × 3 km · ≈ 1 h 10 min')
+  assert.equal(buildTodayWorkoutCopy({ strength: [], cardio: [v2Rows['rodaje-45']] }).title, `Hoy toca: ${v2Rows['rodaje-45'].name} · 45 min`)
+  // Un Hyrox no tiene tiempo ni km totales: solo el nombre
+  assert.equal(describeCardio(v2Rows['hyrox-simulacion']), v2Rows['hyrox-simulacion'].name)
+  assert.equal(buildTodayWorkoutCopy({ strength: ['Torso'], cardio: [v2Rows['umbral-3x3'], v2Rows['hyrox-simulacion']] }).title,
+    `Hoy toca: Torso, Umbral 3 × 3 km · ≈ 1 h 10 min y ${v2Rows['hyrox-simulacion'].name}`)
 })
 
 test('today workout copy', () => {

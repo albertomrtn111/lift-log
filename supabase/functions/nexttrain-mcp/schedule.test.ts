@@ -129,7 +129,11 @@ function fixture() {
       { id: 's-old', coach_id: coach, client_id: client, program_id: archivedId, day_id: 'day-old', scheduled_date: '2026-10-13', is_completed: false },
       { id: 's-foreign', coach_id: coach, client_id: otherClient, program_id: 'program-foreign', day_id: 'day-x', scheduled_date: '2026-10-16', is_completed: false },
     ],
-    cardio_sessions: [{ id: 'cardio-1', coach_id: coach, client_id: client, scheduled_date: '2026-10-14', name: 'Rodaje', is_completed: false }],
+    cardio_sessions: [{ id: 'cardio-1', coach_id: coach, client_id: client, scheduled_date: '2026-10-14', name: 'Rodaje', is_completed: false,
+      activity_type: 'Running', training_type: 'rodaje', description: '', target_distance_km: null, target_duration_min: 45,
+      structure: { mode: 'structured', version: 2, sport: 'run', sessionType: 'rodaje', trainingType: 'rodaje', description: '', notes: '',
+        sections: [{ id: 'sec-1', kind: 'main', items: [{ id: 'st-1', type: 'active', duration: { type: 'time', value: 2700 }, targets: [{ type: 'zone', metric: 'hr', min: 2, max: 2 }] }] }] },
+      planned_structure: null }],
     client_events: [],
     strength_day_week_skips: [
       { id: 'skip-w3', coach_id: coach, client_id: client, program_id: activeId, day_id: 'day-a', week_index: 3, created_at: '2026-10-10T09:00:00Z' },
@@ -185,7 +189,13 @@ Deno.test('list_client_schedule reads scheduled sessions for the whole weeks of 
   assert.equal(items[0].is_completed, true)
   assert.equal(items[0].original_date, '2026-10-15')
   assert.equal(data.items.some((item: any) => item.session_id === 's-foreign'), false)
-  assert.equal(data.items.find((item: any) => item.kind === 'cardio').id, 'cardio-1')
+  const cardio = data.items.find((item: any) => item.kind === 'cardio')
+  assert.equal(cardio.id, 'cardio-1')
+  // Sin el plan en crudo: resumen como en el calendario y los pasos como editable_plan.
+  assert.equal(cardio.plan_summary, '45 min Z2 · 45 min')
+  assert.equal(cardio.category, 'Rodaje · Carrera')
+  assert.equal(cardio.plan.sections[0].items[0].id, 'st-1')
+  assert.ok(!('structure' in cardio) && !('planned_structure' in cardio))
 
   const sessionQuery = queries.find((query) => query.table === 'scheduled_strength_sessions')
   assert.deepEqual(sessionQuery.filters, [

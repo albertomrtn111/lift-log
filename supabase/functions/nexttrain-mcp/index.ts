@@ -37,6 +37,8 @@ import {
   writeAnnotations,
 } from './shared.ts'
 import { SUPERSET_FIELD_DESCRIPTION, SUPERSET_TOOL_NOTE } from './strength-blocks.ts'
+import { cardioListItem } from './cardio-plan.js'
+import { CARDIO_PLAN_SELECT } from '../../../src/lib/cardio/plan-model.js'
 
 const optionalCoachId = z.string().uuid().optional().describe(
   'Solo hace falta si el entrenador pertenece a más de un espacio de trabajo.',
@@ -85,7 +87,7 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
   const server = withOutputSchemas(new McpServer({
     name: 'nexttrain',
     title: 'NexTrain',
-    version: '0.27.0',
+    version: '0.28.0',
     websiteUrl: 'https://nexttrain.ascenttech.cloud',
   }, {
     // Los clientes que cargan herramientas bajo demanda buscan por palabras: aquí van las del día a día del coach.
@@ -95,7 +97,7 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
       'Ficha del atleta (edad, sexo, altura, peso de referencia, notas, umbrales y zonas de FC, ritmo y potencia, perfil IA y cuestionario de alta): get_athlete_profile.',
       'Objetivos nutricionales (calorías, macros, proteína, hidratos, grasas, distintos en días de entreno y descanso): leer con get_current_nutrition; cambiarlos con create_macro_plan (nuevo bloque con fecha de inicio) o update_macro_plan (editar el plan vigente por plan_id).',
       'Dieta con comidas y alimentos: get_diet_plan, preview_diet_plan, create_diet_plan, update_diet_plan.',
-      'Fuerza: create_strength_program, update_strength_program, update_strength_program_days; para superseries, biseries, triseries o series gigantes, la misma etiqueta en el campo superset de 2 a 4 ejercicios seguidos. Cardio: schedule_cardio_session, update_cardio_session. Temporada: create_season_plan, update_season_plan. Objetivo del atleta: set_athlete_goal.',
+      'Fuerza: create_strength_program, update_strength_program, update_strength_program_days; para superseries, biseries, triseries o series gigantes, la misma etiqueta en el campo superset de 2 a 4 ejercicios seguidos. Cardio: schedule_cardio_session y update_cardio_session por pasos (sections con calentamiento, parte principal y vuelta a la calma; repeticiones, EMOM, AMRAP y estaciones), o con un preset (por ejemplo hyrox_simulation con división y categoría); preview_cardio_session devuelve lo que verá el atleta sin guardar. Temporada: create_season_plan, update_season_plan. Objetivo del atleta: set_athlete_goal.',
     ].join('\n'),
   }))
   // Todas las herramientas registran quién las usó (cuenta y asistente) con el mismo ayudante.
@@ -160,7 +162,7 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
           .limit(8),
         supabase
           .from('cardio_sessions')
-          .select('id, scheduled_date, name, activity_type, training_type, target_distance_km, target_duration_min, target_pace, is_completed, actual_distance_km, actual_duration_min, rpe, feedback_notes')
+          .select(`${CARDIO_PLAN_SELECT}, is_completed, actual_distance_km, actual_duration_min, rpe, feedback_notes`)
           .eq('coach_id', coachId)
           .eq('client_id', client_id)
           .gte('scheduled_date', addDays(today, -30))
@@ -243,7 +245,8 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
                 : 'upcoming',
           }
           : null,
-        cardio_window: cardioResult.data ?? [],
+        // Totales que cuentan (nunca una suma parcial) y el resumen del plan, sin los pasos.
+        cardio_window: (cardioResult.data ?? []).map((session: Row) => cardioListItem(session, { plan: false })),
         upcoming_events: eventsResult.data ?? [],
         training_programs: programsResult.data ?? [],
         professionals: professionalsResult.data ?? [],

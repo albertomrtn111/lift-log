@@ -443,3 +443,227 @@ html.dark:has(:is(.coach-shell, .app-mobile-shell, .auth-shell)) .nt-tabs:not(.w
 }
 @keyframes nt-reading { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) { .nt-reading::after { animation: none; } }
+
+/* ---------------------------------------------------------------- Cardio: colores por deporte */
+/*
+ * Un color por deporte (diseño §2.3), válido en claro y en oscuro real. `.dark`
+ * cubre `html.dark` y los paneles que llevan `dark` dentro (resumen semanal).
+ * `.nt-sport-{deporte}` fija `--nt-tone` y las clases de abajo lo pintan.
+ */
+:root,
+.nt-cv.nt-cv[data-theme="light"] {
+    --nt-sport-run: #059669;
+    --nt-sport-bike: #0891b2;
+    --nt-sport-swim: #0284c7;
+    --nt-sport-hybrid: #7c3aed;
+    --nt-sport-other: #64748b;
+    --nt-sport-strength: #ea580c;
+    --nt-sport-rest: #94a3b8;
+}
+.dark,
+.nt-cv.nt-cv[data-theme="dark"] {
+    --nt-sport-run: #34d399;
+    --nt-sport-bike: #22d3ee;
+    --nt-sport-swim: #38bdf8;
+    --nt-sport-hybrid: #a78bfa;
+    --nt-sport-other: #94a3b8;
+    --nt-sport-strength: #fb923c;
+    --nt-sport-rest: #64748b;
+}
+.nt-sport-run { --nt-tone: var(--nt-sport-run); }
+.nt-sport-bike { --nt-tone: var(--nt-sport-bike); }
+.nt-sport-swim { --nt-tone: var(--nt-sport-swim); }
+.nt-sport-hybrid { --nt-tone: var(--nt-sport-hybrid); }
+.nt-sport-other { --nt-tone: var(--nt-sport-other); }
+.nt-sport-strength { --nt-tone: var(--nt-sport-strength); }
+.nt-sport-rest { --nt-tone: var(--nt-sport-rest); }
+/* Barra lateral y puntos de sesión hecha */
+.nt-sport-fill { background-color: var(--nt-tone); }
+/* Punto de sesión aún sin hacer */
+.nt-sport-soft { background-color: color-mix(in srgb, var(--nt-tone) 50%, transparent); }
+/* Fondo y color del icono */
+.nt-sport-tile { background-color: color-mix(in srgb, var(--nt-tone) 13%, transparent); color: var(--nt-tone); }
+.nt-sport-text { color: var(--nt-tone); }
+
+/* ---------------------------------------------------------------- Cardio: vista de la sesión */
+/*
+ * CardioPlanView (src/components/cardio): lo que ve el atleta, igual en su ficha
+ * y en la vista previa del editor del coach. Tokens propios (`--cv-*`) que no
+ * dependen de `.app-mobile-shell` ni de `.coach-shell`. `data-theme` fuerza un
+ * tema y gana a `.dark .nt-cv` por especificidad. Sin cristal ni resplandores.
+ */
+.nt-cv,
+.nt-cv.nt-cv[data-theme="light"] {
+    --cv-surface: #ffffff;
+    --cv-surface-2: #f5f5f1;
+    --cv-ink: #0c0f17;
+    --cv-muted: #5c6270;
+    --cv-line: #e5e4de;
+    --cv-brand: #0058d8;
+    --cv-rest: #a1a7b3;
+    --cv-level-0: #a1a7b3;
+    --cv-level-1: #38bdf8;
+    --cv-level-2: #10b981;
+    --cv-level-3: #eab308;
+    --cv-level-4: #f97316;
+    --cv-level-5: #ef4444;
+    color-scheme: light;
+}
+.dark .nt-cv,
+.nt-cv.nt-cv[data-theme="dark"] {
+    --cv-surface: #131a29;
+    --cv-surface-2: #1a2335;
+    --cv-ink: #e7ecf4;
+    --cv-muted: #9ca7b9;
+    --cv-line: #263047;
+    --cv-brand: #3d8cff;
+    --cv-rest: #5f6a80;
+    --cv-level-0: #5f6a80;
+    --cv-level-1: #38bdf8;
+    --cv-level-2: #34d399;
+    --cv-level-3: #facc15;
+    --cv-level-4: #fb923c;
+    --cv-level-5: #f87171;
+    color-scheme: dark;
+}
+
+.nt-cv {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--cv-line);
+    border-radius: 20px;
+    background-color: var(--cv-surface);
+    color: var(--cv-ink);
+    font-family: var(--font-inter), system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.nt-cv :where(h3, h4, p, ol, ul) { margin: 0; padding: 0; }
+.nt-cv :where(ol, ul) { list-style: none; }
+
+.nt-cv-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.nt-cv-icon {
+    display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
+    width: 40px; height: 40px; border-radius: 12px;
+    background-color: color-mix(in srgb, var(--nt-tone) 14%, var(--cv-surface));
+    color: var(--nt-tone);
+}
+.nt-cv-icon svg { width: 20px; height: 20px; }
+.nt-cv-head-text { display: grid; gap: 2px; min-width: 0; }
+.nt-cv-cat {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.12em; line-height: 1.35;
+    text-transform: uppercase; color: var(--cv-muted);
+}
+.nt-cv-title {
+    font-family: var(--font-display), var(--font-inter), system-ui, sans-serif;
+    font-size: 17px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25;
+}
+.nt-cv-metrics {
+    font-family: var(--font-display), var(--font-inter), system-ui, sans-serif;
+    font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Barra de intensidad: un tramo por paso, alto y color según su nivel. */
+.nt-cv-bar { display: flex; align-items: flex-end; gap: 2px; height: 32px; }
+.nt-cv-seg {
+    flex-basis: 0; min-width: 3px; border-radius: 3px;
+    background-color: var(--cv-stripe);
+}
+.nt-cv-seg[data-level="0"] { height: 22%; background-color: transparent; border: 1px dashed var(--cv-rest); }
+.nt-cv-seg[data-level="1"] { height: 34%; }
+.nt-cv-seg[data-level="2"] { height: 48%; }
+.nt-cv-seg[data-level="3"] { height: 63%; }
+.nt-cv-seg[data-level="4"] { height: 80%; }
+.nt-cv-seg[data-level="5"] { height: 100%; }
+
+/* Color de cada paso (barra lateral) y de su tramo en la barra (diseño §2.3). */
+.nt-cv [data-level="0"] { --cv-lvl: var(--cv-level-0); }
+.nt-cv [data-level="1"] { --cv-lvl: var(--cv-level-1); }
+.nt-cv [data-level="2"] { --cv-lvl: var(--cv-level-2); }
+.nt-cv [data-level="3"] { --cv-lvl: var(--cv-level-3); }
+.nt-cv [data-level="4"] { --cv-lvl: var(--cv-level-4); }
+.nt-cv [data-level="5"] { --cv-lvl: var(--cv-level-5); }
+.nt-cv [data-tone="zone"] { --cv-stripe: var(--cv-lvl); }
+.nt-cv [data-tone="work"] { --cv-stripe: var(--cv-brand); }
+.nt-cv [data-tone="recovery"] { --cv-stripe: color-mix(in srgb, var(--cv-lvl) 55%, var(--cv-surface)); }
+.nt-cv [data-tone="rest"] { --cv-stripe: var(--cv-rest); }
+.nt-cv [data-tone="station"] { --cv-stripe: var(--nt-sport-hybrid); }
+
+.nt-cv-label {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; line-height: 1.3;
+    text-transform: uppercase; color: var(--cv-muted);
+}
+
+.nt-cv-message {
+    display: grid; gap: 6px; padding: 12px 14px;
+    border-radius: 14px; background-color: var(--cv-surface-2);
+}
+.nt-cv-message-text { white-space: pre-line; }
+.nt-cv-message-text[data-folded="true"] {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.nt-cv-more {
+    justify-self: start; min-height: 32px; margin: -4px 0 -6px; padding: 0;
+    border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--cv-brand);
+}
+.nt-cv-more:focus-visible { outline: 2px solid var(--cv-brand); outline-offset: 2px; border-radius: 4px; }
+
+.nt-cv-free { white-space: pre-line; }
+
+.nt-cv-sections { display: grid; gap: 16px; }
+.nt-cv-sec-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nt-cv-num {
+    display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
+    width: 20px; height: 20px; border-radius: 9999px;
+    background-color: var(--cv-surface-2); color: var(--cv-muted);
+    font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px; font-weight: 600;
+}
+.nt-cv-sec-title {
+    min-width: 0;
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 11.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.nt-cv-sec-total { margin-left: auto; flex-shrink: 0; font-size: 13px; color: var(--cv-muted); font-variant-numeric: tabular-nums; }
+.nt-cv-section > .nt-cv-note { margin-top: 4px; }
+
+.nt-cv-rows { display: grid; gap: 8px; margin-top: 8px; }
+.nt-cv-step { padding: 1px 0 1px 10px; border-left: 3px solid var(--cv-stripe); }
+.nt-cv-step:is([data-tone="recovery"], [data-tone="rest"]) { border-left-style: dashed; }
+.nt-cv-main { font-weight: 500; font-variant-numeric: tabular-nums; }
+.nt-cv-step-label { font-weight: 600; }
+.nt-cv-target { font-variant-numeric: tabular-nums; }
+.nt-cv-note { white-space: pre-line; font-size: 13px; color: var(--cv-muted); }
+
+.nt-cv-repeat {
+    display: grid; gap: 2px; padding: 10px 12px;
+    border: 1px solid var(--cv-line); border-radius: 14px;
+    background-color: var(--cv-surface-2);
+}
+.nt-cv-repeat .nt-cv-repeat { background-color: var(--cv-surface); }
+.nt-cv-repeat > .nt-cv-rows { margin-top: 6px; }
+.nt-cv-rep-head { font-weight: 600; }
+.nt-cv-rep-foot { margin-top: 6px; font-size: 13px; color: var(--cv-muted); }
+.nt-cv-repeat > .nt-cv-note { margin-top: 2px; }
+
+.nt-cv-notes { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--cv-line); }
+.nt-cv-notes-text { white-space: pre-line; color: var(--cv-muted); }
+
+/* Compacta: paneles estrechos (Progreso del coach, editor antiguo). */
+.nt-cv[data-variant="compact"] { gap: 10px; padding: 12px; border-radius: 16px; font-size: 13px; }
+.nt-cv[data-variant="compact"] .nt-cv-icon { width: 32px; height: 32px; border-radius: 10px; }
+.nt-cv[data-variant="compact"] .nt-cv-icon svg { width: 16px; height: 16px; }
+.nt-cv[data-variant="compact"] .nt-cv-title { font-size: 15px; }
+.nt-cv[data-variant="compact"] .nt-cv-metrics { font-size: 13.5px; }
+.nt-cv[data-variant="compact"] .nt-cv-bar { height: 22px; }
+.nt-cv[data-variant="compact"] .nt-cv-sections { gap: 12px; }
+.nt-cv[data-variant="compact"] .nt-cv-rows { gap: 6px; margin-top: 6px; }
+.nt-cv[data-variant="compact"] .nt-cv-note { font-size: 12px; }
+.nt-cv[data-variant="compact"] .nt-cv-message { padding: 10px 12px; }

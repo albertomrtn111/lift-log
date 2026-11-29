@@ -130,6 +130,16 @@ function paceZones(resolved: ResolvedZoneBounds | null) {
   return { unit: 's/km', source: resolved.source, zones }
 }
 
+/**
+ * Umbrales del atleta (athlete_thresholds) tal como se guardan, o null si no tiene.
+ * Los usa también el plan de cardio para guardar el contexto de zonas de cada sesión.
+ */
+export async function loadAthleteThresholds(db: Db, clientId: string): Promise<Row | null> {
+  const { data, error } = await db.from('athlete_thresholds').select(THRESHOLD_COLUMNS).eq('client_id', clientId).maybeSingle()
+  if (error) throw new Error('No se han podido leer los umbrales del atleta.')
+  return data ?? null
+}
+
 /** Umbrales con las zonas efectivas, calculadas igual que en la web (src/lib/training/zones.ts). */
 export function thresholdsWithZones(thresholds: Row | null) {
   if (!thresholds) return null

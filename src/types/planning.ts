@@ -1,5 +1,6 @@
 import { TrainingProgram } from "./training";
 import { CardioStructure } from "./templates";
+import type { CardioPlanInput } from "./cardio-plan";
 
 export type PlanningDayState = 'scheduled' | 'empty';
 export type StrengthSessionSourceKind = 'program_auto' | 'adjusted' | 'manual';
@@ -57,6 +58,15 @@ export interface CardioSession {
     target_pace?: string;
     cardio_type?: string;
     summary_line?: string;
+    activity_type?: string | null;
+    training_type?: string | null;
+    updated_at?: string | null;
+    source_provider?: string | null;
+    /**
+     * La fila tal cual la lee la vista común (`cardioPlanInput`, CARDIO_PLAN_COLUMNS):
+     * la tarjeta del coach y la del atleta salen de la misma fila (diseño §5.1).
+     */
+    plan_input?: CardioPlanInput;
 }
 
 export type UnifiedCalendarItem =
@@ -92,14 +102,11 @@ export interface PlanningSnapshot {
     skippedStrength?: UnifiedCalendarItem[];
 }
 
-export type PlanningAICardioType =
-    | 'rodaje'
-    | 'series'
-    | 'tempo'
-    | 'fartlek'
-    | 'progressive'
-    | 'bike'
-    | 'swim';
+/**
+ * Deporte y tipo de una sesión de cardio propuesta por la IA, con las claves de
+ * la taxonomía (`cardioAITypeKeys`): «run/series», «bike/rodaje», «swim/tecnica», «other».
+ */
+export type PlanningAICardioType = string;
 
 export interface PlanningAIStrengthAssignment {
     ref: string;
@@ -122,6 +129,8 @@ export interface PlanningAINewCardioSession {
 
 export interface PlanningAINewHybridSession {
     kind: 'hybrid';
+    /** Tipo de híbrido de la taxonomía (simulacion, carrera_estaciones, circuito…), si la IA lo dice. */
+    sessionType?: string | null;
     title: string;
     durationMin?: number | null;
     details: string;

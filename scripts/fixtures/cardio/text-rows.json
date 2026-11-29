@@ -1,0 +1,242 @@
+[
+  {
+    "key": "texto-libre",
+    "row": {
+      "id": "fx-texto-libre",
+      "name": "Rodaje y rectas",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "rodaje",
+      "description": "45' suaves + 6 rectas de 20\"",
+      "structure": {
+        "mode": "free_text",
+        "trainingType": "rodaje",
+        "description": "45' suaves + 6 rectas de 20\"",
+        "notes": "Rectas en llano.",
+        "blocks": []
+      },
+      "planned_structure": null,
+      "target_distance_km": 9,
+      "target_duration_min": 50,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "sin-modo",
+    "row": {
+      "id": "fx-sin-modo",
+      "name": "Rodaje",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": null,
+      "description": "Rodaje de 40 min a ritmo cómodo",
+      "structure": {
+        "trainingType": "rodaje",
+        "blocks": []
+      },
+      "planned_structure": [],
+      "target_distance_km": null,
+      "target_duration_min": 40,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "texto-libre-bloques-antiguos",
+    "row": {
+      "id": "fx-texto-libre-bloques",
+      "name": "Natación aeróbica",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Natación",
+      "training_type": null,
+      "description": "300 m + 4×50 m + 4×200 m + 100 m",
+      "structure": {
+        "mode": "free_text",
+        "trainingType": "swim",
+        "description": "300 m + 4×50 m + 4×200 m + 100 m",
+        "blocks": []
+      },
+      "planned_structure": {
+        "source": "ai",
+        "blocks": [
+          {
+            "type": "warmup",
+            "description": "300 m suaves",
+            "distance_km": 0.3
+          },
+          {
+            "type": "other",
+            "description": "4×50 m técnica",
+            "distance_km": 0.2,
+            "repetitions": 4
+          },
+          {
+            "type": "continuous",
+            "description": "4×200 m aeróbico",
+            "distance_km": 0.8,
+            "repetitions": 4
+          },
+          {
+            "type": "cooldown",
+            "description": "100 m suaves",
+            "distance_km": 0.1
+          }
+        ]
+      },
+      "target_distance_km": 1.4,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "strava-carrera-vacia",
+    "row": {
+      "id": "fx-strava-carrera",
+      "name": "Carrera de mañana",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "Run",
+      "description": null,
+      "structure": null,
+      "planned_structure": [],
+      "target_distance_km": 8.2,
+      "target_duration_min": 44,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": "strava",
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "strava-bici-vacia",
+    "row": {
+      "id": "fx-strava-bici",
+      "name": "Salida en bici",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Bicicleta",
+      "training_type": "Ride",
+      "description": null,
+      "structure": {},
+      "planned_structure": [],
+      "target_distance_km": null,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": "strava",
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "otro-bici",
+    "row": {
+      "id": "fx-otro-bici",
+      "name": "Spinning",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Bicicleta",
+      "training_type": "Bike",
+      "description": "45 min de spinning en clase",
+      "structure": {
+        "mode": "free_text",
+        "trainingType": "other",
+        "description": "45 min de spinning en clase",
+        "blocks": []
+      },
+      "planned_structure": [],
+      "target_distance_km": null,
+      "target_duration_min": 45,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "gimnasio-otro",
+    "row": {
+      "id": "fx-gimnasio",
+      "name": null,
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Gimnasio",
+      "training_type": "other",
+      "description": "Elíptica 30 min",
+      "structure": {
+        "mode": "free_text",
+        "trainingType": "other",
+        "description": "Elíptica 30 min",
+        "blocks": []
+      },
+      "planned_structure": [],
+      "target_distance_km": null,
+      "target_duration_min": 30,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "series-medias-texto",
+    "row": {
+      "id": "fx-series-medias",
+      "name": "Series medias",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "Series medias",
+      "description": "3 × 2 km a ritmo de media",
+      "structure": {
+        "mode": "free_text",
+        "trainingType": "rodaje",
+        "description": "3 × 2 km a ritmo de media",
+        "blocks": []
+      },
+      "planned_structure": [],
+      "target_distance_km": 12,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": "strava",
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "hibrido-texto",
+    "row": {
+      "id": "fx-hibrido-texto",
+      "name": "Circuito",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Híbrido",
+      "training_type": "hybrid",
+      "description": "5 rondas: 400 m + 20 wall balls + 10 burpees",
+      "structure": {
+        "mode": "free_text",
+        "trainingType": "hybrid",
+        "description": "5 rondas: 400 m + 20 wall balls + 10 burpees",
+        "blocks": []
+      },
+      "planned_structure": null,
+      "target_distance_km": null,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  }
+]

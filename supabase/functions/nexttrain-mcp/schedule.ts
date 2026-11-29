@@ -16,6 +16,8 @@ import {
 import { loadSkippedDays } from './strength-skips.ts'
 import { supersetInfoById } from '../../../src/lib/training/supersets.js'
 import { supersetOutput } from './strength-blocks.ts'
+import { cardioListItem } from './cardio-plan.js'
+import { CARDIO_PLAN_SELECT } from '../../../src/lib/cardio/plan-model.js'
 
 type Server = any
 
@@ -160,7 +162,7 @@ export function registerScheduleTools(server: Server, db: Db, helpers: ToolHelpe
     'list_client_schedule',
     {
       title: 'Consultar planificación',
-      description: 'Devuelve cardio, fuerza y eventos de un cliente dentro de un rango de hasta 120 días. La fuerza usa las sesiones programadas (fecha real, completada, reprogramada) y completa con la plantilla del programa activo, igual que el calendario de la app. Los días de fuerza que el coach quitó en una semana no están en items: van en skipped_strength_days (el atleta no los ve y no son fallos).',
+      description: 'Devuelve cardio, fuerza y eventos de un cliente dentro de un rango de hasta 120 días. Cada sesión de cardio trae plan_summary (bloque principal y totales, como en el calendario), category y plan (los pasos, como editable_plan). La fuerza usa las sesiones programadas (fecha real, completada, reprogramada) y completa con la plantilla del programa activo, igual que el calendario de la app. Los días de fuerza que el coach quitó en una semana no están en items: van en skipped_strength_days (el atleta no los ve y no son fallos).',
       inputSchema: z.object({
         client_id: z.string().uuid(),
         start_date: isoDate,
@@ -188,7 +190,7 @@ export function registerScheduleTools(server: Server, db: Db, helpers: ToolHelpe
         const [cardioResult, eventsResult, programsResult, sessions, skips] = await Promise.all([
           db
             .from('cardio_sessions')
-            .select('id, scheduled_date, name, activity_type, training_type, description, target_distance_km, target_duration_min, target_pace, planned_structure, coach_notes, is_completed')
+            .select(`${CARDIO_PLAN_SELECT}, is_completed`)
             .eq('coach_id', coachId)
             .eq('client_id', client_id)
             .gte('scheduled_date', start_date)
@@ -238,7 +240,8 @@ export function registerScheduleTools(server: Server, db: Db, helpers: ToolHelpe
 
         const items: Row[] = []
         for (const session of cardioResult.data ?? []) {
-          items.push({ kind: 'cardio', date: session.scheduled_date, ...session })
+          // Sin el plan en crudo: plan (como editable_plan de get_cardio_session) y plan_summary.
+          items.push({ kind: 'cardio', date: session.scheduled_date, ...cardioListItem(session) })
         }
         for (const event of eventsResult.data ?? []) {
           items.push({ kind: 'event', date: event.event_date, ...event })

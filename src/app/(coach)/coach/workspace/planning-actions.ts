@@ -2,12 +2,16 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { UnifiedCalendarItem, PlanningSnapshot, PlanningNote, PlanningDayState, WeeklyPlanningAIProposal } from "@/types/planning";
-import { CardioStructure } from "@/types/templates";
 import { requireActiveCoachId } from "@/lib/auth/require-coach";
 import { generateWeeklyPlanningProposal } from "@/lib/ai/generate-weekly-planning";
 import { getAthleteProfileContextForCoach } from "@/lib/ai/athlete-profile-context";
 import { buildPlanningEventContext } from "@/lib/ai/planning-event-context";
-import { cardioActivityType, cardioSessionMetrics, hasRenderableCardioBlocks, prepareCardioSessionPlan, resolveCardioPlanForDisplay, summarizeCardioStructure } from "@/lib/cardio/structure";
+import { CARDIO_PLAN_SELECT, isCardioPlanV2 } from "@/lib/cardio/plan-model";
+import { toCoachCardioItem } from "@/data/coach-schedule-cardio";
+import { CardioPlanError, isCardioDraftV2, prepareCardioPlan, type CardioPlanDraft } from "@/lib/cardio/plan-write";
+import { CARDIO_SPORT_KEYS, resolveCardioSportAndType } from "@/lib/cardio/taxonomy";
+import { cardioAIStorage } from "@/lib/cardio/ai-types";
+import { buildCardioPlanContext, CARDIO_THRESHOLD_COLUMNS, type CardioPlanContextValue } from "@/lib/cardio/plan-context";
 import { requireAIClient } from '@/lib/ai/access';
 import { dateSchema } from '@/lib/ai/planning-block';
 import { sendPlanUpdatedNotification } from '@/lib/notifications/client';
@@ -107,18 +111,6 @@ function deriveStrengthFocus(dayName: string | null | undefined, exerciseNames: 
     return 'General';
 }
 
-function getCardioSummaryLine(cardio: any) {
-    const parts: string[] = [];
-    const { distanceKm: distance, durationMin: duration } = cardioSessionMetrics(cardio);
-    const structureSummary = summarizeCardioStructure(resolveCardioPlanForDisplay(cardio) ?? cardio.structure);
-
-    if (distance) parts.push(`${distance} km`);
-    if (duration) parts.push(`${duration} min`);
-    if (cardio.target_pace) parts.push(cardio.target_pace);
-    if (structureSummary && !parts.includes(structureSummary)) parts.push(structureSummary);
-    return parts.join(' · ');
-}
-
 function getWeekEndFromStart(weekStart: string) {
     const start = parseLocalDate(weekStart);
     const end = new Date(start);
@@ -126,13 +118,95 @@ function getWeekEndFromStart(weekStart: string) {
     return end;
 }
 
-function buildCardioStructureForPlanning(session: { kind: 'cardio' | 'hybrid'; details: string; notes?: string; trainingType?: string }): CardioStructure {
+/** Sesión de la IA semanal en texto libre, con el deporte y el tipo de la taxonomía. */
+function buildCardioDraftForPlanning(session: { kind: 'cardio' | 'hybrid'; title: string; details: string; notes?: string; trainingType?: string; distanceKm?: number | null; durationMin?: number | null }): CardioPlanDraft {
+    const storage = cardioAIStorage(session.kind === 'hybrid' ? (session.trainingType || 'hybrid') : (session.trainingType || 'run/rodaje'), { customName: session.title });
     return {
-        trainingType: session.kind === 'hybrid' ? 'hybrid' : session.trainingType || 'rodaje',
+        structure: { mode: 'free_text', ...storage.structure, description: session.details, notes: session.notes ?? '', blocks: [] },
         description: session.details,
-        notes: session.notes,
-        blocks: [],
+        targetDistanceKm: session.kind === 'cardio' ? session.distanceKm ?? null : null,
+        targetDurationMin: session.durationMin ?? null,
+        coachNotes: session.notes ?? null,
+        customName: storage.structure.sport === 'other' ? session.title : null,
     };
+}
+
+function todayKey() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** Deporte del borrador (lo que dice su structure o, si no, las columnas antiguas). */
+function draftSport(draft: CardioPlanDraft) {
+    return resolveCardioSportAndType({
+        structure: draft.structure,
+        training_type: draft.trainingType ?? null,
+        activity_type: draft.activityType ?? null,
+    }).sport;
+}
+
+function sameZones(a: CardioPlanContextValue | null, b: unknown) {
+    if (!a || !b || typeof b !== 'object') return false;
+    const strip = (value: Record<string, unknown>) => {
+        const { captured_at: _capturedAt, ...rest } = value;
+        return JSON.stringify(rest);
+    };
+    return strip(a as unknown as Record<string, unknown>) === strip(b as Record<string, unknown>);
+}
+
+/**
+ * Umbrales del atleta → contexto que se guarda con la sesión por pasos
+ * (diseño §5.1). Si las zonas no han cambiado se conserva el guardado. Si no se
+ * pueden leer, `undefined`: al editar se mantiene el de la fila.
+ */
+async function cardioContextFor(
+    supabase: Awaited<ReturnType<typeof createClient>>,
+    clientId: string,
+    sport: string,
+    stored?: unknown
+): Promise<CardioPlanContextValue | null | undefined> {
+    try {
+        const { data, error } = await supabase.from('athlete_thresholds').select(CARDIO_THRESHOLD_COLUMNS).eq('client_id', clientId).maybeSingle();
+        if (error) return undefined;
+        const context = buildCardioPlanContext(data, { sport, today: todayKey() });
+        return context && sameZones(context, stored) ? (stored as CardioPlanContextValue) : context;
+    } catch {
+        return undefined;
+    }
+}
+
+function cardioPlanErrorMessage(error: unknown) {
+    if (error instanceof CardioPlanError) {
+        const issues = (error as CardioPlanError & { issues?: Array<{ where?: string; message: string }> }).issues ?? [];
+        if (issues.length) return issues.map((issue) => (issue.where ? `${issue.where}: ${issue.message}` : issue.message)).join(' ');
+    }
+    return error instanceof Error && error.message ? error.message : 'Revisa la sesión antes de guardarla.';
+}
+
+const CARDIO_CONFLICT_MESSAGE = 'La sesión ha cambiado mientras la editabas. Ciérrala y vuelve a abrirla.';
+const CARDIO_V2_LEGACY_MESSAGE = 'Esta sesión está hecha con el editor por pasos. Ábrela con el editor por pasos para cambiarla.';
+
+function sameTimestamp(a: string | null | undefined, b: string | null | undefined) {
+    if (!a || !b) return !a && !b;
+    return a === b || Date.parse(a) === Date.parse(b);
+}
+
+/**
+ * Umbrales del atleta para cada deporte, con una sola lectura. El editor elige
+ * los del deporte que tenga en cada momento (vista previa, esqueletos y «Lo
+ * verá así»). Null si no se pueden leer.
+ */
+export async function getCardioEditorContexts(clientId: string): Promise<Record<string, CardioPlanContextValue | null> | null> {
+    try {
+        const { supabase, coachId } = await requireActiveCoachId();
+        const { data: client } = await supabase.from('clients').select('id').eq('id', clientId).eq('coach_id', coachId).maybeSingle();
+        if (!client) return null;
+        const { data, error } = await supabase.from('athlete_thresholds').select(CARDIO_THRESHOLD_COLUMNS).eq('client_id', clientId).maybeSingle();
+        if (error) return null;
+        const today = todayKey();
+        return Object.fromEntries(CARDIO_SPORT_KEYS.map((sport) => [sport, buildCardioPlanContext(data, { sport, today })]));
+    } catch {
+        return null;
+    }
 }
 
 function formatPlanningItems(items: UnifiedCalendarItem[]) {
@@ -442,45 +516,16 @@ export async function getWeeklySchedule(
 
         const { data: cardioData, error: cardioError } = await supabase
             .from('cardio_sessions')
-            .select(`
-                id,
-                client_id,
-                coach_id,
-                scheduled_date,
-                name,
-                description,
-                notes,
-                structure,
-                planned_structure,
-                is_completed,
-                created_at,
-                target_distance_km,
-                target_duration_min,
-                target_pace
-            `)
+            .select(`${CARDIO_PLAN_SELECT}, client_id, coach_id, is_completed, created_at`)
             .eq('client_id', clientId)
             .gte('scheduled_date', startStr)
             .lte('scheduled_date', endStr);
 
         if (cardioError) throw new Error(cardioError.message);
 
-        const cardioItems: UnifiedCalendarItem[] = (cardioData || []).map((c: any) => ({
-            type: 'cardio',
-            id: c.id,
-            client_id: c.client_id,
-            date: c.scheduled_date,
-            name: c.name,
-            description: c.description,
-            notes: c.notes,
-            structure: c.structure?.mode === 'free_text' ? c.structure : resolveCardioPlanForDisplay(c) || c.structure,
-            is_completed: c.is_completed,
-            created_at: c.created_at,
-            target_distance_km: c.target_distance_km ? Number(c.target_distance_km) : undefined,
-            target_duration_min: c.target_duration_min ? Number(c.target_duration_min) : undefined,
-            target_pace: c.target_pace || undefined,
-            cardio_type: (resolveCardioPlanForDisplay(c) || c.structure)?.trainingType || 'rodaje',
-            summary_line: getCardioSummaryLine(c),
-        }));
+        // La misma fila que lee el atleta (cardioPlanInput): la tarjeta del coach
+        // sale de la misma vista que la suya (diseño §5.1).
+        const cardioItems: UnifiedCalendarItem[] = (cardioData || []).map((c: any) => toCoachCardioItem(c));
 
         const allItems = [...allStrengthItems, ...cardioItems].sort((a, b) =>
             a.date.localeCompare(b.date) || a.type.localeCompare(b.type)
@@ -720,17 +765,15 @@ export async function applyWeeklyPlanningAIAction({
                     coachId,
                     date: day.date,
                     name: session.title,
-                    description: session.details,
-                    notes: session.notes,
-                    structure: buildCardioStructureForPlanning({
+                    draft: buildCardioDraftForPlanning({
                         kind: session.kind,
+                        title: session.title,
                         details: session.details,
                         notes: session.notes,
-                        trainingType: session.kind === 'cardio' ? session.trainingType : undefined,
+                        trainingType: session.kind === 'cardio' ? session.trainingType : session.sessionType ? `hybrid/${session.sessionType}` : 'hybrid',
+                        distanceKm: session.kind === 'cardio' ? session.distanceKm : null,
+                        durationMin: session.durationMin,
                     }),
-                    targetDistanceKm: session.kind === 'cardio' ? session.distanceKm ?? undefined : undefined,
-                    targetDurationMin: session.durationMin ?? undefined,
-                    targetPace: undefined,
                 });
 
                 if (!createResult.success) {
@@ -828,33 +871,15 @@ type ScheduleCardioInput = {
     coachId: string;
     date: string; // YYYY-MM-DD
     name: string;
-    description?: string;
-    notes?: string;
-    structure: CardioStructure;
-    targetDistanceKm?: number;
-    targetDurationMin?: number;
-    targetPace?: string;
+    /** Borrador del editor (por pasos, bloques o texto), listo para `prepareCardioPlan`. */
+    draft: CardioPlanDraft;
 }
 
-export async function scheduleCardioSession({ clientId, coachId, date, name, description, notes, structure, targetDistanceKm, targetDurationMin, targetPace }: ScheduleCardioInput) {
+export async function scheduleCardioSession({ clientId, coachId, date, name, draft }: ScheduleCardioInput): Promise<{ success: boolean; id?: string; error?: string; warnings?: string[] }> {
     // Validate coach has active membership
     const { supabase } = await requireActiveCoachId(coachId);
 
     try {
-        const dateStr = date;
-
-        const normalized = prepareCardioSessionPlan({ structure: {
-            ...structure,
-            mode: structure?.mode || (structure?.blocks?.length ? 'structured' : 'free_text'),
-            trainingType: structure?.trainingType || 'rodaje',
-            description: structure?.description || description || '',
-            blocks: Array.isArray(structure?.blocks) ? structure.blocks : [],
-        }, description, targetDistanceKm, targetDurationMin, targetPace });
-
-        // If notes were passed in structure (from deprecated form logic) but not as separate arg, use them.
-        // But priority to the argument 'notes'
-        const finalNotes = notes || structure?.notes;
-
         // Resolve coach_id from clients table
         // clients.coach_id → coaches.id (same FK target as cardio_sessions.coach_id after migration fix)
         const { data: clientData, error: clientError } = await supabase
@@ -868,30 +893,43 @@ export async function scheduleCardioSession({ clientId, coachId, date, name, des
             throw new Error('No se pudo verificar el entrenador del cliente');
         }
 
-        const { error } = await supabase
+        // Por pasos: el contexto de umbrales del atleta se guarda con la sesión
+        const context = isCardioDraftV2(draft?.structure) ? await cardioContextFor(supabase, clientId, draftSport(draft)) : undefined;
+        let prepared;
+        try {
+            prepared = prepareCardioPlan(draft, { context: context ?? null });
+        } catch (error) {
+            return { success: false, error: cardioPlanErrorMessage(error) };
+        }
+        const notes = typeof draft.coachNotes === 'string' ? draft.coachNotes.trim() || null : null;
+        const columns = prepared.columns;
+
+        const { data: created, error } = await supabase
             .from('cardio_sessions')
             .insert({
                 client_id: clientId,
                 coach_id: clientData.coach_id,
-                scheduled_date: dateStr,
-                date: dateStr,
+                scheduled_date: date,
+                date,
                 name: name || 'Cardio',
-                activity_type: cardioActivityType(normalized.structure.trainingType),
-                training_type: normalized.structure.trainingType,
-                description: normalized.description,
-                notes: finalNotes,
-                coach_notes: finalNotes ?? null,
-                structure: normalized.structure,
-                planned_structure: normalized.planned_structure,
+                activity_type: columns.activity_type,
+                training_type: columns.training_type,
+                description: columns.description,
+                notes,
+                coach_notes: notes,
+                structure: columns.structure,
+                planned_structure: columns.planned_structure,
                 is_completed: false,
-                target_distance_km: normalized.target_distance_km,
-                target_duration_min: normalized.target_duration_min,
-                target_pace: normalized.target_pace,
-            });
+                target_distance_km: columns.target_distance_km,
+                target_duration_min: columns.target_duration_min,
+                target_pace: columns.target_pace,
+            })
+            .select('id')
+            .single();
 
         if (error) throw new Error(error.message);
         notifyPlanningChanged(clientId, date);
-        return { success: true };
+        return { success: true, id: created?.id, warnings: prepared.warnings };
 
     } catch (error: any) {
         return { success: false, error: error.message };
@@ -1033,62 +1071,74 @@ export async function restoreCardioSession(trashId: string): Promise<{ success: 
 export async function updateCardioSession({
     id,
     name,
-    description,
-    structure,
-    targetDistanceKm,
-    targetDurationMin,
-    targetPace,
+    draft,
+    expectedUpdatedAt,
 }: {
     id: string;
     name: string;
-    description?: string;
-    structure: CardioStructure;
-    targetDistanceKm?: number;
-    targetDurationMin?: number;
-    targetPace?: string;
-}) {
+    /** Borrador del editor (por pasos, bloques o texto), listo para `prepareCardioPlan`. */
+    draft: CardioPlanDraft;
+    /** `updated_at` de la sesión al abrir el editor: si ha cambiado entre medias no se guarda. */
+    expectedUpdatedAt?: string | null;
+}): Promise<{ success: boolean; error?: string; conflict?: boolean; warnings?: string[] }> {
     const supabase = await createClient();
 
     try {
-        const normalized = prepareCardioSessionPlan({ structure: {
-            ...structure,
-            mode: structure?.mode || (structure?.blocks?.length ? 'structured' : 'free_text'),
-            trainingType: structure?.trainingType || 'rodaje',
-            description: structure?.description || description || '',
-            blocks: Array.isArray(structure?.blocks) ? structure.blocks : [],
-        }, description, targetDistanceKm, targetDurationMin, targetPace });
-        const { data: existing, error: readError } = await supabase.from('cardio_sessions')
-            .select('id, coach_id, client_id, scheduled_date').eq('id', id).single();
+        const { data, error: readError } = await supabase.from('cardio_sessions')
+            .select(`${CARDIO_PLAN_SELECT}, coach_id, client_id`).eq('id', id).single();
+        // CARDIO_PLAN_SELECT es un texto de JS: Supabase no puede deducir el tipo de la fila
+        const existing = data as Record<string, any> | null;
         if (readError || !existing) throw new Error('Sesión de cardio no encontrada.');
         await requireActiveCoachId(existing.coach_id);
+        if (expectedUpdatedAt !== undefined && !sameTimestamp(existing.updated_at, expectedUpdatedAt)) {
+            return { success: false, conflict: true, error: CARDIO_CONFLICT_MESSAGE };
+        }
+        // El editor anterior no rehace una sesión por pasos desde la copia antigua
+        const draftIsV2 = isCardioDraftV2(draft?.structure);
+        if (!draftIsV2 && (isCardioPlanV2(existing.structure) || isCardioPlanV2(existing.planned_structure)) && draft?.structure?.mode !== 'free_text') {
+            return { success: false, error: CARDIO_V2_LEGACY_MESSAGE };
+        }
+
+        const context = draftIsV2 ? await cardioContextFor(supabase, existing.client_id, draftSport(draft), (existing.structure as any)?.context) : undefined;
+        let prepared;
+        try {
+            // Fusión por id con lo guardado: se conservan las claves que el editor no conoce (aiPlan…)
+            prepared = prepareCardioPlan(draft, { previous: existing, context });
+        } catch (error) {
+            return { success: false, error: cardioPlanErrorMessage(error) };
+        }
+        const notes = typeof draft.coachNotes === 'string' ? draft.coachNotes.trim() || null : null;
+        const columns = prepared.columns;
         const payload = {
             name,
-            activity_type: cardioActivityType(normalized.structure.trainingType),
-            training_type: normalized.structure.trainingType,
-            description: normalized.description,
-            structure: normalized.structure,
-            planned_structure: normalized.planned_structure,
-            notes: normalized.structure.notes || null,
-            coach_notes: normalized.structure.notes || null,
-            target_distance_km: normalized.target_distance_km,
-            target_duration_min: normalized.target_duration_min,
-            target_pace: normalized.target_pace,
+            activity_type: columns.activity_type,
+            training_type: columns.training_type,
+            description: columns.description,
+            structure: columns.structure,
+            planned_structure: columns.planned_structure,
+            notes,
+            coach_notes: notes,
+            target_distance_km: columns.target_distance_km,
+            target_duration_min: columns.target_duration_min,
+            target_pace: columns.target_pace,
             updated_at: new Date().toISOString(),
         };
 
-        const { error } = await supabase
+        let query = supabase
             .from('cardio_sessions')
             .update(payload)
-            .eq('id', id).eq('coach_id', existing.coach_id).eq('client_id', existing.client_id)
-            .select('id').single();
+            .eq('id', id).eq('coach_id', existing.coach_id).eq('client_id', existing.client_id);
+        query = existing.updated_at ? query.eq('updated_at', existing.updated_at) : query.is('updated_at', null);
+        const { data: saved, error } = await query.select('id');
 
         if (error) {
             console.error('Error updating cardio session:', error);
             throw new Error(error.message);
         }
+        if (!saved || saved.length === 0) return { success: false, conflict: true, error: CARDIO_CONFLICT_MESSAGE };
 
         notifyPlanningChanged(existing.client_id, existing.scheduled_date);
-        return { success: true };
+        return { success: true, warnings: prepared.warnings };
 
     } catch (error: any) {
         return { success: false, error: error.message };
@@ -1229,10 +1279,14 @@ export async function duplicateCardioSession(
                 coach_id: original.coach_id,
                 scheduled_date: original.scheduled_date, // keep exact date string
                 name: `${original.name || 'Cardio'} (copia)`,
+                // Deporte, tipo y notas como la original (sin esto la copia salía como carrera)
+                activity_type: original.activity_type,
+                training_type: original.training_type,
                 description: original.description,
                 notes: original.notes,
+                coach_notes: original.coach_notes,
                 structure: original.structure,
-                planned_structure: original.structure?.mode === 'structured' && hasRenderableCardioBlocks(original.structure) ? original.structure : null,
+                planned_structure: original.planned_structure ?? null,
                 is_completed: false,
                 target_distance_km: original.target_distance_km,
                 target_duration_min: original.target_duration_min,

@@ -1,0 +1,1306 @@
+[
+  {
+    "key": "umbral-3x3",
+    "row": {
+      "scheduled_date": "2026-12-04",
+      "training_type": "series",
+      "description": "Sesión clave de la semana. Manda el pulso: si la 1.ª pasa de 166 a 4:28, deja la última en 2 km.",
+      "target_distance_km": 13,
+      "target_duration_min": 71.9,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-28T09:00:00+00:00",
+      "id": "fx-v2-umbral-3x3",
+      "name": "Umbral 3 × 3 km",
+      "activity_type": "Running",
+      "structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "run",
+        "trainingType": "series",
+        "sessionType": "series",
+        "description": "Sesión clave de la semana. Manda el pulso: si la 1.ª pasa de 166 a 4:28, deja la última en 2 km.",
+        "declared": {
+          "distance_m": 13000
+        },
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 1080
+                },
+                "targets": [
+                  {
+                    "type": "hr",
+                    "max": 145,
+                    "text": "<145"
+                  }
+                ],
+                "notes": "Calentamiento Z1-Z2 + 3-4 rectas"
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "rep-1",
+                "type": "repeat",
+                "times": 3,
+                "skip_last_recovery": true,
+                "notes": "3 x 3 km a umbral",
+                "items": [
+                  {
+                    "id": "st-2",
+                    "type": "active",
+                    "duration": {
+                      "type": "distance",
+                      "value": 3000
+                    },
+                    "targets": [
+                      {
+                        "type": "pace",
+                        "min": 264,
+                        "max": 268,
+                        "per_m": 1000,
+                        "text": "4:24-4:28/km"
+                      },
+                      {
+                        "type": "hr",
+                        "min": 162,
+                        "max": 166,
+                        "note": "techo 168",
+                        "text": "162-166 (techo 168)"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "st-3",
+                    "type": "recovery",
+                    "duration": {
+                      "type": "distance",
+                      "value": 300
+                    },
+                    "targets": [
+                      {
+                        "type": "time",
+                        "min": 120,
+                        "max": 120
+                      },
+                      {
+                        "type": "text",
+                        "text": "trote suave"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-4",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 600
+                },
+                "targets": [
+                  {
+                    "type": "hr",
+                    "max": 140,
+                    "text": "<140"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "estimate": {
+          "distance_m": 9600,
+          "distance_status": "partial",
+          "distance_missing_s": 1680,
+          "duration_s": 4314,
+          "duration_status": "estimated",
+          "duration_missing": {
+            "steps": 0,
+            "stations": 0,
+            "open": 0
+          },
+          "station_count": 0,
+          "station_distance_m": 0,
+          "basis": [
+            "step_pace",
+            "declared"
+          ]
+        }
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "run",
+        "trainingType": "series",
+        "sessionType": "series",
+        "description": "Sesión clave de la semana. Manda el pulso: si la 1.ª pasa de 166 a 4:28, deja la última en 2 km.",
+        "declared": {
+          "distance_m": 13000
+        },
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 1080
+                },
+                "targets": [
+                  {
+                    "type": "hr",
+                    "max": 145,
+                    "text": "<145"
+                  }
+                ],
+                "notes": "Calentamiento Z1-Z2 + 3-4 rectas"
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "rep-1",
+                "type": "repeat",
+                "times": 3,
+                "skip_last_recovery": true,
+                "notes": "3 x 3 km a umbral",
+                "items": [
+                  {
+                    "id": "st-2",
+                    "type": "active",
+                    "duration": {
+                      "type": "distance",
+                      "value": 3000
+                    },
+                    "targets": [
+                      {
+                        "type": "pace",
+                        "min": 264,
+                        "max": 268,
+                        "per_m": 1000,
+                        "text": "4:24-4:28/km"
+                      },
+                      {
+                        "type": "hr",
+                        "min": 162,
+                        "max": 166,
+                        "note": "techo 168",
+                        "text": "162-166 (techo 168)"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "st-3",
+                    "type": "recovery",
+                    "duration": {
+                      "type": "distance",
+                      "value": 300
+                    },
+                    "targets": [
+                      {
+                        "type": "time",
+                        "min": 120,
+                        "max": 120
+                      },
+                      {
+                        "type": "text",
+                        "text": "trote suave"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-4",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 600
+                },
+                "targets": [
+                  {
+                    "type": "hr",
+                    "max": 140,
+                    "text": "<140"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "estimate": {
+          "distance_m": 9600,
+          "distance_status": "partial",
+          "distance_missing_s": 1680,
+          "duration_s": 4314,
+          "duration_status": "estimated",
+          "duration_missing": {
+            "steps": 0,
+            "stations": 0,
+            "open": 0
+          },
+          "station_count": 0,
+          "station_distance_m": 0,
+          "basis": [
+            "step_pace",
+            "declared"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "key": "series-2x5x400",
+    "row": {
+      "scheduled_date": "2026-12-04",
+      "training_type": "series",
+      "description": "",
+      "target_distance_km": null,
+      "target_duration_min": 50.2,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-28T09:00:00+00:00",
+      "id": "fx-v2-series-2x5x400",
+      "name": "Series 2 × (5 × 400 m)",
+      "activity_type": "Running",
+      "structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "run",
+        "trainingType": "series",
+        "sessionType": "series",
+        "description": "",
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 900
+                },
+                "targets": [
+                  {
+                    "type": "zone",
+                    "metric": "hr",
+                    "min": 1,
+                    "max": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "rep-1",
+                "type": "repeat",
+                "times": 2,
+                "skip_last_recovery": true,
+                "items": [
+                  {
+                    "id": "rep-2",
+                    "type": "repeat",
+                    "times": 5,
+                    "skip_last_recovery": true,
+                    "items": [
+                      {
+                        "id": "st-2",
+                        "type": "active",
+                        "duration": {
+                          "type": "distance",
+                          "value": 400
+                        },
+                        "targets": [
+                          {
+                            "type": "time",
+                            "min": 84,
+                            "max": 86
+                          }
+                        ]
+                      },
+                      {
+                        "id": "st-3",
+                        "type": "rest",
+                        "duration": {
+                          "type": "time",
+                          "value": 60
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "st-4",
+                    "type": "rest",
+                    "label": "Entre series",
+                    "duration": {
+                      "type": "time",
+                      "value": 180
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-5",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 600
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "run",
+        "trainingType": "series",
+        "sessionType": "series",
+        "description": "",
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 900
+                },
+                "targets": [
+                  {
+                    "type": "zone",
+                    "metric": "hr",
+                    "min": 1,
+                    "max": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "rep-1",
+                "type": "repeat",
+                "times": 2,
+                "skip_last_recovery": true,
+                "items": [
+                  {
+                    "id": "rep-2",
+                    "type": "repeat",
+                    "times": 5,
+                    "skip_last_recovery": true,
+                    "items": [
+                      {
+                        "id": "st-2",
+                        "type": "active",
+                        "duration": {
+                          "type": "distance",
+                          "value": 400
+                        },
+                        "targets": [
+                          {
+                            "type": "time",
+                            "min": 84,
+                            "max": 86
+                          }
+                        ]
+                      },
+                      {
+                        "id": "st-3",
+                        "type": "rest",
+                        "duration": {
+                          "type": "time",
+                          "value": 60
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "st-4",
+                    "type": "rest",
+                    "label": "Entre series",
+                    "duration": {
+                      "type": "time",
+                      "value": 180
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-5",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 600
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "rodaje-45",
+    "row": {
+      "scheduled_date": "2026-12-04",
+      "training_type": "rodaje",
+      "description": "Suave de verdad: si hablas con frases enteras, vas bien.",
+      "target_distance_km": null,
+      "target_duration_min": 45,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-28T09:00:00+00:00",
+      "id": "fx-v2-rodaje-45",
+      "name": "Rodaje 45 min",
+      "activity_type": "Running",
+      "structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "run",
+        "trainingType": "rodaje",
+        "sessionType": "rodaje",
+        "description": "Suave de verdad: si hablas con frases enteras, vas bien.",
+        "sections": [
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 2700
+                },
+                "targets": [
+                  {
+                    "type": "zone",
+                    "metric": "hr",
+                    "min": 2,
+                    "max": 2
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "run",
+        "trainingType": "rodaje",
+        "sessionType": "rodaje",
+        "description": "Suave de verdad: si hablas con frases enteras, vas bien.",
+        "sections": [
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 2700
+                },
+                "targets": [
+                  {
+                    "type": "zone",
+                    "metric": "hr",
+                    "min": 2,
+                    "max": 2
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "hyrox-simulacion",
+    "row": {
+      "scheduled_date": "2026-12-04",
+      "training_type": "hybrid",
+      "description": "Simulación completa. Ritmo de carrera constante; en el trineo, pasos cortos.",
+      "target_distance_km": null,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-28T09:00:00+00:00",
+      "id": "fx-v2-hyrox-simulacion",
+      "name": "Simulación Hyrox",
+      "activity_type": "Híbrido",
+      "structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "hybrid",
+        "trainingType": "hybrid",
+        "sessionType": "simulacion",
+        "description": "Simulación completa. Ritmo de carrera constante; en el trineo, pasos cortos.",
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-0",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 600
+                },
+                "targets": [
+                  {
+                    "type": "rpe",
+                    "min": 3,
+                    "max": 4
+                  }
+                ],
+                "notes": "Carrera suave + movilidad"
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "st-r1",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                },
+                "targets": [
+                  {
+                    "type": "text",
+                    "text": "ritmo de competición"
+                  }
+                ]
+              },
+              {
+                "id": "st-s1",
+                "type": "station",
+                "exercise": {
+                  "name": "SkiErg",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-r2",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s2",
+                "type": "station",
+                "exercise": {
+                  "name": "Empuje de trineo",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 50
+                },
+                "load": {
+                  "kg": 102
+                }
+              },
+              {
+                "id": "st-r3",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s3",
+                "type": "station",
+                "exercise": {
+                  "name": "Arrastre de trineo",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 50
+                },
+                "load": {
+                  "kg": 78
+                }
+              },
+              {
+                "id": "st-r4",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s4",
+                "type": "station",
+                "exercise": {
+                  "name": "Burpees con salto largo",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 80
+                }
+              },
+              {
+                "id": "st-r5",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s5",
+                "type": "station",
+                "exercise": {
+                  "name": "Remoergómetro",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-r6",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s6",
+                "type": "station",
+                "exercise": {
+                  "name": "Paseo del granjero",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 200
+                },
+                "load": {
+                  "kg": 16,
+                  "count": 2
+                }
+              },
+              {
+                "id": "st-r7",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s7",
+                "type": "station",
+                "exercise": {
+                  "name": "Zancadas con saco",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 100
+                },
+                "load": {
+                  "kg": 10
+                }
+              },
+              {
+                "id": "st-r8",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s8",
+                "type": "station",
+                "exercise": {
+                  "name": "Wall balls",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "reps",
+                  "value": 100
+                },
+                "load": {
+                  "kg": 4
+                },
+                "height_m": 2.7
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-9",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 300
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "hybrid",
+        "trainingType": "hybrid",
+        "sessionType": "simulacion",
+        "description": "Simulación completa. Ritmo de carrera constante; en el trineo, pasos cortos.",
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-0",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 600
+                },
+                "targets": [
+                  {
+                    "type": "rpe",
+                    "min": 3,
+                    "max": 4
+                  }
+                ],
+                "notes": "Carrera suave + movilidad"
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "st-r1",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                },
+                "targets": [
+                  {
+                    "type": "text",
+                    "text": "ritmo de competición"
+                  }
+                ]
+              },
+              {
+                "id": "st-s1",
+                "type": "station",
+                "exercise": {
+                  "name": "SkiErg",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-r2",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s2",
+                "type": "station",
+                "exercise": {
+                  "name": "Empuje de trineo",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 50
+                },
+                "load": {
+                  "kg": 102
+                }
+              },
+              {
+                "id": "st-r3",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s3",
+                "type": "station",
+                "exercise": {
+                  "name": "Arrastre de trineo",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 50
+                },
+                "load": {
+                  "kg": 78
+                }
+              },
+              {
+                "id": "st-r4",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s4",
+                "type": "station",
+                "exercise": {
+                  "name": "Burpees con salto largo",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 80
+                }
+              },
+              {
+                "id": "st-r5",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s5",
+                "type": "station",
+                "exercise": {
+                  "name": "Remoergómetro",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-r6",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s6",
+                "type": "station",
+                "exercise": {
+                  "name": "Paseo del granjero",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 200
+                },
+                "load": {
+                  "kg": 16,
+                  "count": 2
+                }
+              },
+              {
+                "id": "st-r7",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s7",
+                "type": "station",
+                "exercise": {
+                  "name": "Zancadas con saco",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "distance",
+                  "value": 100
+                },
+                "load": {
+                  "kg": 10
+                }
+              },
+              {
+                "id": "st-r8",
+                "type": "active",
+                "duration": {
+                  "type": "distance",
+                  "value": 1000
+                }
+              },
+              {
+                "id": "st-s8",
+                "type": "station",
+                "exercise": {
+                  "name": "Wall balls",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "reps",
+                  "value": 100
+                },
+                "load": {
+                  "kg": 4
+                },
+                "height_m": 2.7
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-9",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 300
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "emom-estaciones",
+    "row": {
+      "scheduled_date": "2026-12-04",
+      "training_type": "hybrid",
+      "description": "",
+      "target_distance_km": null,
+      "target_duration_min": 25,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-28T09:00:00+00:00",
+      "id": "fx-v2-emom-estaciones",
+      "name": "EMOM de estaciones",
+      "activity_type": "Híbrido",
+      "structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "hybrid",
+        "trainingType": "hybrid",
+        "sessionType": "circuito",
+        "description": "",
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "station",
+                "exercise": {
+                  "name": "Remoergómetro",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "time",
+                  "value": 480
+                },
+                "targets": [
+                  {
+                    "type": "rpe",
+                    "min": 3,
+                    "max": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "rep-1",
+                "type": "repeat",
+                "format": "emom",
+                "times": 6,
+                "interval_s": 60,
+                "interval_scope": "step",
+                "skip_last_recovery": false,
+                "items": [
+                  {
+                    "id": "st-2",
+                    "type": "station",
+                    "exercise": {
+                      "name": "Remoergómetro",
+                      "catalog_id": null
+                    },
+                    "duration": {
+                      "type": "calories",
+                      "value": 15
+                    }
+                  },
+                  {
+                    "id": "st-3",
+                    "type": "station",
+                    "exercise": {
+                      "name": "Wall balls",
+                      "catalog_id": null
+                    },
+                    "duration": {
+                      "type": "reps",
+                      "value": 12
+                    },
+                    "load": {
+                      "kg": 6
+                    },
+                    "height_m": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-4",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 300
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "version": 2,
+        "sport": "hybrid",
+        "trainingType": "hybrid",
+        "sessionType": "circuito",
+        "description": "",
+        "sections": [
+          {
+            "id": "sec-wu",
+            "kind": "warmup",
+            "items": [
+              {
+                "id": "st-1",
+                "type": "station",
+                "exercise": {
+                  "name": "Remoergómetro",
+                  "catalog_id": null
+                },
+                "duration": {
+                  "type": "time",
+                  "value": 480
+                },
+                "targets": [
+                  {
+                    "type": "rpe",
+                    "min": 3,
+                    "max": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-main",
+            "kind": "main",
+            "items": [
+              {
+                "id": "rep-1",
+                "type": "repeat",
+                "format": "emom",
+                "times": 6,
+                "interval_s": 60,
+                "interval_scope": "step",
+                "skip_last_recovery": false,
+                "items": [
+                  {
+                    "id": "st-2",
+                    "type": "station",
+                    "exercise": {
+                      "name": "Remoergómetro",
+                      "catalog_id": null
+                    },
+                    "duration": {
+                      "type": "calories",
+                      "value": 15
+                    }
+                  },
+                  {
+                    "id": "st-3",
+                    "type": "station",
+                    "exercise": {
+                      "name": "Wall balls",
+                      "catalog_id": null
+                    },
+                    "duration": {
+                      "type": "reps",
+                      "value": 12
+                    },
+                    "load": {
+                      "kg": 6
+                    },
+                    "height_m": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sec-cd",
+            "kind": "cooldown",
+            "items": [
+              {
+                "id": "st-4",
+                "type": "active",
+                "duration": {
+                  "type": "time",
+                  "value": 300
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "key": "texto-libre",
+    "row": {
+      "scheduled_date": "2026-12-04",
+      "training_type": "rodaje",
+      "description": "45' suaves + 6 rectas de 20\"",
+      "target_distance_km": null,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-28T09:00:00+00:00",
+      "id": "fx-v2-texto-libre",
+      "name": "Rodaje y rectas",
+      "activity_type": "Running",
+      "structure": {
+        "mode": "free_text",
+        "sport": "run",
+        "trainingType": "rodaje",
+        "sessionType": "rodaje",
+        "description": "45' suaves + 6 rectas de 20\"",
+        "notes": "",
+        "blocks": []
+      },
+      "planned_structure": null
+    }
+  }
+]

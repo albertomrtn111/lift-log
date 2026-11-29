@@ -7,6 +7,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { buildSkipSet, isSessionSkipped } from '@/lib/training/strength-week-skips'
 import { loadStrengthSkips } from '@/lib/training/strength-week-skips-data'
 import { cardioDiscipline, formatSpeed, speedKmh, usesSpeed } from '@/lib/cardio/discipline'
+import { cardioPlanInput } from '@/lib/cardio/plan-model'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
 import {
     buildEventTiming,
     formatContextSections,
@@ -263,8 +265,13 @@ function formatStrengthPlanning(strengthSessions: any[], skipSet: Set<string> = 
     }), 'Sin sesiones de fuerza planificadas en las ultimas 4 semanas.')
 }
 
-function getCardioTitle(session: any) {
-    return session.name || session.structure?.trainingType || session.training_type || session.activity_type || 'Cardio'
+// El plan como lo ve el atleta: categoría, totales (nunca una suma a medias) y bloque principal
+function cardioPlanView(session: any) {
+    return buildCardioSessionView(cardioPlanInput(session, { audience: 'athlete' }))
+}
+
+function getCardioTitle(session: any, view: ReturnType<typeof cardioPlanView>) {
+    return `${session.name || view.title} (${view.category.label})`
 }
 
 // En bici, velocidad (km/h): un ritmo por km haría pensar a la IA que es carrera
@@ -279,9 +286,10 @@ function cardioIntensityText(session: any) {
 
 function formatCardio(cardioSessions: any[]) {
     return formatList(cardioSessions.map(session => {
+        const view = cardioPlanView(session)
         const planned = [
-            session.target_distance_km != null ? `${session.target_distance_km} km plan` : '',
-            session.target_duration_min != null ? `${session.target_duration_min} min plan` : '',
+            view.mainSetText ?? '',
+            view.metricsText ?? '',
             session.target_pace ? `ritmo objetivo ${session.target_pace}` : '',
         ].filter(Boolean).join(', ') || 'sin objetivo cuantificado'
         const actual = [
@@ -297,7 +305,7 @@ function formatCardio(cardioSessions: any[]) {
             session.feedback_notes ? `feedback atleta: ${session.feedback_notes}` : '',
         ].filter(Boolean).join(' | ')
 
-        return `${session.scheduled_date}: ${getCardioTitle(session)} | plan: ${planned} | real: ${actual}${notes ? ` | ${notes}` : ''}`
+        return `${session.scheduled_date}: ${getCardioTitle(session, view)} | plan: ${planned} | real: ${actual}${notes ? ` | ${notes}` : ''}`
     }), 'Sin cardio planificado en las ultimas 4 semanas.')
 }
 

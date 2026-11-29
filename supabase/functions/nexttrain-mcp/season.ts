@@ -5,6 +5,7 @@ import {
   aggregateSeasonVolume,
   measureFor,
   seasonDiscipline,
+  seasonSessionDiscipline,
   targetAmount,
   weekTiming,
 } from '../../../src/lib/season/volume.js'
@@ -267,7 +268,7 @@ export async function loadSeasonVolume(db: Db, coachId: string, clientId: string
     ? rows(await db.from('training_programs').select(PROGRAM_FIELDS).eq('coach_id', coachId).eq('client_id', clientId).in('id', missingIds), 'los programas de fuerza')
     : []
 
-  const disciplineOf = (session: Row) => seasonDiscipline(session.activity_type, session.training_type, session.structure?.trainingType)
+  const disciplineOf = (session: Row) => seasonSessionDiscipline(session)
   // Una importación de Strava sin plan no es algo que el coach programara.
   const plannedCardio = cardio
     .filter((session) => session.source_provider !== 'strava' || !isEmptyStructure(session.planned_structure))

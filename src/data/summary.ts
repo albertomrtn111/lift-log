@@ -8,6 +8,7 @@ import { format, subDays } from 'date-fns'
 import { currentProgramWeek } from '@/lib/training/strength-week-skips'
 import { todayKeyIn } from '@/lib/time-zone'
 import { getCoachTimeZone } from '@/data/workspace-time-zone'
+import { cardioSessionMetrics } from '@/lib/cardio/structure'
 
 export interface ProgramSummary {
     id: string
@@ -336,9 +337,12 @@ export async function getClientCardioProgress(range: MetricsRange): Promise<Clie
             name,
             activity_type,
             training_type,
+            description,
             target_distance_km,
             target_duration_min,
+            target_pace,
             structure,
+            planned_structure,
             is_completed,
             actual_distance_km,
             actual_duration_min
@@ -383,8 +387,10 @@ export async function getClientCardioProgress(range: MetricsRange): Promise<Clie
         const scheduledDate = session.scheduled_date
         const sessionDate = startOfWeek(new Date(`${scheduledDate}T12:00:00`))
         const weekKey = format(sessionDate, 'yyyy-MM-dd')
-        const targetDistanceKm = toNullableNumber(session.target_distance_km)
-        const targetDurationMin = toNullableNumber(session.target_duration_min)
+        // Los km y minutos planificados no cuentan sumas parciales (diseño §4.3)
+        const metrics = cardioSessionMetrics(session)
+        const targetDistanceKm = metrics.distanceKm
+        const targetDurationMin = metrics.durationMin
         const actualDistanceKm = toNullableNumber(session.actual_distance_km)
         const actualDurationMin = toNullableNumber(session.actual_duration_min)
         const hasActualWork = (actualDistanceKm ?? 0) > 0 || (actualDurationMin ?? 0) > 0

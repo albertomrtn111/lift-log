@@ -4,6 +4,7 @@ import { ProgressRing } from '@/components/ui/progress-ring'
 import {
     formatKm,
     formatMinutes,
+    formatSportDistance,
     getSessionVisual,
     SPORT_SUMMARY,
     type PlanSport,
@@ -21,9 +22,11 @@ interface SportStats {
     completed: number
     plannedKm: number
     completedKm: number
+    /** Algún total previsto o estimado: los km planificados se pintan con «≈» */
+    approx: boolean
 }
 
-const ORDER: PlanSport[] = ['running', 'bike', 'swim', 'hybrid', 'strength']
+const ORDER: PlanSport[] = ['running', 'bike', 'swim', 'hybrid', 'other', 'strength']
 
 export function WeeklySummary({
     items,
@@ -46,13 +49,19 @@ export function WeeklySummary({
     let plannedKm = 0
     let completedKm = 0
     let completedMin = 0
+    let approx = false
 
     for (const item of sessions) {
         const sport = getSessionVisual(item).sport ?? 'running'
-        const stats = statsMap.get(sport) ?? { sport, total: 0, completed: 0, plannedKm: 0, completedKm: 0 }
+        const stats = statsMap.get(sport) ?? { sport, total: 0, completed: 0, plannedKm: 0, completedKm: 0, approx: false }
         stats.total++
+        // Los totales del plan ya vienen sin sumas parciales (cardioSessionMetrics)
         stats.plannedKm += item.targetDistanceKm ?? 0
         plannedKm += item.targetDistanceKm ?? 0
+        if (item.targetDistanceApprox) {
+            stats.approx = true
+            approx = true
+        }
 
         if (item.isCompleted) {
             const km = item.actualDistanceKm ?? item.targetDistanceKm ?? 0
@@ -80,7 +89,7 @@ export function WeeklySummary({
                         <span className="nt-number">{completed}</span> <span className="font-normal text-white/55">de {sessions.length} sesiones</span>
                     </p>
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-white/55 tabular-nums">
-                        {plannedKm > 0 && <span>{formatKm(completedKm)} / {formatKm(plannedKm)}</span>}
+                        {plannedKm > 0 && <span>{formatKm(completedKm)} / {approx ? '≈ ' : ''}{formatKm(plannedKm)}</span>}
                         {completedMin > 0 && <span>{formatMinutes(completedMin)} entrenados</span>}
                     </div>
                 </div>
@@ -103,7 +112,7 @@ export function WeeklySummary({
                                         <span className="text-[13px] font-medium text-white">{meta.label}</span>
                                         <span className="tabular-nums text-white/55">
                                             {s.completed}/{s.total}
-                                            {useKm && ` · ${formatKm(s.completedKm)} de ${formatKm(s.plannedKm)}`}
+                                            {useKm && ` · ${formatSportDistance(s.completedKm, s.sport)} de ${s.approx ? '≈ ' : ''}${formatSportDistance(s.plannedKm, s.sport)}`}
                                         </span>
                                     </div>
                                     <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.08]">

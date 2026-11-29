@@ -32,6 +32,9 @@ const strengthResults = {
 
 const inboxSection = z.looseObject({ items: records, has_more: z.boolean() })
 
+// Plan de cardio (0.28.0): lo que verá el atleta, los totales y el plan editable.
+const cardioPlan = { stored_version: z.number().int(), editable_plan: record, athlete_view: z.array(z.string()), totals: record }
+
 const createdOrUpdated = { created: maybe(z.boolean()), updated: maybe(z.boolean()) }
 
 export const outputSchemas: Record<string, z.ZodType> = {
@@ -149,10 +152,10 @@ export const outputSchemas: Record<string, z.ZodType> = {
     catalog_enforced: z.boolean(), note: text,
   }),
 
-  preview_cardio_session: z.looseObject({ saved: z.literal(false), normalized: record }),
-  schedule_cardio_session: z.looseObject({ created: z.boolean(), session: record, normalized: record }),
-  get_cardio_session: z.looseObject({ session: record, editable_plan: record, legacy_recovery_types_missing: z.boolean(), expected_updated_at: maybe(z.string()), note: text }),
-  update_cardio_session: z.looseObject({ updated: z.boolean(), session: record, editable_plan: record, normalized: record.nullable() }),
+  preview_cardio_session: z.looseObject({ saved: z.literal(false), suggested_name: text, ...cardioPlan, warnings: z.array(z.string()) }),
+  schedule_cardio_session: z.looseObject({ created: z.boolean(), session: record, ...cardioPlan, warnings: z.array(z.string()) }),
+  get_cardio_session: z.looseObject({ session: record, ...cardioPlan, expected_updated_at: maybe(z.string()), note: text }),
+  update_cardio_session: z.looseObject({ updated: z.boolean(), session: record, ...cardioPlan, warnings: z.array(z.string()) }),
 
   // Sin temporada activa, season es null y solo llegan el historial y los eventos.
   get_season_plan: z.looseObject({

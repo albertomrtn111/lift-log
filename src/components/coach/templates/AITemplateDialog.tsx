@@ -35,6 +35,8 @@ import type {
     TemplateExercise,
 } from '@/types/templates'
 import type { AIStrengthTemplate, AICardioTemplate, AIGeneratedTemplate } from '@/types/ai-template'
+import { cardioAIStorage, cardioAITypeLabel } from '@/lib/cardio/ai-types'
+import { cardioTemplateStructure } from './cardio-template'
 import { ExerciseCatalogReview, selectedCatalogExercise } from '@/components/training/ExerciseCatalogReview'
 import { useExerciseCatalog } from '@/hooks/use-exercise-catalog'
 import { catalogGroupToMuscleGroup, type CatalogExercise } from '@/lib/training/exercise-catalog'
@@ -98,26 +100,15 @@ function aiStrengthToStructure(
     return { days, weeks: 4 }
 }
 
+/** La plantilla de la IA va en texto libre, con el deporte y el tipo de la taxonomía. */
 function aiCardioToStructure(template: AICardioTemplate): CardioStructure {
-    return {
-        trainingType: template.trainingType,
+    const storage = cardioAIStorage(template.trainingType, { customName: template.name })
+    return cardioTemplateStructure({
+        structure: { mode: 'free_text', ...storage.structure, description: template.details, notes: template.clientNotes || '', blocks: [] },
         description: template.details,
-        notes: template.clientNotes || '',
-        blocks: [],
-    }
-}
-
-// ============================================================================
-// Cardio type labels
-// ============================================================================
-
-const CARDIO_TYPE_LABELS: Record<string, string> = {
-    rodaje: 'Rodaje',
-    series: 'Series',
-    tempo: 'Tempo',
-    hybrid: 'Híbrido',
-    progressive: 'Progresivos',
-    fartlek: 'Fartlek',
+        coachNotes: template.clientNotes || '',
+        customName: storage.structure.sport === 'other' ? template.name : null,
+    })
 }
 
 // ============================================================================
@@ -220,7 +211,7 @@ function CardioPreview({ template }: { template: AICardioTemplate }) {
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                     <Badge variant="outline" className="text-xs gap-1">
                         <Heart className="h-3 w-3" />
-                        {CARDIO_TYPE_LABELS[template.trainingType] ?? template.trainingType}
+                        {cardioAITypeLabel(template.trainingType, { name: template.name })}
                     </Badge>
                     {template.tags.map((tag) => (
                         <Badge key={tag} variant="secondary" className="text-xs">

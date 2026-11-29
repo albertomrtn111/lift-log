@@ -1,0 +1,1017 @@
+[
+  {
+    "key": "umbral-3x3",
+    "row": {
+      "id": "fx-umbral-3x3",
+      "name": "Umbral 3 × 3 km",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "series",
+      "description": "Sesión clave de la semana. Manda el pulso: si la 1.ª pasa de 166 a 4:28, deja la última en 2 km.",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 18,
+            "targetHR": "<145",
+            "description": "Calentamiento Z1-Z2 + 3-4 rectas"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 3,
+            "workDistance": 3,
+            "workTargetPace": "4:24-4:28/km",
+            "workTargetHR": "162-166 (techo 168)",
+            "restDistance": 0.3,
+            "restDuration": 2,
+            "restType": "active",
+            "restTargetPace": "trote suave",
+            "restAfterLastRep": false,
+            "description": "3 x 3 km a umbral"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 10,
+            "targetHR": "<140",
+            "description": "Trote muy suave"
+          }
+        ],
+        "description": "Sesión clave de la semana. Manda el pulso: si la 1.ª pasa de 166 a 4:28, deja la última en 2 km."
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 18,
+            "targetHR": "<145",
+            "description": "Calentamiento Z1-Z2 + 3-4 rectas"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 3,
+            "workDistance": 3,
+            "workTargetPace": "4:24-4:28/km",
+            "workTargetHR": "162-166 (techo 168)",
+            "restDistance": 0.3,
+            "restDuration": 2,
+            "restType": "active",
+            "restTargetPace": "trote suave",
+            "restAfterLastRep": false,
+            "description": "3 x 3 km a umbral"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 10,
+            "targetHR": "<140",
+            "description": "Trote muy suave"
+          }
+        ],
+        "description": "Sesión clave de la semana. Manda el pulso: si la 1.ª pasa de 166 a 4:28, deja la última en 2 km."
+      },
+      "target_distance_km": 13,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "natacion-6x100",
+    "row": {
+      "id": "fx-natacion-6x100",
+      "name": "Natación técnica y series",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Natación",
+      "training_type": null,
+      "description": "Técnica · respiración cada 3 brazadas en todo el calentamiento",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "swim",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "distance": 0.2,
+            "description": "200 m suaves a crol"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 4,
+            "workDistance": 0.05,
+            "restDuration": 0.5,
+            "restType": "passive",
+            "restAfterLastRep": false,
+            "description": "4 x 50 m técnica de brazada"
+          },
+          {
+            "id": "b3",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 6,
+            "workDistance": 0.1,
+            "workTargetRpe": "4-5/10",
+            "restDuration": 0.3333333333333333,
+            "restType": "passive",
+            "restAfterLastRep": false,
+            "description": "6 x 100 m aeróbico con 20 s de descanso"
+          },
+          {
+            "id": "b4",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "distance": 0.1,
+            "description": "100 m a espalda"
+          }
+        ],
+        "description": "Técnica · respiración cada 3 brazadas en todo el calentamiento"
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "swim",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "distance": 0.2,
+            "description": "200 m suaves a crol"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 4,
+            "workDistance": 0.05,
+            "restDuration": 0.5,
+            "restType": "passive",
+            "restAfterLastRep": false,
+            "description": "4 x 50 m técnica de brazada"
+          },
+          {
+            "id": "b3",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 6,
+            "workDistance": 0.1,
+            "workTargetRpe": "4-5/10",
+            "restDuration": 0.3333333333333333,
+            "restType": "passive",
+            "restAfterLastRep": false,
+            "description": "6 x 100 m aeróbico con 20 s de descanso"
+          },
+          {
+            "id": "b4",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "distance": 0.1,
+            "description": "100 m a espalda"
+          }
+        ],
+        "description": "Técnica · respiración cada 3 brazadas en todo el calentamiento"
+      },
+      "target_distance_km": 1.1,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "hibrido-estaciones",
+    "row": {
+      "id": "fx-hibrido-estaciones",
+      "name": "Día híbrido",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Híbrido",
+      "training_type": "hybrid",
+      "description": "Jueves · día híbrido. Mantén la técnica en los swings aunque baje el ritmo.",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "hybrid",
+        "notes": "Lleva toalla y agua.",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 8,
+            "targetRpe": "3–4/10",
+            "description": "Remo suave y movilidad general con banda"
+          },
+          {
+            "id": "b2",
+            "type": "station",
+            "label": "Estación",
+            "duration": 10,
+            "targetRpe": "5–6/10",
+            "description": "Bloque A (3 vueltas):\n- 10 swings con kettlebell 16 kg\n- 8 burpees\n- 200 m de remo"
+          },
+          {
+            "id": "b3",
+            "type": "station",
+            "label": "Estación",
+            "duration": 20,
+            "targetRpe": "6–7/10",
+            "description": "Bloque B, máximo de rondas en 20 min:\n- 400 m de carrera\n- 15 wall balls 6 kg\n- 10 zancadas por pierna"
+          },
+          {
+            "id": "b4",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 8,
+            "targetRpe": "2/10",
+            "description": "Caminar y estirar"
+          }
+        ],
+        "description": "Jueves · día híbrido. Mantén la técnica en los swings aunque baje el ritmo."
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "hybrid",
+        "notes": "Lleva toalla y agua.",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 8,
+            "targetRpe": "3–4/10",
+            "description": "Remo suave y movilidad general con banda"
+          },
+          {
+            "id": "b2",
+            "type": "station",
+            "label": "Estación",
+            "duration": 10,
+            "targetRpe": "5–6/10",
+            "description": "Bloque A (3 vueltas):\n- 10 swings con kettlebell 16 kg\n- 8 burpees\n- 200 m de remo"
+          },
+          {
+            "id": "b3",
+            "type": "station",
+            "label": "Estación",
+            "duration": 20,
+            "targetRpe": "6–7/10",
+            "description": "Bloque B, máximo de rondas en 20 min:\n- 400 m de carrera\n- 15 wall balls 6 kg\n- 10 zancadas por pierna"
+          },
+          {
+            "id": "b4",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 8,
+            "targetRpe": "2/10",
+            "description": "Caminar y estirar"
+          }
+        ],
+        "description": "Jueves · día híbrido. Mantén la técnica en los swings aunque baje el ritmo."
+      },
+      "target_distance_km": null,
+      "target_duration_min": 46,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "correr-caminar",
+    "row": {
+      "id": "fx-correr-caminar",
+      "name": "Correr y caminar",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "rodaje",
+      "description": "Caminar a paso vivo\nCorrer 1 min muy suave, que puedas hablar\nCaminar 2 min recuperando\nCorrer 1 min muy suave, que puedas hablar\nCaminar 1 min 30 s; si te cuesta, alarga la pausa hasta que respires bien\nCaminar y estirar gemelos",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 5,
+            "targetRpe": "1–2",
+            "description": "Caminar a paso vivo"
+          },
+          {
+            "id": "b2",
+            "type": "continuous",
+            "label": "Continuo",
+            "duration": 1,
+            "targetRpe": "2–3",
+            "description": "Correr 1 min muy suave, que puedas hablar"
+          },
+          {
+            "id": "b3",
+            "type": "station",
+            "label": "Estación",
+            "duration": 2,
+            "targetRpe": "1–2",
+            "description": "Caminar 2 min recuperando"
+          },
+          {
+            "id": "b4",
+            "type": "continuous",
+            "label": "Continuo",
+            "duration": 1,
+            "targetRpe": "2–3",
+            "description": "Correr 1 min muy suave, que puedas hablar"
+          },
+          {
+            "id": "b5",
+            "type": "station",
+            "label": "Estación",
+            "duration": 1.5,
+            "targetRpe": "1–2",
+            "description": "Caminar 1 min 30 s; si te cuesta, alarga la pausa hasta que respires bien"
+          },
+          {
+            "id": "b6",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 5,
+            "targetRpe": "1–2",
+            "description": "Caminar y estirar gemelos"
+          }
+        ],
+        "description": "Caminar a paso vivo\nCorrer 1 min muy suave, que puedas hablar\nCaminar 2 min recuperando\nCorrer 1 min muy suave, que puedas hablar\nCaminar 1 min 30 s; si te cuesta, alarga la pausa hasta que respires bien\nCaminar y estirar gemelos"
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 5,
+            "targetRpe": "1–2",
+            "description": "Caminar a paso vivo"
+          },
+          {
+            "id": "b2",
+            "type": "continuous",
+            "label": "Continuo",
+            "duration": 1,
+            "targetRpe": "2–3",
+            "description": "Correr 1 min muy suave, que puedas hablar"
+          },
+          {
+            "id": "b3",
+            "type": "station",
+            "label": "Estación",
+            "duration": 2,
+            "targetRpe": "1–2",
+            "description": "Caminar 2 min recuperando"
+          },
+          {
+            "id": "b4",
+            "type": "continuous",
+            "label": "Continuo",
+            "duration": 1,
+            "targetRpe": "2–3",
+            "description": "Correr 1 min muy suave, que puedas hablar"
+          },
+          {
+            "id": "b5",
+            "type": "station",
+            "label": "Estación",
+            "duration": 1.5,
+            "targetRpe": "1–2",
+            "description": "Caminar 1 min 30 s; si te cuesta, alarga la pausa hasta que respires bien"
+          },
+          {
+            "id": "b6",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 5,
+            "targetRpe": "1–2",
+            "description": "Caminar y estirar gemelos"
+          }
+        ],
+        "description": "Caminar a paso vivo\nCorrer 1 min muy suave, que puedas hablar\nCaminar 2 min recuperando\nCorrer 1 min muy suave, que puedas hablar\nCaminar 1 min 30 s; si te cuesta, alarga la pausa hasta que respires bien\nCaminar y estirar gemelos"
+      },
+      "target_distance_km": null,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "fartlek-calentamiento",
+    "row": {
+      "id": "fx-fartlek-calentamiento",
+      "name": "Fartlek",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": null,
+      "description": "3 km suave · 4 x 1000 m rec 2 min · 4 x 400 m rec 2 min · 2 km suave",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "fartlek",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Calentamiento",
+            "distance": 3,
+            "targetPace": "suave"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Bloque principal",
+            "sets": 4,
+            "workDistance": 1,
+            "restDuration": 2,
+            "restType": "active"
+          },
+          {
+            "id": "b3",
+            "type": "intervals",
+            "label": "Bloque 2",
+            "sets": 4,
+            "workDistance": 0.4,
+            "restDuration": 2,
+            "restType": "active"
+          },
+          {
+            "id": "b4",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "distance": 2,
+            "targetPace": "suave"
+          }
+        ],
+        "description": "3 km suave · 4 x 1000 m rec 2 min · 4 x 400 m rec 2 min · 2 km suave"
+      },
+      "planned_structure": [],
+      "target_distance_km": 10.6,
+      "target_duration_min": 16,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "rodaje-suave",
+    "row": {
+      "id": "fx-rodaje-suave",
+      "name": "Rodaje",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "rodaje",
+      "description": "8 km suave RPE 2/10",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Continuo",
+            "distance": 8,
+            "targetPace": "suave",
+            "targetRpe": "2/10"
+          }
+        ],
+        "description": "8 km suave RPE 2/10"
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Continuo",
+            "distance": 8,
+            "targetPace": "suave",
+            "targetRpe": "2/10"
+          }
+        ],
+        "description": "8 km suave RPE 2/10"
+      },
+      "target_distance_km": 8,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "rodaje-145",
+    "row": {
+      "id": "fx-rodaje-145",
+      "name": "Rodaje aeróbico",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "rodaje",
+      "description": "Si notas las piernas cargadas, acorta a 5 km.",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Continuo",
+            "distance": 7,
+            "targetHR": "<145",
+            "targetRpe": "3/10",
+            "description": "Terreno llano, sin mirar el ritmo"
+          }
+        ],
+        "description": "Si notas las piernas cargadas, acorta a 5 km."
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Continuo",
+            "distance": 7,
+            "targetHR": "<145",
+            "targetRpe": "3/10",
+            "description": "Terreno llano, sin mirar el ritmo"
+          }
+        ],
+        "description": "Si notas las piernas cargadas, acorta a 5 km."
+      },
+      "target_distance_km": 7,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "rodaje-rectas",
+    "row": {
+      "id": "fx-rodaje-rectas",
+      "name": "Rodaje con rectas",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "rodaje",
+      "description": "Rodaje cómodo\n6 rectas de 20 s, andando de vuelta",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Continuo",
+            "distance": 10,
+            "targetHR": "<145",
+            "targetPace": "5:30-5:50/km",
+            "description": "Rodaje cómodo"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 6,
+            "workDuration": 0.3333333333333333,
+            "restDuration": 1,
+            "restType": "passive",
+            "restAfterLastRep": false,
+            "description": "6 rectas de 20 s, andando de vuelta"
+          }
+        ],
+        "description": "Rodaje cómodo\n6 rectas de 20 s, andando de vuelta"
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "rodaje",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "continuous",
+            "label": "Continuo",
+            "distance": 10,
+            "targetHR": "<145",
+            "targetPace": "5:30-5:50/km",
+            "description": "Rodaje cómodo"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 6,
+            "workDuration": 0.3333333333333333,
+            "restDuration": 1,
+            "restType": "passive",
+            "restAfterLastRep": false,
+            "description": "6 rectas de 20 s, andando de vuelta"
+          }
+        ],
+        "description": "Rodaje cómodo\n6 rectas de 20 s, andando de vuelta"
+      },
+      "target_distance_km": 10,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "series-mcp-joined",
+    "row": {
+      "id": "fx-series-mcp-joined",
+      "name": "Series de 1 km",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "series",
+      "description": "2 km suaves\n4×1000 m\n1 km suave",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "mcp-block-1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "distance": 2,
+            "duration": 12,
+            "description": "2 km suaves"
+          },
+          {
+            "id": "mcp-block-2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 4,
+            "workDistance": 1,
+            "workDuration": 4,
+            "restDistance": 0.25,
+            "restDuration": 1.5,
+            "restType": "active",
+            "restAfterLastRep": false,
+            "description": "4×1000 m"
+          },
+          {
+            "id": "mcp-block-3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "distance": 1,
+            "duration": 6,
+            "description": "1 km suave"
+          }
+        ],
+        "description": "2 km suaves\n4×1000 m\n1 km suave"
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "mcp-block-1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "distance": 2,
+            "duration": 12,
+            "description": "2 km suaves"
+          },
+          {
+            "id": "mcp-block-2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 4,
+            "workDistance": 1,
+            "workDuration": 4,
+            "restDistance": 0.25,
+            "restDuration": 1.5,
+            "restType": "active",
+            "restAfterLastRep": false,
+            "description": "4×1000 m"
+          },
+          {
+            "id": "mcp-block-3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "distance": 1,
+            "duration": 6,
+            "description": "1 km suave"
+          }
+        ],
+        "description": "2 km suaves\n4×1000 m\n1 km suave"
+      },
+      "target_distance_km": 7.75,
+      "target_duration_min": 38.5,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "series-resumen-web",
+    "row": {
+      "id": "fx-series-resumen-web",
+      "name": "Series cortas",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "series",
+      "description": "10 min suave · 3 x 1000 m @ 4:15/km rec 2 min · 10 min suave",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 10,
+            "targetPace": "suave"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Bloque principal",
+            "sets": 3,
+            "workDistance": 1,
+            "workTargetPace": "4:15/km",
+            "restDuration": 2,
+            "restType": "active"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 10,
+            "targetPace": "suave"
+          }
+        ],
+        "description": "10 min suave · 3 x 1000 m @ 4:15/km rec 2 min · 10 min suave"
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 10,
+            "targetPace": "suave"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Bloque principal",
+            "sets": 3,
+            "workDistance": 1,
+            "workTargetPace": "4:15/km",
+            "restDuration": 2,
+            "restType": "active"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 10,
+            "targetPace": "suave"
+          }
+        ],
+        "description": "10 min suave · 3 x 1000 m @ 4:15/km rec 2 min · 10 min suave"
+      },
+      "target_distance_km": null,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "bici-fondo",
+    "row": {
+      "id": "fx-bici-fondo",
+      "name": "Bici fondo",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Bicicleta",
+      "training_type": "bike",
+      "description": "Sal temprano para evitar el viento.",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "bike",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 10,
+            "targetRpe": "2/10",
+            "description": "Cadencia alta y desarrollo suave"
+          },
+          {
+            "id": "b2",
+            "type": "continuous",
+            "label": "Continuo",
+            "duration": 45,
+            "targetRpe": "3-4/10",
+            "description": "Llano constante; en las subidas, sentado"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 5,
+            "description": "Soltar piernas"
+          }
+        ],
+        "description": "Sal temprano para evitar el viento."
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "bike",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 10,
+            "targetRpe": "2/10",
+            "description": "Cadencia alta y desarrollo suave"
+          },
+          {
+            "id": "b2",
+            "type": "continuous",
+            "label": "Continuo",
+            "duration": 45,
+            "targetRpe": "3-4/10",
+            "description": "Llano constante; en las subidas, sentado"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 5,
+            "description": "Soltar piernas"
+          }
+        ],
+        "description": "Sal temprano para evitar el viento."
+      },
+      "target_distance_km": null,
+      "target_duration_min": 60,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  },
+  {
+    "key": "series-indicacion-larga",
+    "row": {
+      "id": "fx-series-indicacion-larga",
+      "name": "Series 5 × 1 km",
+      "scheduled_date": "2026-12-03",
+      "activity_type": "Running",
+      "training_type": "series",
+      "description": "Calentamiento de 15 minutos muy suave, con movilidad de cadera y tobillo al terminar. Después 5 series de 1 km a ritmo de 10K con 2 minutos de trote entre series; la última solo si te encuentras bien. Vuelta a la calma de 10 minutos y estiramientos suaves. Total aproximado de 11 km. Hidrátate bien durante el día.",
+      "structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 15,
+            "targetHR": "Z1–Z2",
+            "description": "Muy suave"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 5,
+            "workDistance": 1,
+            "workTargetPace": "4:25–4:30/km",
+            "workTargetRpe": "6–7/10",
+            "restDuration": 2,
+            "restType": "active",
+            "restTargetPace": "trote suave",
+            "restAfterLastRep": false,
+            "description": "5 x 1 km a ritmo de 10K"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 10,
+            "targetHR": "≤155 ppm",
+            "description": "Trote y estiramientos"
+          }
+        ],
+        "description": "Calentamiento de 15 minutos muy suave, con movilidad de cadera y tobillo al terminar. Después 5 series de 1 km a ritmo de 10K con 2 minutos de trote entre series; la última solo si te encuentras bien. Vuelta a la calma de 10 minutos y estiramientos suaves. Total aproximado de 11 km. Hidrátate bien durante el día."
+      },
+      "planned_structure": {
+        "mode": "structured",
+        "trainingType": "series",
+        "notes": "",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "warmup",
+            "label": "Calentamiento",
+            "duration": 15,
+            "targetHR": "Z1–Z2",
+            "description": "Muy suave"
+          },
+          {
+            "id": "b2",
+            "type": "intervals",
+            "label": "Series",
+            "sets": 5,
+            "workDistance": 1,
+            "workTargetPace": "4:25–4:30/km",
+            "workTargetRpe": "6–7/10",
+            "restDuration": 2,
+            "restType": "active",
+            "restTargetPace": "trote suave",
+            "restAfterLastRep": false,
+            "description": "5 x 1 km a ritmo de 10K"
+          },
+          {
+            "id": "b3",
+            "type": "cooldown",
+            "label": "Vuelta a la calma",
+            "duration": 10,
+            "targetHR": "≤155 ppm",
+            "description": "Trote y estiramientos"
+          }
+        ],
+        "description": "Calentamiento de 15 minutos muy suave, con movilidad de cadera y tobillo al terminar. Después 5 series de 1 km a ritmo de 10K con 2 minutos de trote entre series; la última solo si te encuentras bien. Vuelta a la calma de 10 minutos y estiramientos suaves. Total aproximado de 11 km. Hidrátate bien durante el día."
+      },
+      "target_distance_km": 11,
+      "target_duration_min": null,
+      "target_pace": null,
+      "coach_notes": null,
+      "notes": null,
+      "source_provider": null,
+      "updated_at": "2026-11-20T10:00:00+00:00"
+    }
+  }
+]

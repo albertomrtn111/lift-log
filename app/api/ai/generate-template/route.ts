@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCoachIdForUser } from '@/lib/auth/get-user-role'
 import { getCoachAIProfileContext } from '@/lib/ai/coach-profile-context'
 import type { AIStrengthTemplate, AICardioTemplate, AIGeneratedTemplate } from '@/types/ai-template'
+import { cardioAITypeKey, cardioAITypeLines } from '@/lib/cardio/ai-types'
 
 // ============================================================================
 // Request / Response Schemas (Zod)
@@ -35,13 +36,13 @@ const AIStrengthTemplateSchema = z.object({
     rows: z.array(StrengthRowSchema).min(1),
 })
 
-// Cardio: mirrors CardioTemplateDialog form fields
+// Cardio: texto libre con el deporte y el tipo de la taxonomía («run/series», «hybrid/circuito»…)
 const AICardioTemplateSchema = z.object({
     type: z.literal('cardio'),
     name: z.string().min(1),
     description: z.string().default(''),
     tags: z.array(z.string()).default([]),
-    trainingType: z.enum(['rodaje', 'series', 'tempo', 'hybrid', 'progressive', 'fartlek']),
+    trainingType: z.string().min(1).transform(cardioAITypeKey),
     details: z.string().min(1),
     clientNotes: z.string().default(''),
 })
@@ -96,25 +97,20 @@ Responde ÚNICAMENTE con JSON válido con esta estructura exacta (sin texto extr
   "name": "Nombre descriptivo de la sesión",
   "description": "Descripción breve del objetivo",
   "tags": ["etiqueta1", "etiqueta2"],
-  "trainingType": "rodaje",
+  "trainingType": "run/rodaje",
   "details": "Descripción detallada del entrenamiento con calentamiento, bloques principales y vuelta a la calma",
   "clientNotes": "Notas adicionales para el atleta (opcional)"
 }
 
 Reglas estrictas:
-- "trainingType": DEBE ser exactamente uno de: rodaje, series, tempo, hybrid, progressive, fartlek
+- "trainingType": DEBE ser exactamente una de las claves de "Tipos de sesión" (deporte/tipo)
 - "details": descripción completa y estructurada (calentamiento → parte principal → enfriamiento). Incluye distancias, tiempos, ritmos o zonas de frecuencia cardíaca cuando sea relevante
 - "tags": máximo 4 etiquetas cortas en español
 - "clientNotes": consejos prácticos para el atleta (hidratación, calzado, etc.) o "" si no aplica
 - Usa español para todos los textos
 
-Tipos de sesión:
-- rodaje: carrera continua a ritmo suave/moderado
-- series: intervalos repetidos con recuperación
-- tempo: carrera a ritmo umbral sostenido
-- hybrid: combina rodaje + series u otros tipos
-- progressive: ritmo que aumenta progresivamente
-- fartlek: cambios de ritmo no estructurados
+Tipos de sesión (clave: nombre):
+${cardioAITypeLines().map(line => `- ${line}`).join('\n')}
 
 Solicitud del usuario: ${userPrompt}`
 }
