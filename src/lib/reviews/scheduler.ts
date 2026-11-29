@@ -17,6 +17,7 @@ import { getFormUrl } from '@/lib/app-url'
 import { decideReviewCreatedEmail, sendReviewCreatedNotification } from '@/lib/notifications/client'
 import { notifyCoach } from '@/lib/notifications/coach'
 import { sendReviewEmailSmtp } from '@/lib/email/mailer'
+import { supersededPendingFilter } from '@/lib/reviews/superseded-checkins'
 
 const DEFAULT_TIMEZONE = 'Europe/Madrid'
 
@@ -169,7 +170,7 @@ export async function dispatchDueReviews(): Promise<DispatchSummary> {
                 }
             }
 
-            // --- Archivar pendientes anteriores de este schedule ------------
+            // --- Archivar pendientes anteriores (de este schedule o sueltas) --
             await admin
                 .from('checkins')
                 .update({ status: 'archived' })
@@ -177,7 +178,7 @@ export async function dispatchDueReviews(): Promise<DispatchSummary> {
                 .eq('client_id', schedule.client_id)
                 .eq('type', 'checkin')
                 .eq('status', 'pending')
-                .eq('review_schedule_id', schedule.id)
+                .or(supersededPendingFilter(schedule.id))
 
             // --- Crear el check-in ------------------------------------------
             const periodEnd = schedule.next_due_date
