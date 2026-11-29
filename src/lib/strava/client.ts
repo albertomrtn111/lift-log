@@ -10,6 +10,8 @@ import { calculateStravaLapMetrics } from '@/lib/strava/lap-metrics'
 import { buildStravaCardioPrivacyReset } from '@/lib/strava/cardio-cleanup'
 import { mapStravaSportToDiscipline, shouldImportStravaActivity } from '@/lib/strava/sport-mapping'
 import { cardioDiscipline, formatCardioIntensity, usesSpeed } from '@/lib/cardio/discipline'
+import { CARDIO_PLAN_SELECT, cardioPlanInput } from '@/lib/cardio/plan-model'
+import type { CardioPlanInput } from '@/types/cardio-plan'
 import {
     hasRequiredStravaActivityScope,
     STRAVA_ACTIVITY_PERMISSION_ERROR,
@@ -145,16 +147,14 @@ type ImportedStravaActivityResult = {
     shouldNotifyAthlete: boolean
 }
 
-export interface StravaPlannedSessionOption {
+/**
+ * Sesión planificada que se puede asociar a una actividad de Strava: la fila
+ * tal cual la lee la vista común del atleta (CARDIO_PLAN_COLUMNS), para que se
+ * describa igual que en su plan (diseño §1.2).
+ */
+export type StravaPlannedSessionOption = CardioPlanInput & {
     id: string
     scheduled_date: string
-    name: string | null
-    activity_type: string | null
-    training_type: string | null
-    target_distance_km: number | null
-    target_duration_min: number | null
-    target_pace: string | null
-    structure: any
 }
 
 export function getStravaEnv(): StravaEnv {
@@ -957,7 +957,7 @@ export async function getPendingStravaActivities(context: AuthenticatedClientCon
 
     const { data: sessions, error: sessionsError } = await supabase
         .from('cardio_sessions')
-        .select('id, scheduled_date, name, activity_type, training_type, target_distance_km, target_duration_min, target_pace, structure')
+        .select(CARDIO_PLAN_SELECT)
         .eq('client_id', context.clientId)
         .eq('is_completed', false)
         .is('source_provider', null)
@@ -968,15 +968,9 @@ export async function getPendingStravaActivities(context: AuthenticatedClientCon
     if (sessionsError) throw new Error(sessionsError.message)
 
     const allSessions: StravaPlannedSessionOption[] = (sessions || []).map((session: any) => ({
+        ...cardioPlanInput(session, { audience: 'athlete' }),
         id: session.id,
         scheduled_date: session.scheduled_date,
-        name: session.name,
-        activity_type: session.activity_type,
-        training_type: session.training_type,
-        target_distance_km: session.target_distance_km != null ? Number(session.target_distance_km) : null,
-        target_duration_min: session.target_duration_min != null ? Number(session.target_duration_min) : null,
-        target_pace: session.target_pace,
-        structure: session.structure,
     }))
 
     return activities.map((activity: any, index: number) => {

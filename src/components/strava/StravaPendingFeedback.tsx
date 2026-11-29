@@ -25,18 +25,13 @@ import { notifyStravaActivityCompleted, STRAVA_PENDING_UPDATED_EVENT } from '@/l
 import { RPE_LABELS, dayLabel, groupByDay, inboxRange, inboxTotals } from '@/lib/strava/pending-inbox'
 import { formatCardioIntensity } from '@/lib/cardio/discipline'
 import { cardioSessionViewForRow } from '@/lib/cardio/session-view'
+import type { CardioPlanInput } from '@/types/cardio-plan'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
 
-interface PlannedSessionOption {
+// La fila de la sesión planificada tal cual la lee la vista común (CARDIO_PLAN_COLUMNS)
+type PlannedSessionOption = CardioPlanInput & {
     id: string
     scheduled_date: string
-    name: string | null
-    activity_type: string | null
-    training_type: string | null
-    target_distance_km: number | null
-    target_duration_min: number | null
-    target_pace: string | null
-    structure: any
 }
 
 interface PendingStravaActivity {

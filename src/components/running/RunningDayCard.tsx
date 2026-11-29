@@ -49,7 +49,7 @@ export function RunningDayCard({ item, onClick }: RunningDayCardProps) {
           <h4 className="font-medium text-sm truncate">{item.title}</h4>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {!isRest && item.subtitle && (
-              <span className="truncate">{item.subtitle}</span>
+              <span className="line-clamp-2">{item.subtitle}</span>
             )}
             {isRest && <span>Descanso</span>}
           </div>
