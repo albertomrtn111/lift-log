@@ -26,6 +26,7 @@ import { SeasonVolumeChart } from './SeasonVolumeChart'
 import { SeasonBands } from './SeasonBands'
 import { SeasonBlockDialog, type BlockDraft } from './SeasonBlockDialog'
 import { StrengthWeekAdjustDialog } from './StrengthWeekAdjustDialog'
+import { SeasonKeyLifts } from './SeasonKeyLifts'
 
 function applyChanges(overview: SeasonOverview, changes: SeasonTargetChange[]): SeasonOverview {
     const unit = overview.season.primaryUnit
@@ -233,6 +234,10 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
             </div>
 
             <SeasonVolumeChart season={season} weeks={weeks} onOpenWeek={openWeek} />
+
+            {SEASON_STRENGTH_ENABLED && season.disciplines.includes('strength') && (
+                <SeasonKeyLifts coachId={coachId} season={season} weeks={weeks} keyLifts={overview.keyLifts} onChanged={load} />
+            )}
 
             {SEASON_STRENGTH_ENABLED && (
                 <>

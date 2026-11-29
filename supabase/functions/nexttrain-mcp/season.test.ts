@@ -517,3 +517,68 @@ Deno.test('with the switch off the adjustment tools do not exist', () => {
   const { parse } = fixture(adjustTables())
   assert.throws(() => parse('adjust_strength_week', { client_id: client, program_id: PROGRAM, week: 1, sets: { mode: 'percent', value: 60 } }))
 })
+
+// ---------------------------------------------------------------------------
+// Levantamientos clave y revisión del bloque (NXT-193)
+// ---------------------------------------------------------------------------
+
+const SQUAT = '88888888-8888-4888-8888-888888888888'
+const BENCH = '99999999-9999-4999-8999-999999999999'
+
+const keyLiftTables = () => {
+  const tables: Record<string, any[]> = strengthTables()
+  tables.training_exercises = tables.training_exercises.map((exercise) => ({ ...exercise, catalog_exercise_id: exercise.id === 'e1' ? SQUAT : null }))
+  tables.training_exercise_sets = [
+    { id: 's1', exercise_id: 'e1', rir: 1, weight_kg: 100, reps: 5, performed_at: '2026-10-12T17:00:00Z', performed_at_estimated: false },
+    { id: 's2', exercise_id: 'e1', rir: 2, weight_kg: 105, reps: 3, performed_at: '2026-10-12T17:05:00Z', performed_at_estimated: false },
+    { id: 's3', exercise_id: 'e4', rir: 3, weight_kg: 60, reps: 8, performed_at: '2026-10-15T22:30:00Z', performed_at_estimated: false },
+  ]
+  tables.exercise_catalog = [{ id: SQUAT, name: 'Sentadilla' }, { id: BENCH, name: 'Press banca' }]
+  tables.season_plans = [{ ...strengthSeason, season_key_lifts: [{ id: 'k1', season_week_id: 'w2', catalog_exercise_id: SQUAT, target_e1rm: 125, note: null, exercise_catalog: { name: 'Sentadilla' } }] }]
+  return tables
+}
+
+Deno.test('get_season_plan gives the key lifts with the best e1RM like Analítica', async () => {
+  const { run } = fixture(keyLiftTables(), ok, ON)
+  const { data } = await run('get_season_plan', { client_id: client })
+  assert.deepEqual(data.key_lifts, [{
+    exercise_id: SQUAT, exercise: 'Sentadilla', week_number: 2, week_start: '2026-10-19', target_e1rm: 125, note: null,
+    status: 'pending', percent: 93, best_in_week: null,
+    best_until_week: { e1rm: 116.7, date: '2026-10-12', weight_kg: 100, reps: 5 }, baseline: null,
+  }])
+})
+
+Deno.test('update_season_key_lifts previews and replaces the list in one SQL call', async () => {
+  const { run, calls } = fixture(keyLiftTables(), () => ({ data: 1, error: null }), ON)
+  const preview = await run('update_season_key_lifts', {
+    client_id: client, dry_run: true,
+    key_lifts: [{ exercise_id: SQUAT, week_number: 2, target_e1rm: 130 }, { exercise_id: BENCH, week_start: '2026-10-21', target_e1rm: 90 }],
+  })
+  assert.equal(calls.length, 0)
+  assert.deepEqual(preview.data.before, [{ exercise_id: SQUAT, exercise: 'Sentadilla', week_number: 2, target_e1rm: 125 }])
+  assert.deepEqual(preview.data.after.map((lift: Row) => [lift.exercise, lift.week_number, lift.target_e1rm]), [['Sentadilla', 2, 130], ['Press banca', 2, 90]])
+  await run('update_season_key_lifts', { client_id: client, key_lifts: [{ exercise_id: BENCH, week_number: 1, target_e1rm: 90, note: 'Test' }] })
+  assert.equal(calls[0].name, 'nexttrain_season_replace_key_lifts')
+  assert.deepEqual(calls[0].args.p_key_lifts, [{ exercise_id: BENCH, week_start: '2026-10-12', target_e1rm: 90, note: 'Test' }])
+  const four = ['a', 'b', 'c', 'd'].map((letter, index) => ({ exercise_id: `${index}${SQUAT.slice(1)}`, week_number: 1, target_e1rm: 100 }))
+  assert.match((await run('update_season_key_lifts', { client_id: client, key_lifts: four })).error, /como mucho 3/)
+  assert.match((await run('update_season_key_lifts', { client_id: client, key_lifts: [{ exercise_id: SQUAT, week_number: 5, target_e1rm: 100 }] })).error, /no es de la temporada/)
+})
+
+Deno.test('review_strength_block summarises the current block for the next one', async () => {
+  const { run } = fixture(keyLiftTables(), ok, ON)
+  const { data } = await run('review_strength_block', { client_id: client })
+  assert.deepEqual(data.block, { name: 'Fuerza', phase_type: 'construccion', strength_focus: 'fuerza', from_week: 1, to_week: 2 })
+  assert.deepEqual(data.weeks.map((week: Row) => [week.week_number, week.timing, week.strength.sets.planned]), [[1, 'current', 17], [2, 'future', 10]])
+  assert.deepEqual(data.summary.sets, { target_total: 28, planned_total: 27, planned_past: 0, done_past: 0, adherence_percent: null })
+  assert.deepEqual(data.summary.program_fit, [{ week_number: 2, warnings: ['El RIR programado es 1,6 y la temporada pide 3.'] }])
+  assert.deepEqual(data.e1rm_trend, [{ exercise_id: SQUAT, exercise: 'Sentadilla', weeks: [{ week_number: 1, best_e1rm: 116.7 }, { week_number: 2, best_e1rm: null }] }])
+  assert.equal(data.key_lifts[0].status, 'pending')
+  assert.match((await run('review_strength_block', { client_id: client, phase: 'Base' })).error, /No hay ninguna fase «Base»/)
+})
+
+Deno.test('with the switch off there are no key lift tools', () => {
+  const { parse } = fixture(keyLiftTables())
+  assert.throws(() => parse('review_strength_block', { client_id: client }))
+  assert.throws(() => parse('update_season_key_lifts', { client_id: client, key_lifts: [] }))
+})
