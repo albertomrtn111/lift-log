@@ -84,17 +84,24 @@ begin
   end if;
   v_assertions := v_assertions + 1;
 
-  -- 5. Más de 4 en un bloque se rechaza (comprobado directamente).
+  -- 5. Un circuito de 5 se acepta (NXT-195: sin tope) y uno partido se rechaza.
   execute 'reset role';
   update public.training_exercises set superset_key = 'G' where day_id = v_day;
   insert into public.training_exercises (coach_id, program_id, day_id, order_index, exercise_name, muscle_group, superset_key) values
     (v_coach, v_program, v_day, 4, 'Remo', 'espalda', 'G'),
     (v_coach, v_program, v_day, 5, 'Jalón', 'espalda', 'G');
+  perform public.nexttrain_check_strength_supersets(v_program);
+  if (select count(*) from public.training_exercises where day_id = v_day and superset_key = 'G') <> 5 then
+    raise exception 'El circuito de 5 no se conservó.';
+  end if;
+  insert into public.training_exercises (coach_id, program_id, day_id, order_index, exercise_name, muscle_group, superset_key) values
+    (v_coach, v_program, v_day, 6, 'Plancha', 'espalda', null),
+    (v_coach, v_program, v_day, 7, 'Face pull', 'espalda', 'G');
   begin
     perform public.nexttrain_check_strength_supersets(v_program);
-    raise exception 'Se aceptó un bloque de 5.';
+    raise exception 'Se aceptó un bloque partido.';
   exception when others then
-    if sqlerrm not like 'Una superserie admite como mucho 4 ejercicios:%' then raise; end if;
+    if sqlerrm not like 'Los ejercicios de una superserie tienen que ir seguidos en el día:%' then raise; end if;
   end;
   v_assertions := v_assertions + 1;
 

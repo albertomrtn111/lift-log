@@ -3,15 +3,13 @@
 // probarlo con node --test.
 //
 // Modelo: los ejercicios seguidos de un mismo día con la misma `superset_key`
-// forman un bloque de 2 a 4 (superserie, triserie, serie gigante). La letra
+// forman un bloque de 2 o más (superserie, triserie, serie gigante, circuito). La letra
 // (A, B, C1, C2…) se calcula aquí al mostrar el día, nunca se guarda. Un
 // ejercicio que se queda solo con su clave se muestra como normal.
 // Descanso: dentro del bloque, rest_seconds de cada ejercicio es el paso al
 // siguiente (0 = sin descanso) y el del último, el descanso tras la ronda.
 // Rondas = el mayor número de series del bloque.
 // Modo Sala no usa esto.
-
-export const MAX_SUPERSET_SIZE = 4
 
 /** Clave de superserie de un ejercicio (acepta snake_case y camelCase). */
 export function supersetKeyOf(exercise) {
@@ -47,17 +45,25 @@ export function blockLetter(index) {
   return letter
 }
 
-/** superserie (2), triserie (3) o serie gigante (4). */
+/** superserie (2), triserie (3), serie gigante (4) o circuito (5 o más). */
 export function supersetKind(size) {
   if (size <= 2) return 'superserie'
   if (size === 3) return 'triserie'
-  return 'serie gigante'
+  if (size === 4) return 'serie gigante'
+  return 'circuito'
 }
 
 /** Igual que supersetKind, con mayúscula inicial. */
 export function supersetKindLabel(size) {
   const kind = supersetKind(size)
   return kind.charAt(0).toUpperCase() + kind.slice(1)
+}
+
+/** «A1», «A1 y A2», «A1, A2 y A3». */
+export function joinLabels(labels) {
+  const list = (labels ?? []).filter(Boolean)
+  if (list.length <= 1) return list.join('')
+  return `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}`
 }
 
 /** Clave nueva para un bloque (solo tiene que ser única dentro del día). */
@@ -82,7 +88,7 @@ export function buildExerciseBlocks(exercises) {
   for (const exercise of exercises ?? []) {
     const key = supersetKeyOf(exercise)
     const last = runs[runs.length - 1]
-    if (key && last && last.key === key && last.items.length < MAX_SUPERSET_SIZE) {
+    if (key && last && last.key === key) {
       last.items.push(exercise)
     } else {
       runs.push({ key, items: [exercise] })
@@ -212,9 +218,6 @@ export function planLink(exercises, upperId, lowerId, freshKey = newSupersetKey(
   if (upper.block && lower.block && upper.block.letter === lower.block.letter) return { error: 'Ya están en la misma superserie.' }
 
   const members = [...upper.members, ...lower.members]
-  if (members.length > MAX_SUPERSET_SIZE) {
-    return { error: `Una superserie admite como mucho ${MAX_SUPERSET_SIZE} ejercicios.` }
-  }
 
   const key = (upper.block?.isSuperset ? upper.block.key : null) ?? (lower.block?.isSuperset ? lower.block.key : null) ?? freshKey
   const rests = members.map(restOf).filter((value) => value !== null)
@@ -329,8 +332,7 @@ export function planNormalizeOrder(exercises) {
       }
     }
     if (!keeper) continue
-    const keptIds = keeper.ids.slice(0, MAX_SUPERSET_SIZE)
-    for (const id of keeper.ids.slice(MAX_SUPERSET_SIZE)) patch(id, { superset_key: null })
+    const keptIds = keeper.ids
     const lastId = keptIds[keptIds.length - 1]
     const keptRests = keptIds.map((id) => restOf(byId.get(id)))
     const keptRound = keptRests.some((value) => value !== null)
