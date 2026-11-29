@@ -24,12 +24,15 @@ const season = {
 // Con el interruptor de la fase 1 apagado (lo que hay en producción hasta el final de las fases); strength: true para probar la fase 1.
 function fixture(tables: Record<string, any[]>, rpc: (name: string, args: any) => { data: any; error: any } = () => ({ data: null, error: null }), options = { strength: false }) {
   const calls: any[] = []
+  const writes: any[] = []
   const db = {
     from(table: string) {
       let result = [...tables[table] ?? []]
       const filter = (test: (row: any) => boolean) => { result = result.filter(test); return query }
       const query: any = {
         select() { return query }, order() { return query }, limit() { return query },
+        upsert(row: any, options: any) { writes.push({ table, op: 'upsert', row, options }); return query },
+        delete() { writes.push({ table, op: 'delete' }); return query },
         eq: (field: string, value: any) => filter((row) => !(field in row) || row[field] === value),
         gte: (field: string, value: any) => filter((row) => !(field in row) || row[field] >= value),
         lte: (field: string, value: any) => filter((row) => !(field in row) || row[field] <= value),
@@ -55,7 +58,7 @@ function fixture(tables: Record<string, any[]>, rpc: (name: string, args: any) =
     if (result.data) outputSchemas[name].parse(JSON.parse(JSON.stringify(result.data)))
     return result
   }
-  return { run, parse, calls }
+  return { run, parse, calls, writes }
 }
 
 Deno.test('phases and week changes are translated from week numbers to Mondays and validated', () => {
@@ -444,4 +447,70 @@ Deno.test('muscle targets need the phase switch, a strength season and a volume 
   const on = fixture({ season_plans: [season] }, ok, ON)
   assert.throws(() => on.parse('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, muscle_targets: { 'Piernas': 10 } }] }))
   assert.throws(() => normalizeWeekChanges([{ week_number: 1, muscle_targets: { 'Pecho': 10 } }], '2026-10-12', 2, ['run']), /no tiene fuerza/)
+})
+
+// ---------------------------------------------------------------------------
+// Ajuste de semana del programa (NXT-192)
+// ---------------------------------------------------------------------------
+
+const adjustTables = () => {
+  const tables: Record<string, any[]> = strengthTables()
+  // El programa con sus días y ejercicios, como lo devuelve la consulta anidada
+  tables.training_programs = tables.training_programs.map((program) => ({
+    ...program,
+    training_days: program.training_days.map((day: Row) => ({
+      ...day, training_exercises: tables.training_exercises.filter((exercise) => exercise.day_id === day.id)
+        .map((exercise, index) => ({ ...exercise, exercise_name: `Ejercicio ${exercise.id}`, order_index: index, superset_key: exercise.id === 'e2' || exercise.id === 'e3' ? 'C' : null })),
+    })),
+  }))
+  tables.strength_week_adjustments = [{ id: 'a1', program_id: 'p1', client_id: client, week_index: 2, sets_mode: 'percent', sets_value: 60, rir_delta: 1, note: null }]
+  // Las herramientas piden el programa por uuid
+  return JSON.parse(JSON.stringify(tables).replaceAll('"p1"', `"${PROGRAM}"`))
+}
+const PROGRAM = '77777777-7777-4777-8777-777777777777'
+
+Deno.test('adjust_strength_week previews before and after and saves only when asked', async () => {
+  const { run, writes } = fixture(adjustTables(), ok, ON)
+  const preview = await run('adjust_strength_week', {
+    client_id: client, program_id: PROGRAM, week: 1, sets: { mode: 'percent', value: 60 }, rir_delta: 1, dry_run: true,
+  })
+  assert.equal(preview.data.saved, false)
+  assert.equal(writes.length, 0)
+  assert.deepEqual(preview.data.totals, { before: { sets: 17, rir: 2.1 }, after: { sets: 10, rir: 3.1 } }, '4→2, 3→2, 3→2, 5→3, 2→1')
+  // Día A: un ejercicio suelto y una superserie (B1 y B2) con el mismo ajuste en cada ejercicio
+  assert.deepEqual(preview.data.exercises.filter((exercise: Row) => exercise.day === 'A').map((exercise: Row) => [exercise.block, exercise.sets_before, exercise.sets_after]), [['A', 4, 2], ['B1', 3, 2], ['B2', 3, 2]])
+  assert.equal(preview.data.adjustment.description, 'Series al 60 % · RIR +1')
+  assert.deepEqual(preview.data.season_week, { week_type: 'carga', strength_target: { sessions: 2, sets: 18, rir: 2 } })
+
+  const saved = await run('adjust_strength_week', { client_id: client, program_id: PROGRAM, date: '2026-10-14', sets: { mode: 'delta', value: -1 }, note: 'Viaje' })
+  assert.equal(saved.data.saved, true)
+  assert.deepEqual(writes[0], {
+    table: 'strength_week_adjustments', op: 'upsert', options: { onConflict: 'program_id,week_index' },
+    row: { coach_id: coach, client_id: client, program_id: PROGRAM, week_index: 1, sets_mode: 'delta', sets_value: -1, rir_delta: 0, note: 'Viaje' },
+  })
+  assert.match((await run('adjust_strength_week', { client_id: client, program_id: PROGRAM, week: 1, sets: { mode: 'same' } })).error, /no cambia nada/)
+  assert.match((await run('adjust_strength_week', { client_id: client, program_id: PROGRAM, week: 9, sets: { mode: 'percent', value: 50 } })).error, /semana 1 a la 4/)
+})
+
+Deno.test('remove_strength_week_adjustment and the season see the adjustment', async () => {
+  const { run, writes } = fixture(adjustTables(), ok, ON)
+  const removed = await run('remove_strength_week_adjustment', { client_id: client, program_id: PROGRAM, week: 2 })
+  assert.equal(removed.data.removed, true)
+  assert.equal(removed.data.previous_adjustment.description, 'Series al 60 % · RIR +1')
+  assert.deepEqual(writes, [{ table: 'strength_week_adjustments', op: 'delete' }])
+  const nothing = await run('remove_strength_week_adjustment', { client_id: client, program_id: PROGRAM, week: 3 })
+  assert.equal(nothing.data.had_adjustment, false)
+
+  // Semana 2 de la temporada (semana 2 del programa): solo el día A, ajustado al 60 % y RIR +1
+  const plan = await run('get_season_plan', { client_id: client })
+  assert.deepEqual(plan.data.weeks[1].disciplines.strength.sets, { target: 10, planned: 6, done: 0 })
+  assert.deepEqual(plan.data.weeks[1].disciplines.strength.adjustments, ['«Fuerza 5x5»: Series al 60 % · RIR +1'])
+  assert.deepEqual(plan.data.weeks[1].disciplines.strength.rir, { target: 3, planned: 2.7, done: null })
+  // Ya no hay aviso de descarga (6 no pasa de 10); ahora se queda corto
+  assert.deepEqual(plan.data.weeks[1].warnings, ['«Fuerza 5x5» tiene 6 series esta semana y la temporada pide 10.'])
+})
+
+Deno.test('with the switch off the adjustment tools do not exist', () => {
+  const { parse } = fixture(adjustTables())
+  assert.throws(() => parse('adjust_strength_week', { client_id: client, program_id: PROGRAM, week: 1, sets: { mode: 'percent', value: 60 } }))
 })

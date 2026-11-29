@@ -9,7 +9,7 @@ import { MobileExerciseCards } from '@/components/routine/MobileExerciseCards'
 import { TrainingCell, TrainingProgram, TrainingDay, TrainingColumn, TrainingExercise, ExerciseSet } from '@/types/training'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { CalendarX2, Dumbbell } from 'lucide-react'
+import { CalendarX2, Dumbbell, Feather } from 'lucide-react'
 import { autoMarkStrengthDayComplete } from '@/data/client-schedule'
 import { programDayDate } from '@/lib/training/strength-week-skips'
 import { isAthleteNotesColumn } from '@/lib/training/exercise-notes'
@@ -18,6 +18,7 @@ import { ClientEmptyState } from '@/components/ui/client-empty-state'
 import { PendingSaveBanner } from '@/components/routine/PendingSaveBanner'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
 import { useStrengthSaveQueue, type StrengthMarkDay } from '@/hooks/useStrengthSaveQueue'
+import { adjustExercise } from '@/lib/training/week-adjustments'
 
 interface RoutinePageClientProps {
     clientId: string
@@ -106,7 +107,21 @@ export default function RoutinePageClient({
         if (visibleDayId && visibleDayId !== selectedDayId) setSelectedDayId(visibleDayId)
     }, [visibleDayId, selectedDayId, weekDayIds])
 
-    const dayExercises = weekDays.length > 0 ? exercises.filter(e => e.dayId === visibleDayId) : []
+    // Temporada con fuerza (fase 3): semana de descarga y ajuste del coach. Solo
+    // llegan con el interruptor encendido; sin ellos, la pantalla es la de siempre.
+    const weekAdjustment = program.weekAdjustments?.find(adjustment => adjustment.week === selectedWeek) ?? null
+    const isDeloadWeek = Boolean(program.deloadWeeks?.includes(selectedWeek))
+    const dayExercises = (weekDays.length > 0 ? exercises.filter(e => e.dayId === visibleDayId) : []).map(exercise => {
+        if (!weekAdjustment) return exercise
+        // Lo prescrito de esta semana, con el ajuste; lo ya registrado no cambia
+        const adjusted = adjustExercise(exercise, weekAdjustment)
+        return {
+            ...exercise,
+            sets: adjusted.sets ?? exercise.sets,
+            // Mismo formato que llega de la base de datos (con punto), para que las tablas lo lean igual
+            rir: adjusted.rir !== null ? String(adjusted.rir) : exercise.rir,
+        }
+    })
 
     const getSessionDate = useCallback(() => {
         if (initialSessionDate && selectedDayId === initialDayId && selectedWeek === initialWeek) {
@@ -257,6 +272,19 @@ export default function RoutinePageClient({
                     onRetry={() => { void flush() }}
                     className="md:mx-4 md:mb-3"
                 />
+                {isDeloadWeek && weekDays.length > 0 && (
+                    <div className="mx-4 mb-3 flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/[0.08] px-4 py-3" role="status">
+                        <Feather className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-400" />
+                        <div className="min-w-0">
+                            <p className="text-sm font-semibold text-sky-800 dark:text-sky-300">Semana de descarga</p>
+                            <p className="text-xs text-muted-foreground">
+                                {weekAdjustment
+                                    ? 'Tu coach ha bajado la carga de esta semana: las series y el RIR que ves ya están ajustados.'
+                                    : 'Esta semana toca bajar la carga para recuperar.'}
+                            </p>
+                        </div>
+                    </div>
+                )}
                 {weekDays.length === 0 ? (
                     <ClientEmptyState
                         icon={CalendarX2}

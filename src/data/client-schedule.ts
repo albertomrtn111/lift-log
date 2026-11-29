@@ -14,6 +14,8 @@ import { athleteNoteCells, isClientEditable, logFieldForColumnKey, mapRoutineCol
 import { todayKeyIn } from '@/lib/time-zone'
 import { getCoachTimeZone } from '@/data/workspace-time-zone'
 import { fetchAllPagesIn } from '@/lib/supabase/fetch-all-pages'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
+import { adjustmentFromRow } from '@/lib/training/week-adjustments'
 
 // ------------------------------------------------------------------
 // Types
@@ -603,6 +605,10 @@ export async function getActiveClientProgram(clientId: string, programId?: strin
 
     // Días que el coach quitó en una semana: la pantalla Fuerza no los muestra esa semana.
     const skipRows = await loadStrengthSkips(supabase, clientId, [program.id])
+    // Fase 3 de la temporada: ajustes de semana y semanas de descarga (con el interruptor encendido)
+    const seasonWeeks = SEASON_STRENGTH_ENABLED
+        ? await loadAthleteSeasonWeeks(supabase, clientId, program.id, program.effective_from, program.weeks || 4)
+        : null
 
     return {
         program: {
@@ -611,6 +617,7 @@ export async function getActiveClientProgram(clientId: string, programId?: strin
             totalWeeks: program.weeks || 4,
             effectiveFrom: program.effective_from,
             skippedDays: skipRows.map((row) => ({ dayId: row.day_id, week: row.week_index })),
+            ...(seasonWeeks ?? {}),
         },
         days: days.map((d: any) => ({
             id: d.id,
@@ -774,4 +781,44 @@ export async function saveTrainingCell(
     }
 
     return { success: true };
+}
+
+/**
+ * Fase 3 de la temporada con fuerza (NXT-192): lo único que el atleta sabe de
+ * su temporada es qué semanas son de descarga (athlete_deload_weeks), y ve el
+ * ajuste de semana que le haya puesto su coach. Nunca la temporada, la fase ni
+ * los objetivos. Si algo falla, la pantalla Fuerza se ve como siempre.
+ */
+async function loadAthleteSeasonWeeks(
+    supabase: Awaited<ReturnType<typeof createClient>>,
+    clientId: string,
+    programId: string,
+    effectiveFrom: string | null,
+    totalWeeks: number,
+) {
+    const [adjustmentsResult, deloadResult] = await Promise.all([
+        supabase
+            .from('strength_week_adjustments')
+            .select('week_index, sets_mode, sets_value, rir_delta')
+            .eq('client_id', clientId)
+            .eq('program_id', programId),
+        effectiveFrom
+            ? supabase.rpc('athlete_deload_weeks', {
+                p_from: programDayDate(effectiveFrom, 1, 1),
+                p_to: programDayDate(effectiveFrom, totalWeeks, 7),
+            })
+            : Promise.resolve({ data: [] as string[], error: null }),
+    ])
+    if (adjustmentsResult.error) console.error('[getActiveClientProgram] Adjustments Error:', adjustmentsResult.error)
+    if (deloadResult.error) console.error('[getActiveClientProgram] Deload weeks Error:', deloadResult.error)
+
+    const deloadMondays = new Set(((deloadResult.data as unknown as string[] | null) || []).map((day) => String(day).slice(0, 10)))
+    const deloadWeeks = effectiveFrom
+        ? Array.from({ length: totalWeeks }, (_, index) => index + 1)
+            .filter((week) => deloadMondays.has(programDayDate(effectiveFrom, week, 1) ?? ''))
+        : []
+    return {
+        weekAdjustments: ((adjustmentsResult.data || []) as any[]).map((row) => ({ week: row.week_index as number, ...adjustmentFromRow(row)! })),
+        deloadWeeks,
+    }
 }

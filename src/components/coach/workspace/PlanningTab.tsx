@@ -52,6 +52,7 @@ import { getSeasonPlanningWeeks } from '@/app/(coach)/coach/workspace/season-act
 import type { SeasonPlanningWeeks } from '@/types/season'
 import { SeasonPlanningCard } from './plan/season/SeasonPlanningCard'
 import { SeasonWeekLoad } from './plan/season/SeasonWeekLoad'
+import { StrengthWeekAdjustDialog } from './plan/season/StrengthWeekAdjustDialog'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 
 // ---------------------------------------------------------------------------
@@ -270,6 +271,8 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
     )
     // Temporada de las semanas visibles: con ella, una sola tarjeta sustituye a «Carga de la semana»
     const [seasonWeeks, setSeasonWeeks] = useState<SeasonPlanningWeeks | null>(null)
+    // Fase 3: semana del programa de fuerza que el entrenador está ajustando (lunes)
+    const [adjustWeekStart, setAdjustWeekStart] = useState<string | null>(null)
     const [loading, setLoading] = useState(true)
     const [schedule, setSchedule] = useState<UnifiedCalendarItem[]>([])
     const [planningSnapshot, setPlanningSnapshot] = useState<PlanningSnapshot | null>(null)
@@ -738,6 +741,16 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                             setCurrentDate(parseLocalDate(weekStart))
                             setViewMode('week')
                         }}
+                        onAdjustWeek={setAdjustWeekStart}
+                    />
+                )}
+                {SEASON_STRENGTH_ENABLED && (
+                    <StrengthWeekAdjustDialog
+                        clientId={clientId}
+                        coachId={coachId}
+                        weekStart={adjustWeekStart}
+                        onClose={() => setAdjustWeekStart(null)}
+                        onChanged={fetchSchedule}
                     />
                 )}
                 {!loading && (!SEASON_STRENGTH_ENABLED || !seasonWeeks) && (

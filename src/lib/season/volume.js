@@ -198,6 +198,7 @@ export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStreng
       doneEstimated: week.doneEstimated,
       programNames: week.programNames,
       groups: week.groups,
+      adjustments: week.adjustments,
     }
   }
   return /** @type {any} */ (result)

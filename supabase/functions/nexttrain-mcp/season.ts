@@ -17,6 +17,8 @@ import { loggedSetsFromRows, strengthWeekWarnings } from '../../../src/lib/seaso
 import { NO_GROUP, OTHER_GROUPS, VOLUME_MUSCLE_GROUPS, catalogGroupOf, groupResolver, isTargetGroup, sortGroups } from '../../../src/lib/season/muscle-groups.js'
 import { SEASON_STRENGTH_ENABLED } from '../../../src/lib/season/strength-flag.js'
 import { buildStrengthSchedule } from './schedule.ts'
+import { registerStrengthAdjustmentTools } from './strength-adjustments.ts'
+import { adjustExercise, adjustmentFor, adjustmentIndex, describeAdjustment } from '../../../src/lib/training/week-adjustments.js'
 import { loadSkippedDays } from './strength-skips.ts'
 import {
   addDays,
@@ -228,6 +230,8 @@ function strengthCell(targetRow: Row | undefined, value: Row | undefined, withVo
   if (withVolume) {
     if (value?.programNames?.length) cell.programs = value.programNames
     if (value?.doneEstimated) cell.sets.done_with_estimated_date = value.doneEstimated
+    // Fase 3: ajustes de semana del programa, ya aplicados a lo programado
+    if (value?.adjustments?.length) cell.adjustments = value.adjustments
   }
   const groups = muscleGroupCells(muscleTargets, value?.groups, withVolume)
   if (groups) cell.muscle_groups = groups
@@ -414,7 +418,7 @@ export async function loadSeasonVolume(
   const to = addDays(weekStarts[weekStarts.length - 1], 6)
   // Lo hecho solo existe hasta hoy: las semanas futuras no leen series.
   const setsTo = clock.today < to ? clock.today : to
-  const [cardio, strava, sessions, programsResult, clientPrograms, skips, muscleGroups] = await Promise.all([
+  const [cardio, strava, sessions, programsResult, clientPrograms, skips, muscleGroups, adjustmentRows] = await Promise.all([
     allRows(() => db.from('cardio_sessions')
       .select('id, scheduled_date, activity_type, training_type, structure, planned_structure, target_distance_km, target_duration_min, is_completed, actual_distance_km, actual_duration_min, source_provider, strava_activity_id')
       .eq('coach_id', coachId).eq('client_id', clientId).gte('scheduled_date', from).lte('scheduled_date', to)
@@ -439,7 +443,13 @@ export async function loadSeasonVolume(
     options.strength
       ? allRows(() => db.from('muscle_groups').select('name, legacy_key, counts_for_volume').order('name', { ascending: true }), 'los grupos musculares')
       : Promise.resolve([] as Row[]),
+    // Fase 3: ajustes de semana del programa (lo programado sale ya ajustado)
+    options.strength
+      ? allRows(() => db.from('strength_week_adjustments').select('id, program_id, week_index, sets_mode, sets_value, rir_delta, note')
+        .eq('client_id', clientId).order('id', { ascending: true }), 'los ajustes de semana')
+      : Promise.resolve([] as Row[]),
   ])
+  const adjustments = adjustmentIndex(adjustmentRows as any)
   const activePrograms = rows(programsResult, 'los programas de fuerza')
   const resolveGroup = groupResolver(muscleGroups as Array<{ name: string; legacy_key?: string | null; counts_for_volume?: boolean | null }>)
   const groupOf = (exercise: Row | undefined) => resolveGroup({ catalog_group: catalogGroupOf(exercise), muscle_group: exercise?.muscle_group })
@@ -491,10 +501,14 @@ export async function loadSeasonVolume(
     activePrograms, programs: [...activePrograms, ...otherPrograms], sessions, startDate: from, endDate: to, skips,
   })
     .filter((item) => !item.skipped_by_coach)
-    .map((item) => ({
-      date: item.date, dayId: item.day_id, programName: item.program_name,
-      exercises: (exercisesByDay.get(item.day_id) ?? []).map((exercise) => ({ sets: exercise.sets, rir: exercise.rir, group: groupOf(exercise) })),
-    }))
+    .map((item) => {
+      const adjustment = adjustmentFor(adjustments, item.program_id, item.week)
+      return {
+        date: item.date, dayId: item.day_id, programName: item.program_name,
+        adjustment: adjustment ? describeAdjustment(adjustment) : null,
+        exercises: (exercisesByDay.get(item.day_id) ?? []).map((exercise) => ({ ...adjustExercise(exercise, adjustment), group: groupOf(exercise) })),
+      }
+    })
 
   return aggregateSeasonVolume({
     weekStarts, plannedCardio, plannedStrength, doneCardio, stravaActivities,
@@ -585,6 +599,8 @@ export function applyWeekChangesPreview(season: Row, changes: Row[]) {
 export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers = defaultHelpers, options: SeasonOptions = { strength: SEASON_STRENGTH_ENABLED }) {
   const run = createToolRunner(db, helpers)
   const { measureHelp, targetsSchema, weekChange, phaseSchema } = seasonSchemas(options.strength)
+  // Fase 3: ajustar una semana del programa (adjust_strength_week, remove_strength_week_adjustment)
+  if (options.strength) registerStrengthAdjustmentTools(server, db, helpers)
   const strengthHelp = options.strength
     ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. strength.muscle_groups da por grupo muscular el objetivo, lo programado, lo hecho y los días de la semana con el grupo (solo el grupo principal de cada ejercicio; sin_grupo y otros_grupos cuentan en el total pero no por grupo). Para una sola semana, get_week_progress.'
     : ''

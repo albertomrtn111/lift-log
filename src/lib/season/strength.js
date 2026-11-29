@@ -17,7 +17,7 @@
 /** @typedef {'sessions' | 'sets' | 'rir'} StrengthMeasure */
 /** @typedef {{ sessions: number | null, sets: number | null, rir: number | null }} StrengthTarget */
 /** @typedef {{ sessions: number, sets: number, rir: number | null }} StrengthAmount */
-/** @typedef {{ date: string, dayId?: string | null, programName?: string | null, exercises?: Array<{ sets?: number | null, rir?: number | string | null, group?: string }> }} PlannedStrengthDay */
+/** @typedef {{ date: string, dayId?: string | null, programName?: string | null, exercises?: Array<{ sets?: number | null, rir?: number | string | null, group?: string }>, adjustment?: string | null }} PlannedStrengthDay */
 /** @typedef {{ date: string, dayId?: string | null }} CompletedStrengthSession */
 /** @typedef {{ date: string, dayId?: string | null, rir?: number | null, estimated?: boolean, group?: string }} LoggedStrengthSet */
 /** Series por grupo de una semana (fase 2): clave de muscle-groups.js → programado, hecho y días con el grupo programado */
@@ -67,7 +67,7 @@ export function prescribedLoad(exercises) {
   return { sets, rirWeighted, rirSets }
 }
 
-/** @returns {{ planned: StrengthAmount, done: StrengthAmount, doneEstimated: number, programNames: string[], groups: StrengthGroupVolume }} */
+/** @returns {{ planned: StrengthAmount, done: StrengthAmount, doneEstimated: number, programNames: string[], groups: StrengthGroupVolume, adjustments: string[] }} */
 function emptyWeek() {
   return {
     planned: { sessions: 0, sets: 0, rir: null },
@@ -75,6 +75,8 @@ function emptyWeek() {
     doneEstimated: 0,
     programNames: [],
     groups: {},
+    // Fase 3: ajustes de la semana del programa (««Fuerza 5x5»: Series al 60 % · RIR +1»)
+    adjustments: [],
   }
 }
 
@@ -129,6 +131,11 @@ export function aggregateStrengthWeeks({ weekStarts, mondayOf, planned = [], com
     }
     const name = day.programName ? String(day.programName) : null
     if (name && !week.programNames.includes(name)) week.programNames.push(name)
+    // Las series del día ya llegan ajustadas; aquí solo se anota qué ajuste lleva la semana
+    if (day.adjustment) {
+      const label = name ? `«${name}»: ${day.adjustment}` : day.adjustment
+      if (!week.adjustments.includes(label)) week.adjustments.push(label)
+    }
   }
 
   for (const session of completed) {

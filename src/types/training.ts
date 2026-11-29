@@ -10,6 +10,10 @@ export interface TrainingProgram {
   effectiveTo?: string;
   /** Días que el coach quitó en una semana concreta (no se muestran esa semana) */
   skippedDays?: { dayId: string; week: number }[];
+  /** Fase 3 de la temporada: ajuste del coach en una semana (series y RIR de todos los ejercicios) */
+  weekAdjustments?: { week: number; setsMode: 'same' | 'percent' | 'delta'; setsValue: number | null; rirDelta: number }[];
+  /** Fase 3 de la temporada: semanas del programa que la temporada marca como descarga */
+  deloadWeeks?: number[];
 }
 
 export interface TrainingDay {
