@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { isStalePendingSession } from '@/lib/training/strength-stale-sessions'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { roundToDecimals } from '@/lib/format/number'
@@ -162,12 +163,17 @@ export async function getClientWeeklySchedule(
     }
 
     // ----- 2. Real scheduled strength sessions -----
-    const { data: realStrength, error: realStrengthError } = await supabase
+    const { data: realStrengthRows, error: realStrengthError } = await supabase
         .from('scheduled_strength_sessions')
-        .select('id, program_id, day_id, scheduled_date, is_completed')
+        .select('id, program_id, day_id, scheduled_date, is_completed, training_programs ( status )')
         .eq('client_id', clientId)
         .gte('scheduled_date', startStr)
         .lte('scheduled_date', endStr)
+    // Las pendientes de un programa ya archivado no se enseñan; las hechas sí (historial).
+    const realStrength = (realStrengthRows || []).filter((row: any) => {
+        const program = Array.isArray(row.training_programs) ? row.training_programs[0] : row.training_programs
+        return !isStalePendingSession(row, program?.status)
+    })
 
     const realStrengthItems: CalendarItem[] = []
     if (realStrength && realStrength.length > 0) {

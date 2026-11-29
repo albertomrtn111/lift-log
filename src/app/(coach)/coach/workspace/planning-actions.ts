@@ -17,6 +17,7 @@ import { dateSchema } from '@/lib/ai/planning-block';
 import { sendPlanUpdatedNotification } from '@/lib/notifications/client';
 import { buildSkipSet, isDaySkipped, mondayOfDate, programWeekOfDate, skipKey } from '@/lib/training/strength-week-skips';
 import { loadStrengthSkips } from '@/lib/training/strength-week-skips-data';
+import { dropStalePendingSessions } from '@/lib/training/strength-stale-sessions';
 import { cardioHasRecords } from '@/lib/safe-delete';
 
 type TrainingDayRow = {
@@ -352,7 +353,7 @@ export async function getWeeklySchedule(
             p.training_days?.some((d: any) => d.default_weekday != null)
         ) || null;
 
-        const { data: realStrengthData, error: realStrengthError } = await supabase
+        const { data: realStrengthRows, error: realStrengthError } = await supabase
             .from('scheduled_strength_sessions')
             .select(`
                 id,
@@ -369,6 +370,17 @@ export async function getWeeklySchedule(
             .lte('scheduled_date', endStr);
 
         if (realStrengthError) throw new Error(realStrengthError.message);
+
+        // Las pendientes de un programa ya archivado no se enseñan (días «extra» o duplicados
+        // al cambiar de programa); las hechas sí, como historial.
+        const sessionProgramIds = [...new Set(((realStrengthRows || []) as any[]).map((row) => row.program_id).filter(Boolean))];
+        const { data: sessionProgramRows } = sessionProgramIds.length
+            ? await supabase.from('training_programs').select('id, status').in('id', sessionProgramIds)
+            : { data: [] as any[] };
+        const realStrengthData = dropStalePendingSessions(
+            (realStrengthRows || []) as any[],
+            new Map(((sessionProgramRows || []) as any[]).map((row) => [row.id, row.status])),
+        );
 
         const uniqueDayIds = new Set<string>();
         const uniqueProgramIds = new Set<string>();

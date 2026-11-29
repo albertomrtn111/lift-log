@@ -1,4 +1,5 @@
 import 'server-only'
+import { isStalePendingSession } from '@/lib/training/strength-stale-sessions'
 
 /**
  * Avisos programados que no son del coach: los lanza el cron de cada 15
@@ -256,7 +257,7 @@ async function loadAthletePlan(clientId: string, from: string, to: string) {
             .order('created_at', { ascending: false })
             .limit(5),
         admin.from('scheduled_strength_sessions')
-            .select('program_id, day_id, scheduled_date, is_completed')
+            .select('program_id, day_id, scheduled_date, is_completed, training_programs ( status )')
             .eq('client_id', clientId)
             .gte('scheduled_date', from)
             .lte('scheduled_date', to),
@@ -281,7 +282,11 @@ async function loadAthletePlan(clientId: string, from: string, to: string) {
     return {
         program,
         skips,
-        scheduled: (scheduled.data ?? []) as Array<{ program_id: string; day_id: string; scheduled_date: string; is_completed: boolean | null }>,
+        // Las pendientes de un programa archivado no entran en «Hoy toca» ni en el resumen
+        scheduled: ((scheduled.data ?? []) as any[]).filter((row) => {
+            const program = Array.isArray(row.training_programs) ? row.training_programs[0] : row.training_programs
+            return !isStalePendingSession(row, program?.status)
+        }) as Array<{ program_id: string; day_id: string; scheduled_date: string; is_completed: boolean | null }>,
         cardio: (cardio.data ?? []) as unknown as Array<Record<string, any> & { name: string | null; training_type: string | null; target_duration_min: number | null; target_distance_km: number | null; scheduled_date: string; is_completed: boolean | null }>,
     }
 }
