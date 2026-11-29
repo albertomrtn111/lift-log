@@ -1,10 +1,9 @@
 -- Plan de temporada con fuerza, fase 1 (NXT-190, propuesta NXT-188).
 --
--- NO APLICAR TODAVÍA. Alberto decidió (2026-11-29) desplegar la temporada con
--- fuerza entera al final de sus cuatro fases (NXT-190 a NXT-193). Mientras el
--- interruptor src/lib/season/strength-flag.js esté apagado, el código de main
--- no usa nada de esta migración y se puede desplegar sin ella. Se aplica en el
--- despliegue final, con permiso de Alberto, justo antes de encender el interruptor.
+-- YA APLICADA en producción el 2026-11-29 con permiso de Alberto (versión
+-- remota 20261129182223). El código no la usa hasta que se encienda el
+-- interruptor src/lib/season/strength-flag.js, en el despliegue final de las
+-- cuatro fases (NXT-190 a NXT-193).
 --
 -- La fuerza deja de medirse solo en sesiones: cada semana puede pedir además
 -- series y un RIR medio. Solo se guarda el objetivo; lo programado y lo hecho
