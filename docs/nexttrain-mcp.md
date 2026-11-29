@@ -471,6 +471,8 @@ El MCP lee y escribe la misma temporada que la pestaña Temporada de la app (`se
 
 ### Fuerza con series y RIR (MCP 0.29.0, NXT-190)
 
+**Interruptor:** todo esto va detrás de `SEASON_STRENGTH_ENABLED` (`src/lib/season/strength-flag.js`), apagado hasta el despliegue final de las cuatro fases (decisión de Alberto del 2026-11-29). Apagado, el MCP hace lo de antes (la fuerza en sesiones, sin `get_week_progress`) y no lee las columnas nuevas; solo se queda el arreglo de los días quitados. Para encenderlo: aplicar la migración, ponerlo a `true` y desplegar la web y después el MCP.
+
 La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-strength/propuesta.md`, fase 1). El cálculo está en `src/lib/season/strength.js`, el mismo módulo que usan Temporada y Planificación:
 
 - **Objetivo:** `season_week_targets.target_sessions`, `target_sets` y `target_rir` (de 0 a 10 en medios). En `targets`, la fuerza admite un número (sesiones, como antes; conserva series y RIR) o `{ sessions, sets, rir }`, donde una clave omitida se conserva y `null` la borra.

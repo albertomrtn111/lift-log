@@ -13,6 +13,7 @@ import {
     deviationStatus, formatAmount, parseTargetInput, targetAmount, targetInputValue,
 } from '@/lib/season/volume'
 import { formatRir, rirStatus } from '@/lib/season/strength'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type { SeasonTargetChange } from '@/app/(coach)/coach/workspace/season-actions'
 import type { SeasonDiscipline, SeasonMeasure, SeasonPlan, SeasonWeek, SeasonWeekType } from '@/types/season'
 import { DEVIATION_TEXT, DISCIPLINE_META, MEASURE_LABEL, WEEK_TYPES, WEEK_TYPE_META, dayLabel, seasonColumns } from './season-meta'
@@ -67,7 +68,8 @@ function CellReading({ week, discipline, measure }: { week: SeasonWeek; discipli
     const target = targetAmount(cell.target, measure)
     const planned = measure === 'rir' ? cell.planned.rir ?? null : Number(cell.planned[measure] ?? 0)
     const done = measure === 'rir' ? cell.done.rir ?? null : Number(cell.done[measure] ?? 0)
-    const isStrength = discipline === 'strength'
+    // Con el interruptor apagado, la fuerza se lee como antes: solo sesiones
+    const isStrength = discipline === 'strength' && SEASON_STRENGTH_ENABLED
     const noStrength = isStrength && cell.planned.sessions === 0
     const plannedStatus = measure === 'rir' ? rirStatus(target, planned) : deviationStatus(target, planned)
     const doneStatus = measure === 'rir' ? rirStatus(target ?? planned, done) : deviationStatus(Number(planned) || target, done)
@@ -123,6 +125,8 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
 }) {
     const disciplines = season.disciplines
     const columns = seasonColumns(season)
+    // Segunda fila de cabecera solo si alguna disciplina tiene varias columnas (fuerza: sesiones, series y RIR)
+    const twoHeaderRows = columns.some((column) => column.grouped)
 
     const copyToNext = (index: number, all: boolean) => {
         const source = weeks[index]
@@ -159,7 +163,7 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                 <DialogHeader>
                     <DialogTitle>Reescalar desde la semana {rescaleIndex !== null ? weeks[rescaleIndex]?.weekNumber : ''}</DialogTitle>
                     <DialogDescription>
-                        Sube o baja todos los objetivos desde esta semana hasta el final, sin tocar las sesiones. El tiempo se redondea a 5 min y el RIR no cambia.
+                        Sube o baja todos los objetivos desde esta semana hasta el final, sin tocar las sesiones. El tiempo se redondea a 5 min{SEASON_STRENGTH_ENABLED ? ' y el RIR no cambia' : ''}.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-1.5">
@@ -182,16 +186,16 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
             </DialogContent>
         </Dialog>
         <div className="relative overflow-x-auto rounded-2xl border border-border/70 bg-card shadow-sm">
-            <table className="w-full border-collapse text-sm" style={{ minWidth: 160 + columns.length * 112 }}>
+            <table className="w-full border-collapse text-sm" style={{ minWidth: Math.max(640, 160 + columns.length * 112) }}>
                 <thead>
-                    <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        <th rowSpan={2} className="sticky left-0 z-10 w-36 border-b border-border/60 bg-card px-3 py-2 align-bottom">Semana</th>
+                    <tr className={cn('text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground', !twoHeaderRows && 'border-b border-border/60')}>
+                        <th rowSpan={twoHeaderRows ? 2 : 1} className={cn('sticky left-0 z-10 w-36 bg-card px-3 py-2 align-bottom', twoHeaderRows && 'border-b border-border/60')}>Semana</th>
                         {disciplines.map((discipline) => {
                             const meta = DISCIPLINE_META[discipline]
                             const Icon = meta.icon
                             const span = columns.filter((column) => column.discipline === discipline).length
                             return (
-                                <th key={discipline} colSpan={span} className={cn('px-2 pt-2', span > 1 && 'border-l border-border/40')}>
+                                <th key={discipline} colSpan={span} className={cn('px-2', twoHeaderRows ? 'pt-2' : 'py-2', span > 1 && 'border-l border-border/40')}>
                                     <span className="inline-flex items-center gap-1.5">
                                         <span className={cn('flex h-5 w-5 items-center justify-center rounded', meta.chipClass)}><Icon className="h-3 w-3" /></span>
                                         {meta.label}
@@ -199,15 +203,17 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                                 </th>
                             )
                         })}
-                        <th rowSpan={2} className="w-10 border-b border-border/60 px-2 py-2"><span className="sr-only">Acciones</span></th>
+                        <th rowSpan={twoHeaderRows ? 2 : 1} className={cn('w-10 px-2 py-2', twoHeaderRows && 'border-b border-border/60')}><span className="sr-only">Acciones</span></th>
                     </tr>
-                    <tr className="border-b border-border/60 text-left text-[10px] font-medium text-muted-foreground">
-                        {columns.map(({ discipline, measure, first, grouped }) => (
-                            <th key={`${discipline}-${measure}`} className={cn('px-2 pb-1.5 pt-0.5 font-medium normal-case', grouped && first && 'border-l border-border/40')}>
-                                {MEASURE_LABEL[measure]}
-                            </th>
-                        ))}
-                    </tr>
+                    {twoHeaderRows && (
+                        <tr className="border-b border-border/60 text-left text-[10px] font-medium text-muted-foreground">
+                            {columns.map(({ discipline, measure, first, grouped }) => (
+                                <th key={`${discipline}-${measure}`} className={cn('px-2 pb-1.5 pt-0.5 font-medium normal-case', grouped && first && 'border-l border-border/40')}>
+                                    {MEASURE_LABEL[measure]}
+                                </th>
+                            ))}
+                        </tr>
+                    )}
                 </thead>
                 <tbody>
                     {weeks.map((week, index) => (

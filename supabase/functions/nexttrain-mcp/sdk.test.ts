@@ -48,7 +48,8 @@ function server() {
   registerCardioTools(instance, db, helpers)
   registerAgendaTools(instance, db, helpers)
   registerCoachWriteTools(instance, db, helpers)
-  registerSeasonTools(instance, db, helpers)
+  // Con la fase 1 encendida, para que get_week_progress también publique su esquema de salida
+  registerSeasonTools(instance, db, helpers, { strength: true })
   registerStrengthSkipTools(instance, db, helpers)
   registerPrompts(instance)
   return instance

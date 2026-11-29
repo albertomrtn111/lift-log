@@ -14,6 +14,7 @@ import {
   weekTiming,
 } from '../../../src/lib/season/volume.js'
 import { loggedSetsFromRows, strengthWeekWarnings } from '../../../src/lib/season/strength.js'
+import { SEASON_STRENGTH_ENABLED } from '../../../src/lib/season/strength-flag.js'
 import { buildStrengthSchedule } from './schedule.ts'
 import { loadSkippedDays } from './strength-skips.ts'
 import {
@@ -49,6 +50,7 @@ const phaseTypeEnum = z.enum(['base', 'construccion', 'especifico', 'taper', 'co
 const optionalCoachId = z.string().uuid().optional().describe('Solo hace falta si el entrenador pertenece a más de un espacio de trabajo.')
 
 const targetValue = z.number().min(0).max(100000)
+const LEGACY_MEASURE_HELP = 'Valores en la magnitud de cada disciplina: fuerza en sesiones; el resto en minutos (primary_unit time) o km (primary_unit distance).'
 const MEASURE_HELP = 'El cardio va en minutos (primary_unit time) o km (primary_unit distance). La fuerza va en un número (sesiones, como siempre; conserva series y RIR) o en un objeto {sessions, sets, rir}: sets son las series de trabajo de la semana (todos los ejercicios; en una superserie cuenta cada ejercicio) y rir el RIR medio, de 0 a 10 en medios (1.5). En el objeto, una clave omitida se conserva y null la borra.'
 
 const rirValue = z.number().min(0).max(10).refine((value) => Number.isInteger(value * 2), 'El RIR va de 0 a 10 en medios (por ejemplo 1.5).')
@@ -58,33 +60,47 @@ const strengthValue = z.strictObject({
   rir: rirValue.nullable().optional().describe('RIR medio de la semana, de 0 a 10 en medios.'),
 }).refine((value) => Object.keys(value).length > 0, 'Indica sessions, sets o rir.')
 
-// { run: 180, bike: null, strength: { sets: 58, rir: 1.5 } } → null borra el objetivo de esa disciplina.
-const targetsSchema = z.strictObject({
-  run: targetValue.nullable().optional(),
-  bike: targetValue.nullable().optional(),
-  swim: targetValue.nullable().optional(),
-  strength: z.union([targetValue, strengthValue]).nullable().optional(),
-  other: targetValue.nullable().optional(),
-})
-
 const strengthFocusEnum = z.enum(['hipertrofia', 'fuerza', 'potencia', 'pico', 'mantenimiento', 'recuperacion'])
 
-const weekChange = z.strictObject({
-  week_number: z.number().int().min(1).max(60).optional().describe('Número de semana (1 = la primera). Indica week_number o week_start.'),
-  week_start: isoDate.optional().describe('Lunes de la semana.'),
-  week_type: weekTypeEnum.optional(),
-  notes: z.string().trim().max(2000).nullable().optional().describe('null vacía la nota.'),
-  targets: targetsSchema.optional().describe(`Objetivos de la semana; omitir una disciplina la conserva y null la borra. ${MEASURE_HELP}`),
-}).refine((week) => week.week_number !== undefined || week.week_start !== undefined, 'Indica week_number o week_start.')
+/** Opciones de las herramientas de temporada: strength enciende las series y el RIR de la fase 1 (strength-flag.js) */
+export type SeasonOptions = { strength: boolean }
 
-const phaseSchema = z.strictObject({
-  name: z.string().trim().min(1).max(80),
-  phase_type: phaseTypeEnum,
-  from_week: z.number().int().min(1).max(60).describe('Semana en que empieza la fase (1 = la primera).'),
-  to_week: z.number().int().min(1).max(60).describe('Semana en que termina la fase (incluida).'),
-  focus: z.string().trim().max(500).optional(),
-  strength_focus: strengthFocusEnum.optional().describe('Enfoque de fuerza del bloque: hipertrofia, fuerza, potencia, pico, mantenimiento o recuperacion.'),
-})
+/**
+ * Esquemas de entrada. Con strength apagado son los de antes de la fase 1: la
+ * fuerza solo en sesiones y las fases sin enfoque de fuerza.
+ */
+function seasonSchemas(strength: boolean) {
+  const measureHelp = strength ? MEASURE_HELP : LEGACY_MEASURE_HELP
+  // { run: 180, bike: null, strength: { sets: 58, rir: 1.5 } } → null borra el objetivo de esa disciplina.
+  const targetsSchema = z.strictObject({
+    run: targetValue.nullable().optional(),
+    bike: targetValue.nullable().optional(),
+    swim: targetValue.nullable().optional(),
+    strength: (strength ? z.union([targetValue, strengthValue]) : targetValue).nullable().optional(),
+    other: targetValue.nullable().optional(),
+  })
+
+  const weekChange = z.strictObject({
+    week_number: z.number().int().min(1).max(60).optional().describe('Número de semana (1 = la primera). Indica week_number o week_start.'),
+    week_start: isoDate.optional().describe('Lunes de la semana.'),
+    week_type: weekTypeEnum.optional(),
+    notes: z.string().trim().max(2000).nullable().optional().describe('null vacía la nota.'),
+    targets: targetsSchema.optional().describe(`Objetivos de la semana; omitir una disciplina la conserva y null la borra. ${measureHelp}`),
+  }).refine((week) => week.week_number !== undefined || week.week_start !== undefined, 'Indica week_number o week_start.')
+
+  const phaseSchema = z.strictObject({
+    name: z.string().trim().min(1).max(80),
+    phase_type: phaseTypeEnum,
+    from_week: z.number().int().min(1).max(60).describe('Semana en que empieza la fase (1 = la primera).'),
+    to_week: z.number().int().min(1).max(60).describe('Semana en que termina la fase (incluida).'),
+    focus: z.string().trim().max(500).optional(),
+    ...(strength
+      ? { strength_focus: strengthFocusEnum.optional().describe('Enfoque de fuerza del bloque: hipertrofia, fuerza, potencia, pico, mantenimiento o recuperacion.') }
+      : {}),
+  })
+
+  return { measureHelp, targetsSchema, weekChange, phaseSchema }
+}
 
 // ---------------------------------------------------------------------------
 // Lógica pura (exportada para las pruebas)
@@ -183,7 +199,10 @@ function strengthCell(targetRow: Row | undefined, value: Row | undefined, withVo
  * programado y realizado en la magnitud de la disciplina (la fuerza también en
  * series y RIR); totales a la fecha y avisos de Planificación.
  */
-export function buildSeasonView(season: Row, volume: Row | null, today: string, filter: { from_date?: string; to_date?: string } = {}) {
+export function buildSeasonView(
+  season: Row, volume: Row | null, today: string, filter: { from_date?: string; to_date?: string } = {},
+  options: SeasonOptions = { strength: SEASON_STRENGTH_ENABLED },
+) {
   const disciplines = SEASON_DISCIPLINES.filter((discipline) => (season.disciplines ?? []).includes(discipline))
   const measures = Object.fromEntries(disciplines.map((discipline) => [discipline, measureFor(discipline, season.primary_unit)]))
   const phases = [...season.season_phases ?? []].sort((a: Row, b: Row) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.start_date.localeCompare(b.start_date))
@@ -191,7 +210,7 @@ export function buildSeasonView(season: Row, volume: Row | null, today: string, 
 
   const totals = Object.fromEntries(disciplines.map((discipline) => [discipline, {
     measure: measures[discipline], target_total: 0, target_to_date: 0, planned_total: 0, done_to_date: 0,
-    ...(discipline === 'strength' ? { sets: { target_total: 0, target_to_date: 0, planned_total: 0, done_to_date: 0 } } : {}),
+    ...(discipline === 'strength' && options.strength ? { sets: { target_total: 0, target_to_date: 0, planned_total: 0, done_to_date: 0 } } : {}),
   }])) as Record<string, Row>
 
   const weeks = allWeeks.map((week: Row, index: number) => {
@@ -201,7 +220,7 @@ export function buildSeasonView(season: Row, volume: Row | null, today: string, 
       const measure = measures[discipline]
       const value = volume?.[week.week_start]?.[discipline]
       const total = totals[discipline]
-      if (discipline === 'strength') {
+      if (discipline === 'strength' && options.strength) {
         const cell = strengthCell(targetsByDiscipline.get(discipline), value, Boolean(volume))
         for (const [bucket, item] of [[total, cell], [total.sets, cell.sets]] as Array<[Row, Row]>) {
           if (item.target !== null) {
@@ -241,8 +260,8 @@ export function buildSeasonView(season: Row, volume: Row | null, today: string, 
       phase: phase?.name ?? null,
       disciplines: cells,
     }
-    if (phase?.strength_focus) result.strength_focus = phase.strength_focus
-    if (volume && disciplines.includes('strength')) {
+    if (options.strength && phase?.strength_focus) result.strength_focus = phase.strength_focus
+    if (options.strength && volume && disciplines.includes('strength')) {
       const warnings = strengthWarningsFor(week, targetsByDiscipline.get('strength'), volume[week.week_start]?.strength)
       if (warnings.length) result.warnings = warnings
     }
@@ -282,7 +301,7 @@ export function buildSeasonView(season: Row, volume: Row | null, today: string, 
       const covered = weeks.filter((week) => week.week_end >= phase.start_date && week.week_start <= phase.end_date)
       return {
         name: phase.name, phase_type: phase.phase_type, start_date: phase.start_date, end_date: phase.end_date, focus: phase.focus ?? null,
-        ...(phase.strength_focus ? { strength_focus: phase.strength_focus } : {}),
+        ...(options.strength && phase.strength_focus ? { strength_focus: phase.strength_focus } : {}),
         from_week: covered[0]?.week_number ?? null, to_week: covered[covered.length - 1]?.week_number ?? null,
       }
     }),
@@ -325,7 +344,10 @@ function dayFormatter(timeZone: string) {
  * RIR prescritos y las series registradas en la app por su fecha real (en la
  * zona del espacio). Sin Modo Sala.
  */
-export async function loadSeasonVolume(db: Db, coachId: string, clientId: string, weekStarts: string[], clock: { timeZone: string; today: string }) {
+export async function loadSeasonVolume(
+  db: Db, coachId: string, clientId: string, weekStarts: string[], clock: { timeZone: string; today: string },
+  options: SeasonOptions = { strength: SEASON_STRENGTH_ENABLED },
+) {
   if (!weekStarts.length) return {}
   const from = weekStarts[0]
   const to = addDays(weekStarts[weekStarts.length - 1], 6)
@@ -347,7 +369,10 @@ export async function loadSeasonVolume(db: Db, coachId: string, clientId: string
     db.from('training_programs').select(PROGRAM_FIELDS)
       .eq('coach_id', coachId).eq('client_id', clientId).eq('status', 'active')
       .order('created_at', { ascending: false }).limit(10),
-    allRows(() => db.from('training_programs').select('id').eq('coach_id', coachId).eq('client_id', clientId).order('id', { ascending: true }), 'los programas de fuerza'),
+    // Series y RIR solo con la fase 1 encendida; sin ella, la fuerza se cuenta en sesiones como antes.
+    options.strength
+      ? allRows(() => db.from('training_programs').select('id').eq('coach_id', coachId).eq('client_id', clientId).order('id', { ascending: true }), 'los programas de fuerza')
+      : Promise.resolve([] as Row[]),
     loadSkippedDays(db, coachId, clientId),
   ])
   const activePrograms = rows(programsResult, 'los programas de fuerza')
@@ -411,15 +436,22 @@ export async function loadSeasonVolume(db: Db, coachId: string, clientId: string
   })
 }
 
-const SEASON_SELECT = 'id, name, start_date, end_date, primary_unit, disciplines, status, notes, updated_at, target_event_id, target_event:client_events ( id, title, event_date ), season_weeks ( id, week_start, week_type, notes, season_week_targets ( discipline, target_minutes, target_km, target_sessions, target_sets, target_rir ) ), season_phases ( name, phase_type, start_date, end_date, focus, strength_focus, sort_order )'
+// Con la fase 1 apagada no se leen sus columnas (la migración puede no estar aplicada).
+function seasonSelect(strength: boolean) {
+  const targets = strength
+    ? 'discipline, target_minutes, target_km, target_sessions, target_sets, target_rir'
+    : 'discipline, target_minutes, target_km, target_sessions'
+  const phases = strength ? 'name, phase_type, start_date, end_date, focus, strength_focus, sort_order' : 'name, phase_type, start_date, end_date, focus, sort_order'
+  return `id, name, start_date, end_date, primary_unit, disciplines, status, notes, updated_at, target_event_id, target_event:client_events ( id, title, event_date ), season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${targets} ) ), season_phases ( ${phases} )`
+}
 
 // P0001 y 42501 son los mensajes propios de las funciones SQL; el resto se oculta.
 function rpcError(error: any, fallback: string) {
   return new Error(error && ['P0001', '42501'].includes(error.code) ? error.message : fallback)
 }
 
-async function loadSeason(db: Db, coachId: string, clientId: string, seasonId?: string) {
-  let query = db.from('season_plans').select(SEASON_SELECT).eq('coach_id', coachId).eq('client_id', clientId)
+async function loadSeason(db: Db, coachId: string, clientId: string, seasonId: string | undefined, options: SeasonOptions) {
+  let query = db.from('season_plans').select(seasonSelect(options.strength)).eq('coach_id', coachId).eq('client_id', clientId)
   query = seasonId ? query.eq('id', seasonId) : query.eq('status', 'active')
   const { data, error } = await query.maybeSingle()
   if (error) throw new Error('No se ha podido cargar la temporada.')
@@ -472,12 +504,16 @@ export function applyWeekChangesPreview(season: Row, changes: Row[]) {
 // Herramientas
 // ---------------------------------------------------------------------------
 
-export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers = defaultHelpers) {
+export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers = defaultHelpers, options: SeasonOptions = { strength: SEASON_STRENGTH_ENABLED }) {
   const run = createToolRunner(db, helpers)
+  const { measureHelp, targetsSchema, weekChange, phaseSchema } = seasonSchemas(options.strength)
+  const strengthHelp = options.strength
+    ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. Para una sola semana, get_week_progress.'
+    : ''
 
   server.registerTool('get_season_plan', {
     title: 'Ver plan de temporada',
-    description: `Temporada del cliente (la activa o la indicada): fases (con su enfoque de fuerza), tipo de cada semana (carga, descarga, test, competicion, transicion) y, por semana y disciplina, objetivo, programado y realizado, con totales a la fecha y los avisos de Planificación. ${MEASURE_HELP} En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. Para una sola semana, get_week_progress. Si no hay temporada activa devuelve season null, el historial de temporadas y los próximos eventos que pueden ser su objetivo. Usa season.updated_at como expected_updated_at para editar.`,
+    description: `Temporada del cliente (la activa o la indicada): fases${options.strength ? ' (con su enfoque de fuerza)' : ''}, tipo de cada semana (carga, descarga, test, competicion, transicion) y, por semana y disciplina, objetivo, programado y realizado, con totales a la fecha${options.strength ? ' y los avisos de Planificación' : ''}. ${measureHelp}${strengthHelp} Si no hay temporada activa devuelve season null, el historial de temporadas y los próximos eventos que pueden ser su objetivo. Usa season.updated_at como expected_updated_at para editar.`,
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -490,7 +526,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
   }, (input: Row) => run('get_season_plan', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido cargar la temporada.' },
     async ({ coachId, today, timeZone, log }) => {
       const [season, history, events] = await Promise.all([
-        loadSeason(db, coachId, input.client_id, input.season_id),
+        loadSeason(db, coachId, input.client_id, input.season_id, options),
         db.from('season_plans').select('id, name, status, start_date, end_date, updated_at')
           .eq('coach_id', coachId).eq('client_id', input.client_id).order('start_date', { ascending: false }).limit(20),
         db.from('client_events').select('id, title, event_date, event_type, priority')
@@ -507,14 +543,15 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
         }
       }
       const weekStarts = (season.season_weeks ?? []).map((week: Row) => week.week_start).sort()
-      const volume = input.include_volume ? await loadSeasonVolume(db, coachId, input.client_id, weekStarts, { timeZone, today }) : null
-      const view = buildSeasonView(season, volume, today, { from_date: input.from_date, to_date: input.to_date })
+      const volume = input.include_volume ? await loadSeasonVolume(db, coachId, input.client_id, weekStarts, { timeZone, today }, options) : null
+      const view = buildSeasonView(season, volume, today, { from_date: input.from_date, to_date: input.to_date }, options)
       log.record_id = season.id
       log.result_count = view.weeks.length
       return { client_id: input.client_id, today, ...view, seasons, upcoming_events: upcomingEvents }
     }))
 
-  server.registerTool('get_week_progress', {
+  // NXT-175: llega con la fase 1 (interruptor de la temporada con fuerza).
+  if (options.strength) server.registerTool('get_week_progress', {
     title: 'Cómo va la semana',
     description: 'Cómo va una semana (lunes a domingo) de un cliente: por disciplina, lo programado en el calendario y lo hecho y, si la semana es de su temporada, el objetivo, el % y los avisos de Planificación (descarga con el programa igual, series o RIR fuera del objetivo, semana sin programa). Cardio en sesiones, minutos y km (lo hecho junta NexTrain y Strava sin contar dos veces). Fuerza en sesiones, series y RIR: programado = series prescritas de los días del calendario (sin los quitados; en una superserie cuenta cada ejercicio) y RIR pesado por series; hecho = series registradas en la app por su fecha real, como Analítica (las de Modo Sala no cuentan) y sesiones marcadas o con series. Mismas cifras que la tarjeta de temporada de Planificación.',
     inputSchema: z.strictObject({
@@ -527,8 +564,8 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
     async ({ coachId, today, timeZone, log }) => {
       const weekStart = mondayOf(input.date ?? today)
       const [season, volume] = await Promise.all([
-        loadSeason(db, coachId, input.client_id),
-        loadSeasonVolume(db, coachId, input.client_id, [weekStart], { timeZone, today }),
+        loadSeason(db, coachId, input.client_id, undefined, options),
+        loadSeasonVolume(db, coachId, input.client_id, [weekStart], { timeZone, today }, options),
       ])
       const progress = buildWeekProgress(season, volume, weekStart, today)
       log.record_id = season?.id ?? null
@@ -541,7 +578,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
 
   server.registerTool('create_season_plan', {
     title: 'Crear plan de temporada',
-    description: `Crea la temporada de un cliente en una sola transacción: semanas desde un lunes, disciplinas, volumen base para todas las semanas, progresión por semana (week_changes: objetivos, tipo y notas) y fases por número de semana. ${MEASURE_HELP} Solo puede haber una temporada activa: si ya existe, falla salvo replace_active (que la archiva). Usa dry_run para enseñarme la temporada completa sin guardar y créala solo cuando la confirme.`,
+    description: `Crea la temporada de un cliente en una sola transacción: semanas desde un lunes, disciplinas, volumen base para todas las semanas, progresión por semana (week_changes: objetivos, tipo y notas) y fases por número de semana. ${measureHelp} Solo puede haber una temporada activa: si ya existe, falla salvo replace_active (que la archiva). Usa dry_run para enseñarme la temporada completa sin guardar y créala solo cuando la confirme.`,
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -554,7 +591,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
       notes: z.string().trim().max(2000).optional(),
       status: z.enum(['active', 'draft']).default('active').describe('La app muestra la temporada activa; draft queda guardada sin mostrarse.'),
       replace_active: z.boolean().default(false).describe('Archivar la temporada activa actual del cliente.'),
-      base_targets: targetsSchema.optional().describe(`Objetivo igual para todas las semanas. ${MEASURE_HELP}`),
+      base_targets: targetsSchema.optional().describe(`Objetivo igual para todas las semanas. ${measureHelp}`),
       week_changes: z.array(weekChange).max(60).optional().describe('Ajustes por semana sobre el volumen base: progresión, descargas, tests y competición.'),
       phases: z.array(phaseSchema).max(12).optional(),
       dry_run: z.boolean().default(false).describe('true: valida y devuelve la temporada resultante sin guardar.'),
@@ -586,7 +623,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
           })),
         }
         const withBase = applyWeekChangesPreview(preview, preview.season_weeks.map((week: Row) => ({ week_start: week.week_start, targets: base })))
-        const view = buildSeasonView(applyWeekChangesPreview(withBase, weekChanges), null, today)
+        const view = buildSeasonView(applyWeekChangesPreview(withBase, weekChanges), null, today, {}, options)
         const { data: active } = await db.from('season_plans').select('id, name').eq('coach_id', coachId).eq('client_id', input.client_id).eq('status', 'active').maybeSingle()
         return {
           saved: false, ...view,
@@ -610,7 +647,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
 
   server.registerTool('update_season_plan', {
     title: 'Editar plan de temporada',
-    description: 'Cambia nombre, notas, evento objetivo, estado (active, draft, archived), disciplinas, duración o fases de una temporada en una sola transacción. Quitar una disciplina borra sus objetivos; alargar añade semanas de carga al final y acortar borra las últimas; phases sustituye todas las fases ([] las quita); cada fase puede llevar strength_focus (hipertrofia, fuerza, potencia, pico, mantenimiento o recuperacion). Para objetivos, tipo o notas de semanas usa update_season_weeks. Lee antes get_season_plan y envía expected_updated_at. Con dry_run devuelve lo que cambiaría sin guardar.',
+    description: `Cambia nombre, notas, evento objetivo, estado (active, draft, archived), disciplinas, duración o fases de una temporada en una sola transacción. Quitar una disciplina borra sus objetivos; alargar añade semanas de carga al final y acortar borra las últimas; phases sustituye todas las fases ([] las quita)${options.strength ? '; cada fase puede llevar strength_focus (hipertrofia, fuerza, potencia, pico, mantenimiento o recuperacion)' : ''}. Para objetivos, tipo o notas de semanas usa update_season_weeks. Lee antes get_season_plan y envía expected_updated_at. Con dry_run devuelve lo que cambiaría sin guardar.`,
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -630,7 +667,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
   }, (input: Row) => run('update_season_plan', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido editar la temporada.' },
     async ({ coachId, log }) => {
       log.record_id = input.season_id
-      const season = await loadSeason(db, coachId, input.client_id, input.season_id) as Row
+      const season = await loadSeason(db, coachId, input.client_id, input.season_id, options) as Row
       if (season.updated_at !== input.expected_updated_at && new Date(season.updated_at).getTime() !== new Date(input.expected_updated_at).getTime()) {
         throw new Error('La temporada cambió; vuelve a leer get_season_plan.')
       }
@@ -673,7 +710,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
 
   server.registerTool('update_season_weeks', {
     title: 'Editar semanas de la temporada',
-    description: `Cambia objetivos, tipo (carga, descarga, test, competicion, transicion) y notas de una o varias semanas en una sola transacción: progresiones, descargas, semanas de test o de competición. ${MEASURE_HELP} En targets, omitir una disciplina la conserva y null borra su objetivo. Por ejemplo, una descarga de fuerza: { strength: { sets: 32, rir: 3 } }. Lee antes get_season_plan y envía expected_updated_at. Con dry_run devuelve las semanas resultantes (antes y después) sin guardar.`,
+    description: `Cambia objetivos, tipo (carga, descarga, test, competicion, transicion) y notas de una o varias semanas en una sola transacción: progresiones, descargas, semanas de test o de competición. ${measureHelp} En targets, omitir una disciplina la conserva y null borra su objetivo.${options.strength ? ' Por ejemplo, una descarga de fuerza: { strength: { sets: 32, rir: 3 } }.' : ''} Lee antes get_season_plan y envía expected_updated_at. Con dry_run devuelve las semanas resultantes (antes y después) sin guardar.`,
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -686,7 +723,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
   }, (input: Row) => run('update_season_weeks', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se han podido editar las semanas.' },
     async ({ coachId, today, log }) => {
       log.record_id = input.season_id
-      const season = await loadSeason(db, coachId, input.client_id, input.season_id) as Row
+      const season = await loadSeason(db, coachId, input.client_id, input.season_id, options) as Row
       if (season.updated_at !== input.expected_updated_at && new Date(season.updated_at).getTime() !== new Date(input.expected_updated_at).getTime()) {
         throw new Error('La temporada cambió; vuelve a leer get_season_plan.')
       }
@@ -697,8 +734,8 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
         const pick = (view: Row) => view.weeks.filter((week: Row) => changed.has(week.week_start))
         return {
           saved: false,
-          before: pick(buildSeasonView(season, null, today)),
-          after: pick(buildSeasonView(applyWeekChangesPreview(season, changes), null, today)),
+          before: pick(buildSeasonView(season, null, today, {}, options)),
+          after: pick(buildSeasonView(applyWeekChangesPreview(season, changes), null, today, {}, options)),
         }
       }
 

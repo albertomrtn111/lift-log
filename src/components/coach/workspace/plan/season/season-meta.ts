@@ -2,6 +2,7 @@ import { Bike, Dumbbell, Route as RouteIcon, Waves, Zap } from 'lucide-react'
 import type { ElementType } from 'react'
 import { measureFor } from '@/lib/season/volume'
 import { STRENGTH_MEASURES } from '@/lib/season/strength'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type { SeasonDiscipline, SeasonMeasure, SeasonPlan, SeasonWeekType, StrengthFocus } from '@/types/season'
 
 // Mismos colores que Progreso → Cardio (carrera teal, bici ámbar, natación
@@ -67,10 +68,10 @@ export interface SeasonColumn {
     grouped: boolean
 }
 
-/** Columnas de objetivo de la temporada: una por disciplina y tres para la fuerza */
+/** Columnas de objetivo de la temporada: una por disciplina y tres para la fuerza (con el interruptor encendido) */
 export function seasonColumns(season: Pick<SeasonPlan, 'disciplines' | 'primaryUnit'>): SeasonColumn[] {
     return season.disciplines.flatMap((discipline) => {
-        const measures: SeasonMeasure[] = discipline === 'strength'
+        const measures: SeasonMeasure[] = discipline === 'strength' && SEASON_STRENGTH_ENABLED
             ? [...STRENGTH_MEASURES]
             : [measureFor(discipline, season.primaryUnit) as SeasonMeasure]
         return measures.map((measure, index) => ({ discipline, measure, first: index === 0, grouped: measures.length > 1 }))

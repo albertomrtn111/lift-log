@@ -10,6 +10,7 @@ import {
     seasonDiscipline, seasonSessionDiscipline, seasonWeekStarts, strengthTarget, targetColumn, weekTiming,
 } from '@/lib/season/volume'
 import { MAX_TARGET_SETS, loggedSetsFromRows, strengthWeekWarnings, validRir } from '@/lib/season/strength'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type {
     SeasonDiscipline, SeasonEventOption, SeasonMeasure, SeasonOverview, SeasonPlan, SeasonPlanningWeeks, SeasonUnit,
     SeasonWeek, SeasonWeekTarget, SeasonWeekType, StrengthFocus,
@@ -51,6 +52,7 @@ type Clock = Awaited<ReturnType<typeof coachClock>>
 
 /** Las series de Modo Sala no cuentan en la temporada (por ahora): solo se avisa si el espacio lo usa. */
 async function usesStudio(supabase: Supabase, coachId: string) {
+    if (!SEASON_STRENGTH_ENABLED) return false
     const { data } = await supabase.rpc('coach_has_feature', { p_coach_id: coachId, p_feature: 'studio_mode' })
     return data === true
 }
@@ -66,11 +68,17 @@ function numberOrNull(value: unknown) {
     return value === null || value === undefined || !Number.isFinite(number) ? null : number
 }
 
+// Con el interruptor apagado no se leen las columnas de la migración de la fase 1 (puede no estar aplicada).
+const TARGET_FIELDS = SEASON_STRENGTH_ENABLED
+    ? 'discipline, target_minutes, target_km, target_sessions, target_sets, target_rir'
+    : 'discipline, target_minutes, target_km, target_sessions'
+const PHASE_FIELDS = SEASON_STRENGTH_ENABLED ? 'name, start_date, end_date, sort_order, strength_focus' : 'name, start_date, end_date, sort_order'
+
 const SEASON_SELECT = `
     id, name, start_date, end_date, primary_unit, disciplines, status, notes,
     target_event:client_events ( id, title, event_date ),
-    season_weeks ( id, week_start, week_type, notes, season_week_targets ( discipline, target_minutes, target_km, target_sessions, target_sets, target_rir ) ),
-    season_phases ( name, start_date, end_date, sort_order, strength_focus )
+    season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${TARGET_FIELDS} ) ),
+    season_phases ( ${PHASE_FIELDS} )
 `
 
 function toSeasonPlan(row: any): SeasonPlan {
@@ -131,7 +139,9 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
             .eq('is_completed', true)
             .gte('scheduled_date', from)
             .lte('scheduled_date', to),
-        supabase.from('training_programs').select('id').eq('client_id', clientId),
+        SEASON_STRENGTH_ENABLED
+            ? supabase.from('training_programs').select('id').eq('client_id', clientId)
+            : Promise.resolve({ data: [] as any[], error: null }),
         // Fuerza programada: incluye las sesiones que genera el programa activo, sin los días quitados
         getWeeklySchedule(clientId, parseLocalDate(from), parseLocalDate(to)),
     ])
@@ -143,7 +153,8 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
     if (!schedule.success) throw new Error(schedule.error || 'No se pudo leer la planificación.')
 
     const strengthItems = (schedule.data?.items || []).filter((item) => item.type === 'strength')
-    const dayIds = [...new Set(strengthItems.map((item) => item.training_day_id).filter(Boolean))]
+    // Con el interruptor apagado, la fuerza se cuenta solo en sesiones, como antes de la fase 1
+    const dayIds = SEASON_STRENGTH_ENABLED ? [...new Set(strengthItems.map((item) => item.training_day_id).filter(Boolean))] : []
     const programIds = ((programsResult.data || []) as any[]).map((program) => program.id as string)
 
     const [exercisesResult, setsResult] = await Promise.all([
@@ -155,7 +166,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
             .order('id')
             .range(rangeFrom, rangeTo)),
         // Series registradas en la app (criterio de Analítica: con fecha real). Sin Modo Sala.
-        setsTo >= from
+        SEASON_STRENGTH_ENABLED && setsTo >= from
             ? fetchAllPagesIn<any>(programIds, (ids, rangeFrom, rangeTo) => supabase
                 .from('training_exercise_sets')
                 .select('id, rir, performed_at, performed_at_estimated, training_exercises!inner(day_id, program_id)')
@@ -286,7 +297,7 @@ function buildWeeks(row: any, volume: Record<string, any>, today: string, only?:
             phaseName: phase?.name ?? null,
             phaseStrengthFocus: (phase?.strength_focus ?? null) as StrengthFocus | null,
             disciplines,
-            warnings: includesStrength && weekVolume
+            warnings: SEASON_STRENGTH_ENABLED && includesStrength && weekVolume
                 ? strengthWeekWarnings({
                     weekType: week.week_type,
                     target: strength.target ? strengthTarget(strength.target) : null,
@@ -427,6 +438,13 @@ function hasAnyTarget(columns: TargetColumns) {
     return Object.values(columns).some((value) => value !== null)
 }
 
+/** Columnas que se escriben: sin las de la fase 1 mientras el interruptor esté apagado */
+function storedColumns(columns: TargetColumns) {
+    if (SEASON_STRENGTH_ENABLED) return columns
+    const { target_sets: _sets, target_rir: _rir, ...rest } = columns
+    return rest
+}
+
 export async function createSeasonPlan(input: CreateSeasonInput): Promise<Result<{ id: string }>> {
     try {
         const data = createSeasonSchema.parse(input)
@@ -441,11 +459,11 @@ export async function createSeasonPlan(input: CreateSeasonInput): Promise<Result
                 const measure = measureFor(discipline, data.primaryUnit)
                 columns[targetColumn(measure) as keyof TargetColumns] = normalizeTargetValue(value, measure)
             }
-            if (discipline === 'strength') {
+            if (discipline === 'strength' && SEASON_STRENGTH_ENABLED) {
                 if ((data.baseStrength?.sets ?? 0) > 0) columns.target_sets = normalizeTargetValue(data.baseStrength!.sets, 'sets')
                 if (data.baseStrength?.rir != null) columns.target_rir = normalizeTargetValue(data.baseStrength.rir, 'rir')
             }
-            return hasAnyTarget(columns) ? [{ discipline, ...columns }] : []
+            return hasAnyTarget(columns) ? [{ discipline, ...storedColumns(columns) }] : []
         })
 
         const { data: plan, error } = await supabase
@@ -511,7 +529,7 @@ export type SeasonTargetChange = z.infer<typeof saveTargetsSchema>['changes'][nu
 function resolveMeasure(change: Pick<SeasonTargetChange, 'discipline' | 'measure'>, unit: SeasonUnit): SeasonMeasure {
     const base = measureFor(change.discipline, unit) as SeasonMeasure
     if (!change.measure || change.measure === base) return base
-    if (change.discipline === 'strength' && (change.measure === 'sets' || change.measure === 'rir')) return change.measure
+    if (SEASON_STRENGTH_ENABLED && change.discipline === 'strength' && (change.measure === 'sets' || change.measure === 'rir')) return change.measure
     throw new Error('Esa medida no vale para esta disciplina.')
 }
 
@@ -531,7 +549,7 @@ export async function saveSeasonWeekTargets(input: z.infer<typeof saveTargetsSch
             supabase.from('season_weeks').select('id, season_plans!inner ( primary_unit )').in('id', weekIds),
             supabase
                 .from('season_week_targets')
-                .select('season_week_id, discipline, target_minutes, target_km, target_sessions, target_sets, target_rir')
+                .select(`season_week_id, ${TARGET_FIELDS}`)
                 .in('season_week_id', weekIds),
         ])
         if (weeksError) throw new Error(weeksError.message)
@@ -565,7 +583,9 @@ export async function saveSeasonWeekTargets(input: z.infer<typeof saveTargetsSch
                 .eq('discipline', row.discipline)
             if (error) throw new Error(error.message)
         }
-        const upserts = changed.filter(hasAnyTarget)
+        const upserts = changed.filter(hasAnyTarget).map(({ season_week_id, discipline, ...columns }) => ({
+            season_week_id, discipline, ...storedColumns(columns),
+        }))
         if (upserts.length) {
             const { error } = await supabase
                 .from('season_week_targets')

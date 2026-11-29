@@ -5,6 +5,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, 
 import { cn } from '@/lib/utils'
 import { formatAmount, measureFor, percentOf, targetAmount } from '@/lib/season/volume'
 import { formatRir } from '@/lib/season/strength'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type { SeasonDiscipline, SeasonMeasure, SeasonPlan, SeasonWeek } from '@/types/season'
 import { DISCIPLINE_META, WEEK_TYPE_META, dayLabel } from './season-meta'
 
@@ -77,7 +78,7 @@ function ChartTooltip({ active, payload, disciplines, measureOf }: {
                 <tbody>
                     {disciplines.flatMap((discipline) => {
                         const cell = week.disciplines[discipline]
-                        const measures: SeasonMeasure[] = discipline === 'strength' ? ['sessions', 'sets', 'rir'] : [measureOf(discipline)]
+                        const measures: SeasonMeasure[] = discipline === 'strength' ? (SEASON_STRENGTH_ENABLED ? ['sessions', 'sets', 'rir'] : ['sessions']) : [measureOf(discipline)]
                         return measures.map((measure, index) => {
                             const target = targetAmount(cell.target, measure)
                             const show = (value: number | null | undefined) => measure === 'rir' ? formatRir(value) : formatAmount(value ?? 0, measure)
@@ -85,7 +86,7 @@ function ChartTooltip({ active, payload, disciplines, measureOf }: {
                                 <tr key={`${discipline}-${measure}`}>
                                     <td className="py-0.5 pr-2">
                                         {index === 0 && <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: DISCIPLINE_META[discipline].color }} />}
-                                        {discipline === 'strength' ? (index === 0 ? 'Fuerza · sesiones' : measure === 'sets' ? 'Series' : 'RIR') : DISCIPLINE_META[discipline].label}
+                                        {discipline === 'strength' && SEASON_STRENGTH_ENABLED ? (index === 0 ? 'Fuerza · sesiones' : measure === 'sets' ? 'Series' : 'RIR') : DISCIPLINE_META[discipline].label}
                                     </td>
                                     <td className="px-1 text-right">{target !== null ? show(target) : '—'}</td>
                                     <td className="px-1 text-right">{show(measure === 'rir' ? cell.planned.rir : cell.planned[measure])}</td>
@@ -110,7 +111,7 @@ export function SeasonVolumeChart({ season, weeks, onOpenWeek }: {
     const [filter, setFilter] = useState<Filter>(cardioDisciplines.length ? 'cardio' : season.disciplines[0])
     const [distanceView, setDistanceView] = useState(season.primaryUnit === 'distance')
     // Fuerza: series si la temporada o el programa las tienen; si no, sesiones
-    const hasSets = weeks.some((week) => (week.disciplines.strength.target?.target_sets ?? 0) > 0 || (week.disciplines.strength.planned.sets ?? 0) > 0)
+    const hasSets = SEASON_STRENGTH_ENABLED && weeks.some((week) => (week.disciplines.strength.target?.target_sets ?? 0) > 0 || (week.disciplines.strength.planned.sets ?? 0) > 0)
     const [strengthMeasure, setStrengthMeasure] = useState<StrengthChartMeasure>(hasSets ? 'sets' : 'sessions')
 
     const shown: SeasonDiscipline[] = filter === 'cardio' ? cardioDisciplines : [filter]
@@ -120,7 +121,7 @@ export function SeasonVolumeChart({ season, weeks, onOpenWeek }: {
     const measure: SeasonMeasure = isStrength ? strengthMeasure : distanceView ? 'km' : 'minutes'
     // Los objetivos solo existen en la unidad de la temporada
     const showsTargets = isStrength || unit === season.primaryUnit
-    const showsRir = isStrength && weeks.some((week) => week.disciplines.strength.target?.target_rir != null || week.disciplines.strength.done.rir != null)
+    const showsRir = SEASON_STRENGTH_ENABLED && isStrength && weeks.some((week) => week.disciplines.strength.target?.target_rir != null || week.disciplines.strength.done.rir != null)
 
     const { rows, ticks } = useMemo(() => {
         const base = weeks.map((week, index) => {
@@ -193,7 +194,7 @@ export function SeasonVolumeChart({ season, weeks, onOpenWeek }: {
                             </button>
                         ))}
                     </div>
-                    {isStrength && (
+                    {isStrength && SEASON_STRENGTH_ENABLED && (
                         <div className="flex gap-1 rounded-xl bg-muted p-1">
                             {([['sets', 'Series'], ['sessions', 'Sesiones']] as const).map(([value, label]) => (
                                 <button

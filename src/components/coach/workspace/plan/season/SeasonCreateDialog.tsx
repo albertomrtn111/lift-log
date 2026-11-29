@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { createSeasonPlan } from '@/app/(coach)/coach/workspace/season-actions'
 import { addDays, measureFor, mondayOf, parseTargetInput, weekCountBetween } from '@/lib/season/volume'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type { SeasonDiscipline, SeasonEventOption, SeasonUnit } from '@/types/season'
 import { DISCIPLINE_META, dayLabel } from './season-meta'
 
@@ -66,7 +67,8 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
     ])) as Record<SeasonDiscipline, number | null>, [base, disciplines, unit])
     const parsedSets = parseTargetInput(strengthSets, 'sets')
     const parsedRir = parseTargetInput(strengthRir, 'rir')
-    const hasStrength = disciplines.includes('strength')
+    // Series y RIR de partida, solo con el interruptor de la fase 1 encendido
+    const hasStrength = SEASON_STRENGTH_ENABLED && disciplines.includes('strength')
 
     const submit = async () => {
         setError(null)
@@ -178,7 +180,7 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
                         <Label>Disciplinas y volumen de la semana 1</Label>
                         <p className="text-xs text-muted-foreground">
                             El volumen es opcional: se copia a todas las semanas y después ajustas descargas y progresión en la rejilla.
-                            La fuerza se mide en sesiones, series y RIR.
+                            {SEASON_STRENGTH_ENABLED ? ' La fuerza se mide en sesiones, series y RIR.' : ''}
                         </p>
                         <div className="space-y-2">
                             {ALL_DISCIPLINES.map((discipline) => {
@@ -208,13 +210,13 @@ export function SeasonCreateDialog({ clientId, coachId, events, onCreated }: {
                                                     disabled={!active}
                                                     value={base[discipline] ?? ''}
                                                     onChange={(e) => setBase((current) => ({ ...current, [discipline]: e.target.value }))}
-                                                    placeholder={measure === 'minutes' ? '3:30' : measure === 'km' ? '40' : '3'}
+                                                    placeholder={measure === 'minutes' ? '3:30' : measure === 'km' ? '40' : '2'}
                                                     className={cn('pr-9 text-right tabular-nums', active && Number.isNaN(parsedBase[discipline]) && 'border-destructive')}
                                                 />
                                                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{UNIT_SUFFIX[measure]}</span>
                                             </div>
                                         </div>
-                                        {discipline === 'strength' && active && (
+                                        {discipline === 'strength' && active && SEASON_STRENGTH_ENABLED && (
                                             <div className="flex items-center justify-end gap-2">
                                                 <div className="relative w-28">
                                                     <Input
