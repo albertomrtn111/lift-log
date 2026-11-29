@@ -170,7 +170,14 @@ export async function dispatchDueReviews(): Promise<DispatchSummary> {
                 }
             }
 
-            // --- Archivar pendientes anteriores (de este schedule o sueltas) --
+            // --- Archivar pendientes anteriores ------------------------------
+            // De este schedule, sueltas (sin schedule) o de schedules pausados
+            // del atleta: ya no las va a sustituir nadie más.
+            const { data: pausedSchedules } = await admin
+                .from('client_review_schedules')
+                .select('id')
+                .eq('client_id', schedule.client_id)
+                .eq('is_active', false)
             await admin
                 .from('checkins')
                 .update({ status: 'archived' })
@@ -178,7 +185,7 @@ export async function dispatchDueReviews(): Promise<DispatchSummary> {
                 .eq('client_id', schedule.client_id)
                 .eq('type', 'checkin')
                 .eq('status', 'pending')
-                .or(supersededPendingFilter(schedule.id))
+                .or(supersededPendingFilter(schedule.id, (pausedSchedules ?? []).map(row => row.id as string)))
 
             // --- Crear el check-in ------------------------------------------
             const periodEnd = schedule.next_due_date

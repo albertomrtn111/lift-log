@@ -130,10 +130,16 @@ export async function sendReviewAction(
         .eq('type', 'checkin')
         .eq('status', 'pending')
 
-    // Con schedule: las de ESE schedule y las sueltas (sin schedule). Sin
-    // schedule: solo las sueltas. Las de otros schedules no se tocan.
+    // Con schedule: las de ESE schedule, las sueltas (sin schedule) y las de
+    // schedules pausados. Sin schedule: solo las sueltas. Las de otros schedules
+    // activos no se tocan.
     if (chosenSchedule) {
-        await archiveQuery.or(supersededPendingFilter(chosenSchedule.id))
+        const { data: pausedSchedules } = await supabase
+            .from('client_review_schedules')
+            .select('id')
+            .eq('client_id', clientId)
+            .eq('is_active', false)
+        await archiveQuery.or(supersededPendingFilter(chosenSchedule.id, (pausedSchedules ?? []).map(row => row.id as string)))
     } else {
         await archiveQuery.is('review_schedule_id', null)
     }
