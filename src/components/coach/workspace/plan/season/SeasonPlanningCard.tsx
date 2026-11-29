@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Info, SlidersHorizontal } from 'lucide-react'
 import { NO_GROUP, OTHER_GROUPS, isTargetGroup, sortGroups } from '@/lib/season/muscle-groups'
 import { cn } from '@/lib/utils'
 import { deviationStatus, formatAmount, measureFor, percentOf, targetAmount } from '@/lib/season/volume'
@@ -262,12 +262,14 @@ function StrengthBlock({ week, exercisesPerSession, studioSetsExcluded, groupOrd
     )
 }
 
-function WeekCard({ data, week, exercisesPerSession, onOpenSeason }: {
+function WeekCard({ data, week, exercisesPerSession, onOpenSeason, onAdjustWeek }: {
     data: SeasonPlanningWeeks
     week: SeasonWeek
     exercisesPerSession: number | null
     onOpenSeason?: () => void
+    onAdjustWeek?: (weekStart: string) => void
 }) {
+    const adjustments = week.disciplines.strength.adjustments ?? []
     const { season } = data
     const cardio = season.disciplines.filter((discipline) => discipline !== 'strength')
     const hasStrength = season.disciplines.includes('strength')
@@ -298,14 +300,35 @@ function WeekCard({ data, week, exercisesPerSession, onOpenSeason }: {
                     <StrengthBlock week={week} exercisesPerSession={exercisesPerSession} studioSetsExcluded={data.studioSetsExcluded} groupOrder={data.muscleGroups} />
                 )}
             </ul>
-            {week.warnings.length > 0 && (
+            {(week.warnings.length > 0 || week.athleteSeesDeload || adjustments.length > 0) && (
                 <ul className="space-y-1 border-t border-border/60 px-4 py-2">
                     {week.warnings.map((warning) => (
-                        <li key={warning.kind} className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400">
+                        <li key={warning.kind} className="flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-amber-700 dark:text-amber-400">
                             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            <span>{warning.message}</span>
+                            <span className="min-w-0 flex-1">{warning.message}</span>
+                            {/* Fase 3: el ajuste lo hace siempre el entrenador */}
+                            {onAdjustWeek && (warning.kind === 'deload' || warning.kind === 'sets' || warning.kind === 'rir') && (
+                                <button type="button" onClick={() => onAdjustWeek(week.weekStart)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                                    <SlidersHorizontal className="h-3 w-3" />Ajustar semana
+                                </button>
+                            )}
                         </li>
                     ))}
+                    {adjustments.map((adjustment) => (
+                        <li key={adjustment} className="flex items-start gap-2 text-xs text-sky-700 dark:text-sky-400">
+                            <SlidersHorizontal className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span className="min-w-0 flex-1">Semana ajustada: {adjustment}.</span>
+                            {onAdjustWeek && (
+                                <button type="button" onClick={() => onAdjustWeek(week.weekStart)} className="font-medium text-primary hover:underline">Cambiar</button>
+                            )}
+                        </li>
+                    ))}
+                    {week.athleteSeesDeload && (
+                        <li className="flex items-start gap-2 text-xs text-muted-foreground">
+                            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>El atleta verá «Semana de descarga» en Fuerza esta semana{adjustments.length ? ', con las series ajustadas' : ''}.</span>
+                        </li>
+                    )}
                 </ul>
             )}
         </div>
@@ -425,16 +448,18 @@ function MonthStrip({ data, onOpenSeason, onOpenWeek }: {
 }
 
 /** Una sola tarjeta de temporada: la semana visible o, en la vista de mes, sus semanas */
-export function SeasonPlanningCard({ data, mode, exercisesPerSession = null, onOpenSeason, onOpenWeek }: {
+export function SeasonPlanningCard({ data, mode, exercisesPerSession = null, onOpenSeason, onOpenWeek, onAdjustWeek }: {
     data: SeasonPlanningWeeks
     mode: 'week' | 'month'
     /** Ejercicios por sesión de fuerza (lo que daba «Carga de la semana») */
     exercisesPerSession?: number | null
     onOpenSeason?: () => void
     onOpenWeek: (weekStart: string) => void
+    /** Fase 3: abre «Ajustar la semana» del programa de fuerza */
+    onAdjustWeek?: (weekStart: string) => void
 }) {
     if (mode === 'month') return <MonthStrip data={data} onOpenSeason={onOpenSeason} onOpenWeek={onOpenWeek} />
     const week = data.weeks[0]
     if (!week) return null
-    return <WeekCard data={data} week={week} exercisesPerSession={exercisesPerSession} onOpenSeason={onOpenSeason} />
+    return <WeekCard data={data} week={week} exercisesPerSession={exercisesPerSession} onOpenSeason={onOpenSeason} onAdjustWeek={onAdjustWeek} />
 }

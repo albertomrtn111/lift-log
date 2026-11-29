@@ -25,6 +25,7 @@ import { SeasonGrid } from './SeasonGrid'
 import { SeasonVolumeChart } from './SeasonVolumeChart'
 import { SeasonBands } from './SeasonBands'
 import { SeasonBlockDialog, type BlockDraft } from './SeasonBlockDialog'
+import { StrengthWeekAdjustDialog } from './StrengthWeekAdjustDialog'
 
 function applyChanges(overview: SeasonOverview, changes: SeasonTargetChange[]): SeasonOverview {
     const unit = overview.season.primaryUnit
@@ -73,6 +74,8 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
     const [groupMode, setGroupMode] = useState(false)
     const [addedGroups, setAddedGroups] = useState<string[]>([])
     const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null)
+    // Fase 3: semana del programa que se está ajustando (lunes)
+    const [adjustWeekStart, setAdjustWeekStart] = useState<string | null>(null)
 
     // Grupos de la vista «Por grupo»: los que tienen objetivo en alguna semana y los añadidos
     const shownGroups = useMemo(() => {
@@ -239,6 +242,13 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
                         showPrograms={season.disciplines.includes('strength')}
                         onEditBlock={(phase, fromWeek, toWeek) => setBlockDraft({ phase, fromWeek, toWeek })}
                     />
+                    <StrengthWeekAdjustDialog
+                        clientId={clientId}
+                        coachId={coachId}
+                        weekStart={adjustWeekStart}
+                        onClose={() => setAdjustWeekStart(null)}
+                        onChanged={load}
+                    />
                     <SeasonBlockDialog
                         coachId={coachId}
                         season={season}
@@ -312,6 +322,7 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
                     onTargetsChange={handleTargetsChange}
                     onWeekTypeChange={handleWeekTypeChange}
                     onOpenWeek={openWeek}
+                    onAdjustWeek={SEASON_STRENGTH_ENABLED ? (week) => setAdjustWeekStart(week.weekStart) : undefined}
                 />
             </div>
         </div>

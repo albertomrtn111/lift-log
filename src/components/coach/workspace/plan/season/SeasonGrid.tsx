@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CalendarDays, Copy, MoreHorizontal, Percent } from 'lucide-react'
+import { CalendarDays, Copy, MoreHorizontal, Percent, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -101,9 +101,13 @@ function CellReading({ week, discipline, measure }: { week: SeasonWeek; discipli
         ? `${missing} sesión(es) hechas sin duración ni distancia`
         : estimated ? `${estimated} serie(s) con la fecha estimada (antes del 24-10-2026)` : 'Realizado'
 
+    const adjustments = isStrength && measure === 'sessions' ? cell.adjustments ?? [] : []
     return (
         <div className="mt-1 space-y-0.5 text-[11px] leading-tight">
             <p className={cn('truncate', plannedClass)} title="Programado en el calendario">{plannedText}</p>
+            {adjustments.length > 0 && (
+                <p className="truncate text-sky-700 dark:text-sky-400" title={adjustments.join('\n')}>Ajustada</p>
+            )}
             {week.timing !== 'future' && (
                 <p
                     className={cn('truncate', week.timing === 'current' || (measure === 'rir' && done === null) ? 'text-muted-foreground' : DEVIATION_TEXT[doneStatus])}
@@ -143,9 +147,11 @@ function groupSum(week: SeasonWeek) {
     return Object.values(week.muscleTargets).reduce((sum, value) => sum + value, 0)
 }
 
-export function SeasonGrid({ season, weeks, groups, onTargetsChange, onWeekTypeChange, onOpenWeek }: {
+export function SeasonGrid({ season, weeks, groups, onTargetsChange, onWeekTypeChange, onOpenWeek, onAdjustWeek }: {
     season: SeasonPlan
     weeks: SeasonWeek[]
+    /** Fase 3: abre «Ajustar la semana» del programa de fuerza */
+    onAdjustWeek?: (week: SeasonWeek) => void
     /** Vista «Por grupo» (fase 2): grupos musculares que se enseñan en lugar de sesiones y RIR */
     groups?: string[]
     onTargetsChange: (changes: SeasonTargetChange[]) => void
@@ -334,6 +340,11 @@ export function SeasonGrid({ season, weeks, groups, onTargetsChange, onWeekTypeC
                                         <DropdownMenuItem onClick={() => onOpenWeek(week)}>
                                             <CalendarDays className="mr-2 h-4 w-4" />Abrir en Planificación
                                         </DropdownMenuItem>
+                                        {onAdjustWeek && hasStrength && (
+                                            <DropdownMenuItem onClick={() => onAdjustWeek(week)}>
+                                                <SlidersHorizontal className="mr-2 h-4 w-4" />Ajustar el programa esta semana…
+                                            </DropdownMenuItem>
+                                        )}
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem disabled={index === weeks.length - 1} onClick={() => copyToNext(index, false)}>
                                             <Copy className="mr-2 h-4 w-4" />Copiar a la semana siguiente

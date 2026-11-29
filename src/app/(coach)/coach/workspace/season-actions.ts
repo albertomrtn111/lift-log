@@ -11,6 +11,7 @@ import {
 } from '@/lib/season/volume'
 import { MAX_TARGET_SETS, loggedSetsFromRows, strengthWeekWarnings, validRir } from '@/lib/season/strength'
 import { MAX_GROUP_SETS, VOLUME_MUSCLE_GROUPS, catalogGroupOf, groupResolver } from '@/lib/season/muscle-groups'
+import { adjustExercise, adjustmentFor, adjustmentIndex, describeAdjustment } from '@/lib/training/week-adjustments'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type {
     SeasonDiscipline, SeasonEventOption, SeasonMeasure, SeasonOverview, SeasonPhase, SeasonPhaseType, SeasonPlan,
@@ -124,7 +125,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
     // Lo hecho solo existe hasta hoy: las semanas futuras no leen series.
     const setsTo = clock.today < to ? clock.today : to
 
-    const [cardioResult, stravaResult, strengthDoneResult, programsResult, groupsResult, schedule] = await Promise.all([
+    const [cardioResult, stravaResult, strengthDoneResult, programsResult, groupsResult, adjustmentsResult, schedule] = await Promise.all([
         supabase
             .from('cardio_sessions')
             .select('id, scheduled_date, activity_type, training_type, structure, planned_structure, target_distance_km, target_duration_min, is_completed, actual_distance_km, actual_duration_min, source_provider, strava_activity_id')
@@ -151,6 +152,10 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
         SEASON_STRENGTH_ENABLED
             ? supabase.from('muscle_groups').select('name, legacy_key, counts_for_volume').order('sort_order')
             : Promise.resolve({ data: [] as any[], error: null }),
+        // Fase 3: ajustes de semana del programa (lo programado sale ya ajustado)
+        SEASON_STRENGTH_ENABLED
+            ? supabase.from('strength_week_adjustments').select('program_id, week_index, sets_mode, sets_value, rir_delta, note').eq('client_id', clientId)
+            : Promise.resolve({ data: [] as any[], error: null }),
         // Fuerza programada: incluye las sesiones que genera el programa activo, sin los días quitados
         getWeeklySchedule(clientId, parseLocalDate(from), parseLocalDate(to)),
     ])
@@ -160,6 +165,8 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
     if (strengthDoneResult.error) throw new Error(strengthDoneResult.error.message)
     if (programsResult.error) throw new Error(programsResult.error.message)
     if (groupsResult.error) throw new Error(groupsResult.error.message)
+    if (adjustmentsResult.error) throw new Error(adjustmentsResult.error.message)
+    const adjustments = adjustmentIndex((adjustmentsResult.data || []) as any[])
     const resolveGroup = groupResolver((groupsResult.data || []) as any[])
     const groupOf = (exercise: any) => resolveGroup({ catalog_group: catalogGroupOf(exercise), muscle_group: exercise?.muscle_group })
     if (!schedule.success) throw new Error(schedule.error || 'No se pudo leer la planificación.')
@@ -234,12 +241,19 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
             matchedSessionId: activity.matched_planned_session_id,
         }))
 
-    const plannedStrength = strengthItems.map((item) => ({
-        date: item.date,
-        dayId: item.training_day_id,
-        programName: item.training_programs?.name ?? null,
-        exercises: (exercisesByDay.get(item.training_day_id) || []).map((exercise) => ({ sets: exercise.sets, rir: exercise.rir, group: groupOf(exercise) })),
-    }))
+    const plannedStrength = strengthItems.map((item) => {
+        const adjustment = adjustmentFor(adjustments, item.training_program_id, item.week_index)
+        return {
+            date: item.date,
+            dayId: item.training_day_id,
+            programName: item.training_programs?.name ?? null,
+            adjustment: adjustment ? describeAdjustment(adjustment) : null,
+            exercises: (exercisesByDay.get(item.training_day_id) || []).map((exercise) => ({
+                ...adjustExercise(exercise, adjustment),
+                group: groupOf(exercise),
+            })),
+        }
+    })
 
     return aggregateSeasonVolume({
         weekStarts,
@@ -316,7 +330,7 @@ function buildWeeks(row: any, volume: Record<string, any>, today: string, only?:
                 done: value?.done ?? empty,
                 doneMissingData: value?.doneMissingData ?? 0,
                 ...(discipline === 'strength'
-                    ? { doneEstimated: value?.doneEstimated ?? 0, programNames: value?.programNames ?? [], groups: value?.groups ?? {} }
+                    ? { doneEstimated: value?.doneEstimated ?? 0, programNames: value?.programNames ?? [], groups: value?.groups ?? {}, adjustments: value?.adjustments ?? [] }
                     : {}),
             }]
         })) as SeasonWeek['disciplines']
@@ -333,6 +347,7 @@ function buildWeeks(row: any, volume: Record<string, any>, today: string, only?:
             phaseName: phase?.name ?? null,
             phaseStrengthFocus: (phase?.strength_focus ?? null) as StrengthFocus | null,
             disciplines,
+            athleteSeesDeload: SEASON_STRENGTH_ENABLED && includesStrength && week.week_type === 'descarga' && strength.planned.sessions > 0,
             muscleTargets: Object.fromEntries(((week.season_week_muscle_targets || []) as any[])
                 .map((target) => [target.muscle_group as string, Number(target.target_sets)])),
             warnings: SEASON_STRENGTH_ENABLED && includesStrength && weekVolume

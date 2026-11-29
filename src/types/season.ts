@@ -62,6 +62,8 @@ export interface SeasonWeekDiscipline {
     programNames?: string[]
     /** Solo fuerza (fase 2): series por grupo, con «Sin grupo» y «Otros grupos» aparte */
     groups?: Record<string, SeasonGroupVolume>
+    /** Solo fuerza (fase 3): ajustes del programa esa semana, ya aplicados a lo programado */
+    adjustments?: string[]
 }
 
 export interface SeasonWarning {
@@ -84,6 +86,8 @@ export interface SeasonWeek {
     muscleTargets: Record<string, number>
     /** Avisos de Planificación (como mucho dos) */
     warnings: SeasonWarning[]
+    /** Fase 3: semana de descarga con fuerza programada, así que el atleta verá «Semana de descarga» */
+    athleteSeesDeload: boolean
 }
 
 export interface SeasonPlan {
