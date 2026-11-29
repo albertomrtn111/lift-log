@@ -104,6 +104,10 @@ import { loadExerciseCatalog } from '@/lib/training/exercise-catalog-client'
 import { catalogGroupToMuscleGroup, type CatalogExercise } from '@/lib/training/exercise-catalog'
 import { resolveStrengthStructure } from '@/lib/training/strength-catalog'
 import { cn } from '@/lib/utils'
+import { exerciseForWeek } from '@/lib/training/week-planning'
+import { DayWeekNote, ProgramWeekPanel, ProgramWeekSelector, type PlanWeek } from './program-weeks/ProgramWeekPanel'
+import { ExerciseWeekFields } from './program-weeks/ExerciseWeekFields'
+import { useProgramWeekPlan, type ProgramWeekPlan } from './program-weeks/useProgramWeekPlan'
 
 interface TrainingProgramWizardProps {
     programId: string | null
@@ -977,6 +981,11 @@ function StepProgramTable({
     const { toast } = useToast()
     const [isReorderingExercises, setIsReorderingExercises] = useState(false)
     const [libraryOpen, setLibraryOpen] = useState(false)
+    // Planificar por semanas (NXT-196): null = la plantilla de todas las semanas
+    const [planWeek, setPlanWeek] = useState<PlanWeek>(null)
+    const weekPlan = useProgramWeekPlan(programId)
+    const totalWeeks = Math.max(1, Number(program?.weeks) || 4)
+    useEffect(() => { if (planWeek !== null && planWeek > totalWeeks) setPlanWeek(null) }, [planWeek, totalWeeks])
     const { exercises: catalog, loading: catalogLoading, error: catalogError } = useExerciseCatalog()
     const exerciseSensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -1009,7 +1018,12 @@ function StepProgramTable({
         }
     }
 
-    const dayBlocks = buildExerciseBlocks(activeDayExercises)
+    // En una semana, los bloques (rondas de las superseries) van con las series de esa semana
+    const blockExercises = planWeek === null
+        ? activeDayExercises
+        : activeDayExercises.map(exercise => ({ ...exercise, sets: exerciseForWeek(exercise, planWeek, weekPlan.plan).sets ?? exercise.sets }))
+    const templateById = new Map(activeDayExercises.map(exercise => [exercise.id, exercise]))
+    const dayBlocks = buildExerciseBlocks(blockExercises)
     const supersetCount = dayBlocks.filter(block => block.isSuperset).length
 
     /** Aplica al editor el estado del día que devuelve el servidor (orden, bloques, descanso, series). */
@@ -1075,11 +1089,18 @@ function StepProgramTable({
     }
 
     const activeDay = days.find(day => day.id === activeDayId)
-    const daySets = activeDayExercises.reduce((sum, exercise) => sum + (Number(exercise.sets) || 0), 0)
+    const daySets = blockExercises.reduce((sum, exercise) => sum + (Number(exercise.sets) || 0), 0)
+    const weekMode = planWeek !== null
 
     return (
         <div className="space-y-4">
-            {/* Días: los valores se aplican a todas las semanas (la app del atleta lee los datos base del ejercicio) */}
+            {/* Plantilla (todas las semanas) o una semana concreta (NXT-196) */}
+            {totalWeeks > 1 || weekPlan.loaded ? (
+                <ProgramWeekSelector totalWeeks={totalWeeks} week={planWeek} plan={weekPlan.plan} onChange={setPlanWeek} />
+            ) : null}
+            {planWeek !== null && <ProgramWeekPanel week={planWeek} totalWeeks={totalWeeks} weekPlan={weekPlan} />}
+
+            {/* Días: en la plantilla, los valores valen para todas las semanas */}
             <div className="space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Día de entrenamiento</p>
                 {days.length === 0 ? (
@@ -1116,20 +1137,29 @@ function StepProgramTable({
                         <div className="min-w-0">
                             <h5 className="truncate font-semibold leading-tight">{activeDay?.name ?? 'Ejercicios'}</h5>
                             <p className="text-xs text-muted-foreground">
-                                {activeDayExercises.length} ejercicios{supersetCount > 0 ? ` · ${supersetCount} ${supersetCount === 1 ? 'superserie' : 'superseries'}` : ''}{daySets > 0 ? ` · ${daySets} series` : ''} · igual en todas las semanas
+                                {activeDayExercises.length} ejercicios{supersetCount > 0 ? ` · ${supersetCount} ${supersetCount === 1 ? 'superserie' : 'superseries'}` : ''}{daySets > 0 ? ` · ${daySets} series` : ''}{weekMode ? ` · solo la semana ${planWeek}` : ' · igual en todas las semanas'}
                             </p>
                         </div>
                         <Button
                             size="sm"
                             onClick={openLibrary}
                             className="shrink-0 gap-1.5 rounded-full"
-                            disabled={!activeDayId}
+                            disabled={!activeDayId || weekMode}
+                            title={weekMode ? 'Para añadir ejercicios, vuelve a la plantilla' : undefined}
                         >
                             <Plus className="h-4 w-4" />
                             Añadir
                         </Button>
                     </div>
 
+                    {weekMode && activeDayId && activeDay && (
+                        <DayWeekNote week={planWeek!} dayId={activeDayId} dayName={activeDay.name ?? 'este día'} weekPlan={weekPlan} />
+                    )}
+                    {weekMode && activeDayExercises.length > 0 && (
+                        <p className="border-b border-border/60 bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+                            Deja un campo vacío para usar lo de la plantilla. Para añadir, quitar o reordenar ejercicios, vuelve a «Plantilla».
+                        </p>
+                    )}
                     {activeDayExercises.length > 0 ? (
                         <div>
                             {dayBlocks.map((block, blockIndex) => {
@@ -1179,10 +1209,11 @@ function StepProgramTable({
                                                 () => removeFromSupersetAction(activeDayId!, ex.id),
                                                 'No se pudo sacar de la superserie',
                                             )}
-                                            dragDisabled={isReorderingExercises}
+                                            dragDisabled={isReorderingExercises || weekMode}
                                             catalog={catalog}
                                             catalogLoading={catalogLoading}
                                             catalogError={catalogError}
+                                            week={weekMode ? { week: planWeek!, plan: weekPlan, template: templateById.get(ex.id) ?? ex } : null}
                                         />
                                     )
                                 }
@@ -1191,7 +1222,7 @@ function StepProgramTable({
                                         {block.isSuperset ? (
                                             <SupersetGroup
                                                 block={block}
-                                                dragDisabled={isReorderingExercises}
+                                                dragDisabled={isReorderingExercises || weekMode}
                                                 canMoveUp={blockIndex > 0}
                                                 canMoveDown={blockIndex < dayBlocks.length - 1}
                                                 onSeparate={() => runDayAction(
@@ -1216,7 +1247,7 @@ function StepProgramTable({
                                             <LinkDivider
                                                 upperLabel={block.letter}
                                                 lowerLabel={nextBlock.letter}
-                                                disabled={!canLink || isReorderingExercises}
+                                                disabled={!canLink || isReorderingExercises || weekMode}
                                                 onLink={() => linkExercises(upper.id, lower!.id)}
                                             />
                                         )}
@@ -1270,6 +1301,7 @@ function ExerciseRow({
     catalog,
     catalogLoading,
     catalogError,
+    week = null,
 }: {
     exercise: any,
     /** Letra del ejercicio en el día: A, B, C1, C2… */
@@ -1288,6 +1320,8 @@ function ExerciseRow({
     catalog: CatalogExercise[],
     catalogLoading: boolean,
     catalogError: string | null,
+    /** Editando una semana concreta (NXT-196): solo series, reps, RIR y nota de esa semana */
+    week?: { week: number, plan: ProgramWeekPlan, template: any } | null,
 }) {
     const { toast } = useToast()
     const {
@@ -1423,6 +1457,7 @@ function ExerciseRow({
                         legacyName={exercise.exercise_name}
                         loading={catalogLoading}
                         error={catalogError}
+                        disabled={Boolean(week)}
                         className="border-transparent bg-transparent px-2 text-[15px] shadow-none hover:border-border/70"
                         onSelect={selected => updateExerciseFields({
                             catalog_exercise_id: selected.id,
@@ -1433,7 +1468,7 @@ function ExerciseRow({
                 </div>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-full" disabled={isProcessing} aria-label="Más acciones">
+                        <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-full" disabled={isProcessing || Boolean(week)} aria-label="Más acciones">
                             {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
                         </Button>
                     </DropdownMenuTrigger>
@@ -1487,6 +1522,9 @@ function ExerciseRow({
                 </DropdownMenu>
             </div>
 
+            {week ? (
+                <ExerciseWeekFields exercise={week.template} week={week.week} weekPlan={week.plan} restLabel={restLabel} />
+            ) : (
             <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2 sm:pl-[3.25rem] sm:grid-cols-[5rem_7rem_5rem_8rem_minmax(0,1fr)]">
                 <label className="min-w-0 space-y-1">
                     <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Series</span>
@@ -1548,6 +1586,7 @@ function ExerciseRow({
                     />
                 </label>
             </div>
+            )}
 
             <AlertDialog open={!!confirmDelete} onOpenChange={open => { if (!open && !isProcessing) setConfirmDelete(null) }}>
                 <AlertDialogContent className="max-w-md rounded-2xl">

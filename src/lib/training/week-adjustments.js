@@ -13,7 +13,7 @@
 // MCP. Puro, para node --test.
 
 /** @typedef {'same' | 'percent' | 'delta'} AdjustmentSetsMode */
-/** @typedef {{ setsMode: AdjustmentSetsMode, setsValue: number | null, rirDelta: number, note?: string | null }} WeekAdjustment */
+/** @typedef {{ setsMode: AdjustmentSetsMode, setsValue: number | null, rirDelta: number, note?: string | null, isDeload?: boolean }} WeekAdjustment */
 
 export const MIN_PERCENT = 10
 export const MAX_PERCENT = 300
@@ -34,6 +34,8 @@ export function adjustmentFromRow(row) {
     setsValue: finite(row.sets_value),
     rirDelta: finite(row.rir_delta) ?? 0,
     note: row.note ?? null,
+    // Descarga marcada por el entrenador (NXT-196); solo si la fila la trae
+    ...(row.is_deload !== undefined && row.is_deload !== null ? { isDeload: Boolean(row.is_deload) } : {}),
   }
 }
 
@@ -44,6 +46,7 @@ export function adjustmentToRow(adjustment) {
     sets_value: adjustment.setsMode === 'same' ? null : adjustment.setsValue,
     rir_delta: adjustment.rirDelta,
     note: adjustment.note?.trim() || null,
+    ...(adjustment.isDeload !== undefined ? { is_deload: Boolean(adjustment.isDeload) } : {}),
   }
 }
 

@@ -11,8 +11,8 @@ import { createToolRunner, type Db, defaultHelpers, idempotentWriteAnnotations, 
 // con fuerza). Mismas reglas que la web (src/lib/training/week-adjustments.js):
 // series al X % o ±N por ejercicio y RIR +N; se redondea, nunca baja de 1 serie
 // y en una superserie se aplica igual a cada ejercicio. Lo ya registrado por el
-// atleta no cambia. Solo se registra con el interruptor de la temporada con
-// fuerza encendido (registerSeasonTools).
+// atleta no cambia. Se registra siempre desde registerSeasonTools (NXT-196: el
+// ajuste funciona sin temporada; is_deload hace que el atleta vea «Semana de descarga»).
 
 type Server = any
 
@@ -104,7 +104,7 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
 
   server.registerTool('adjust_strength_week', {
     title: 'Ajustar una semana del programa de fuerza',
-    description: 'Ajusta una semana del programa de fuerza (descarga o progresión): las series de todos sus ejercicios al X % (sets.mode percent) o sumando/restando N por ejercicio (delta), y el RIR sumando rir_delta, con una nota. Se redondea, nunca baja de 1 serie y en una superserie se aplica igual a cada ejercicio. El programa, las demás semanas y lo ya registrado por el atleta no cambian; el atleta ve las series ajustadas y, si la temporada marca descarga, el aviso «Semana de descarga». Úsalo solo cuando el entrenador lo pida: enséñale antes el resultado con dry_run true. Sustituye el ajuste que hubiera; se quita con remove_strength_week_adjustment.',
+    description: 'Ajusta una semana del programa de fuerza (descarga o progresión): las series de todos sus ejercicios al X % (sets.mode percent) o sumando/restando N por ejercicio (delta), y el RIR sumando rir_delta, con una nota. Se redondea, nunca baja de 1 serie y en una superserie se aplica igual a cada ejercicio. El programa, las demás semanas y lo ya registrado por el atleta no cambian; el atleta ve las series ajustadas y, con is_deload true o si la temporada marca descarga, el aviso «Semana de descarga». Para notas de la semana o cambios de un ejercicio concreto, plan_strength_week. Úsalo solo cuando el entrenador lo pida: enséñale antes el resultado con dry_run true. Sustituye el ajuste que hubiera; se quita con remove_strength_week_adjustment.',
     inputSchema: z.strictObject({
       ...target,
       sets: z.strictObject({
@@ -113,6 +113,7 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
       }),
       rir_delta: z.number().min(-5).max(5).default(0).describe('RIR que se suma (en medios, por ejemplo 1 o 0.5).'),
       note: z.string().trim().max(300).optional().describe('Nota para el entrenador; el atleta no la ve.'),
+      is_deload: z.boolean().optional().describe('true: es una descarga y el atleta ve «Semana de descarga». Si no se indica, se queda como estaba.'),
       dry_run: z.boolean().default(false).describe('true: devuelve el antes y el después sin guardar.'),
     }).refine(oneOfWeekOrDate, weekOrDateMessage),
     annotations: idempotentWriteAnnotations,
@@ -123,6 +124,7 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
         setsValue: input.sets.mode === 'same' ? null : input.sets.value ?? null,
         rirDelta: input.rir_delta ?? 0,
         note: input.note ?? null,
+        ...(input.is_deload !== undefined ? { isDeload: input.is_deload } : {}),
       }
       const problem = adjustmentError(adjustment as any)
       if (problem) throw new Error(problem)

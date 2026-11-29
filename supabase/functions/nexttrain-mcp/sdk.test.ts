@@ -13,6 +13,7 @@ import { registerCoachProfileTools } from './coach-profile.ts'
 import { registerScheduleTools } from './schedule.ts'
 import { registerSeasonTools } from './season.ts'
 import { registerStrengthSkipTools } from './strength-skips.ts'
+import { registerStrengthWeekTools } from './strength-weeks.ts'
 import { jsonResult, type ToolHelpers, toolError } from './shared.ts'
 
 // Comprueba con el SDK real lo que las demás pruebas simulan: los esquemas se publican
@@ -51,6 +52,7 @@ function server() {
   // Con la fase 1 encendida, para que get_week_progress también publique su esquema de salida
   registerSeasonTools(instance, db, helpers, { strength: true })
   registerStrengthSkipTools(instance, db, helpers)
+  registerStrengthWeekTools(instance, db, helpers)
   registerPrompts(instance)
   return instance
 }

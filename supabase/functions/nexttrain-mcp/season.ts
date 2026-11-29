@@ -599,8 +599,9 @@ export function applyWeekChangesPreview(season: Row, changes: Row[]) {
 export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers = defaultHelpers, options: SeasonOptions = { strength: SEASON_STRENGTH_ENABLED }) {
   const run = createToolRunner(db, helpers)
   const { measureHelp, targetsSchema, weekChange, phaseSchema } = seasonSchemas(options.strength)
-  // Fase 3: ajustar una semana del programa (adjust_strength_week, remove_strength_week_adjustment)
-  if (options.strength) registerStrengthAdjustmentTools(server, db, helpers)
+  // Ajustar una semana del programa (adjust_strength_week, remove_strength_week_adjustment). Desde
+  // NXT-196 funciona sin temporada: se registra siempre (el aviso de descarga de la temporada, no).
+  registerStrengthAdjustmentTools(server, db, helpers)
   const strengthHelp = options.strength
     ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. strength.muscle_groups da por grupo muscular el objetivo, lo programado, lo hecho y los días de la semana con el grupo (solo el grupo principal de cada ejercicio; sin_grupo y otros_grupos cuentan en el total pero no por grupo). Para una sola semana, get_week_progress.'
     : ''

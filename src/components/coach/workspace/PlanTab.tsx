@@ -57,6 +57,7 @@ import { getAITrainingWizardConfig } from '@/lib/training/ai-training-flow'
 import { FirstPlanChooser } from '@/components/coach/onboarding/FirstPlanChooser'
 import { usePlanStartIntent, type PlanStartIntent } from '@/components/coach/onboarding/plan-start'
 import { fetchAllPagesIn } from '@/lib/supabase/fetch-all-pages'
+import { getProgramWeekPlan } from '@/app/(coach)/coach/workspace/strength-week-planning-actions'
 
 function getDerivedProgramWeek(effectiveFrom: string | null | undefined, totalWeeks: number) {
     if (!effectiveFrom || totalWeeks <= 1) return 1
@@ -274,6 +275,8 @@ function EntrenoSubtab({
     const [pendingAIName, setPendingAIName] = useState<string | null>(null)
     const [programSummaryDetail, setProgramSummaryDetail] = useState<ProgramDetail | null>(null)
     const [summaryWeek, setSummaryWeek] = useState(1)
+    // Sube al cerrar el editor: el resumen se relee con lo cambiado (ejercicios y semanas)
+    const [summaryVersion, setSummaryVersion] = useState(0)
     const [existingExercises, setExistingExercises] = useState<Array<{
         dayName: string; exerciseName: string; sets?: number | null
         reps?: string | null; rir?: string | null; restSeconds?: number | null; notes?: string | null
@@ -315,6 +318,14 @@ function EntrenoSubtab({
             }
             setProgramSummaryDetail(detail)
 
+            // Planificación por semanas (NXT-196): se carga aparte para no retrasar la vista
+            void getProgramWeekPlan(activeProgram.id).then(result => {
+                if (!result.success) return
+                setProgramSummaryDetail(current => current && current.days === detail.days
+                    ? { ...current, weekPlan: result.data }
+                    : current)
+            })
+
             // Lo que el atleta ha registrado: se carga después para no retrasar la vista
             const exerciseIds = exs.map((exercise: any) => exercise.id)
             if (exerciseIds.length > 0) {
@@ -329,15 +340,15 @@ function EntrenoSubtab({
                 )
                     .then(({ data: loggedSets }) => {
                         if (!loggedSets?.length) return
-                        setProgramSummaryDetail(current => current === detail
-                            ? { ...detail, loggedSets: loggedSets as ProgramDetail['loggedSets'] }
+                        setProgramSummaryDetail(current => current && current.days === detail.days
+                            ? { ...current, loggedSets: loggedSets as ProgramDetail['loggedSets'] }
                             : current)
                     })
             }
             setSummaryWeek(getDerivedProgramWeek(activeProgram.effective_from, activeProgram.total_weeks))
         })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeProgram?.id])
+    }, [activeProgram?.id, summaryVersion])
 
     const clampedSummaryWeek = Math.min(Math.max(summaryWeek, 1), Math.max(activeProgram?.total_weeks || 1, 1))
 
@@ -581,6 +592,7 @@ function EntrenoSubtab({
                         setWizardConfig({ isOpen: false, programId: null, step: 1 })
                         setPendingAIStructure(null)
                         setPendingAIName(null)
+                        setSummaryVersion(version => version + 1)
                         onRefresh()
                     }}
                 />

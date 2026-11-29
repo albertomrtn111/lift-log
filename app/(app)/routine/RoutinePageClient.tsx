@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { WeekSelector } from '@/components/routine/WeekSelector'
 import { DayTabs } from '@/components/routine/DayTabs'
@@ -9,7 +9,7 @@ import { MobileExerciseCards } from '@/components/routine/MobileExerciseCards'
 import { TrainingCell, TrainingProgram, TrainingDay, TrainingColumn, TrainingExercise, ExerciseSet } from '@/types/training'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { CalendarX2, Dumbbell, Feather } from 'lucide-react'
+import { CalendarX2, Dumbbell, Feather, MessageSquareText } from 'lucide-react'
 import { autoMarkStrengthDayComplete } from '@/data/client-schedule'
 import { programDayDate } from '@/lib/training/strength-week-skips'
 import { isAthleteNotesColumn } from '@/lib/training/exercise-notes'
@@ -18,7 +18,15 @@ import { ClientEmptyState } from '@/components/ui/client-empty-state'
 import { PendingSaveBanner } from '@/components/routine/PendingSaveBanner'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
 import { useStrengthSaveQueue, type StrengthMarkDay } from '@/hooks/useStrengthSaveQueue'
-import { adjustExercise } from '@/lib/training/week-adjustments'
+import {
+    athleteExerciseNotes,
+    buildWeekPlan,
+    dayNote,
+    exerciseForWeek,
+    isDeloadWeek as isCoachDeloadWeek,
+    weekAdjustment as planWeekAdjustment,
+    weekNote,
+} from '@/lib/training/week-planning'
 
 interface RoutinePageClientProps {
     clientId: string
@@ -107,19 +115,29 @@ export default function RoutinePageClient({
         if (visibleDayId && visibleDayId !== selectedDayId) setSelectedDayId(visibleDayId)
     }, [visibleDayId, selectedDayId, weekDayIds])
 
-    // Temporada con fuerza (fase 3): semana de descarga y ajuste del coach. Solo
-    // llegan con el interruptor encendido; sin ellos, la pantalla es la de siempre.
-    const weekAdjustment = program.weekAdjustments?.find(adjustment => adjustment.week === selectedWeek) ?? null
-    const isDeloadWeek = Boolean(program.deloadWeeks?.includes(selectedWeek))
+    // Planificación por semanas del coach (NXT-192, NXT-196): descarga, notas y
+    // cambios por ejercicio de la semana elegida. Sin nada, la plantilla de siempre.
+    const weekPlan = useMemo(() => buildWeekPlan({
+        adjustments: program.weekAdjustments,
+        notes: program.weekNotes,
+        overrides: program.weekOverrides,
+    }), [program.weekAdjustments, program.weekNotes, program.weekOverrides])
+    const weekAdjustment = planWeekAdjustment(weekPlan, selectedWeek)
+    // Descarga marcada por el coach o, con la temporada encendida, la de la temporada
+    const isDeloadWeek = isCoachDeloadWeek(weekPlan, selectedWeek) || Boolean(program.deloadWeeks?.includes(selectedWeek))
+    const selectedWeekNote = weekNote(weekPlan, selectedWeek)
+    const selectedDayNote = visibleDayId ? dayNote(weekPlan, selectedWeek, visibleDayId) : null
     const dayExercises = (weekDays.length > 0 ? exercises.filter(e => e.dayId === visibleDayId) : []).map(exercise => {
-        if (!weekAdjustment) return exercise
-        // Lo prescrito de esta semana, con el ajuste; lo ya registrado no cambia
-        const adjusted = adjustExercise(exercise, weekAdjustment)
+        const week = exerciseForWeek(exercise, selectedWeek, weekPlan)
+        if (!week.adjusted && !week.overridden) return exercise
+        // Lo prescrito de esta semana; lo ya registrado no cambia
         return {
             ...exercise,
-            sets: adjusted.sets ?? exercise.sets,
+            sets: week.sets ?? exercise.sets,
+            reps: week.reps ?? exercise.reps,
             // Mismo formato que llega de la base de datos (con punto), para que las tablas lo lean igual
-            rir: adjusted.rir !== null ? String(adjusted.rir) : exercise.rir,
+            rir: week.rir !== null ? String(week.rir) : exercise.rir,
+            notes: athleteExerciseNotes(exercise.notes, week.note) ?? undefined,
         }
     })
 
@@ -282,6 +300,20 @@ export default function RoutinePageClient({
                                     ? 'Tu coach ha bajado la carga de esta semana: las series y el RIR que ves ya están ajustados.'
                                     : 'Esta semana toca bajar la carga para recuperar.'}
                             </p>
+                        </div>
+                    </div>
+                )}
+                {(selectedWeekNote || selectedDayNote) && weekDays.length > 0 && (
+                    <div className="mx-4 mb-3 flex items-start gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3">
+                        <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                        <div className="min-w-0 space-y-1.5">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Tu coach para esta semana</p>
+                            {selectedWeekNote && <p className="whitespace-pre-line text-sm text-foreground">{selectedWeekNote}</p>}
+                            {selectedDayNote && (
+                                <p className="whitespace-pre-line text-sm text-foreground">
+                                    <span className="font-semibold">{selectedDay?.name ?? 'Hoy'}: </span>{selectedDayNote}
+                                </p>
+                            )}
                         </div>
                     </div>
                 )}

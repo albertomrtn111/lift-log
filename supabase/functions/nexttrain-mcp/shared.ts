@@ -208,6 +208,9 @@ const PLAN_CHANGE_TOOLS: Record<string, 'training' | 'diet' | 'macros' | 'cardio
   update_strength_program_days: 'training',
   skip_strength_day_week: 'training',
   restore_strength_day_week: 'training',
+  plan_strength_week: 'training',
+  adjust_strength_week: 'training',
+  remove_strength_week_adjustment: 'training',
   create_diet_plan: 'diet',
   update_diet_plan: 'diet',
   create_macro_plan: 'macros',
@@ -226,6 +229,8 @@ function changedPlanId(log: Record<string, unknown>, result: unknown): string | 
 export async function queuePlanChangeNotice(db: Db, tool: string, coachId: string, clientId: string | null | undefined, log: Record<string, unknown>, result: unknown) {
   const kind = PLAN_CHANGE_TOOLS[tool]
   if (!kind || !clientId) return
+  // Una vista previa (dry_run) o una herramienta que no guardó nada no avisa al atleta
+  if ((result as Row | null)?.saved === false) return
   try {
     const { error } = await db.from('notification_outbox').insert({
       coach_id: coachId, client_id: clientId, kind, plan_id: changedPlanId(log, result), source: 'mcp',

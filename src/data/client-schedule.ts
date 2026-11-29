@@ -16,6 +16,7 @@ import { getCoachTimeZone } from '@/data/workspace-time-zone'
 import { fetchAllPagesIn } from '@/lib/supabase/fetch-all-pages'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import { adjustmentFromRow } from '@/lib/training/week-adjustments'
+import { overrideFromRow } from '@/lib/training/week-planning'
 
 // ------------------------------------------------------------------
 // Types
@@ -605,10 +606,15 @@ export async function getActiveClientProgram(clientId: string, programId?: strin
 
     // Días que el coach quitó en una semana: la pantalla Fuerza no los muestra esa semana.
     const skipRows = await loadStrengthSkips(supabase, clientId, [program.id])
-    // Fase 3 de la temporada: ajustes de semana y semanas de descarga (con el interruptor encendido)
-    const seasonWeeks = SEASON_STRENGTH_ENABLED
-        ? await loadAthleteSeasonWeeks(supabase, clientId, program.id, program.effective_from, program.weeks || 4)
-        : null
+    // Planificación por semanas (NXT-196): descarga, notas y cambios por ejercicio de
+    // cada semana. Las semanas de descarga de la temporada, solo con su interruptor.
+    const [weekPlan, deloadWeeks] = await Promise.all([
+        loadAthleteWeekPlan(supabase, program.id),
+        SEASON_STRENGTH_ENABLED
+            ? loadAthleteSeasonDeloadWeeks(supabase, program.effective_from, program.weeks || 4)
+            : Promise.resolve(null),
+    ])
+    const seasonWeeks = { ...weekPlan, ...(deloadWeeks ? { deloadWeeks } : {}) }
 
     return {
         program: {
@@ -784,38 +790,47 @@ export async function saveTrainingCell(
 }
 
 /**
- * Fase 3 de la temporada con fuerza (NXT-192): lo único que el atleta sabe de
- * su temporada es qué semanas son de descarga (athlete_deload_weeks), y ve el
- * ajuste de semana que le haya puesto su coach. Nunca la temporada, la fase ni
- * los objetivos. Si algo falla, la pantalla Fuerza se ve como siempre.
+ * Planificación por semanas del programa (NXT-192 y NXT-196): el ajuste de
+ * semana de su coach (sin la nota del entrenador: athlete_week_adjustments), las
+ * notas de la semana o de un día y los cambios de un ejercicio solo esa semana.
+ * Si algo falla, la pantalla Fuerza se ve con la plantilla, como siempre.
  */
-async function loadAthleteSeasonWeeks(
+async function loadAthleteWeekPlan(
     supabase: Awaited<ReturnType<typeof createClient>>,
-    clientId: string,
     programId: string,
+) {
+    const [adjustmentsResult, notesResult, overridesResult] = await Promise.all([
+        supabase.rpc('athlete_week_adjustments', { p_program_id: programId }),
+        supabase.from('strength_week_notes').select('week_index, day_id, note').eq('program_id', programId),
+        supabase.from('strength_exercise_week_overrides').select('exercise_id, week_index, sets, reps, rir, note').eq('program_id', programId),
+    ])
+    if (adjustmentsResult.error) console.error('[getActiveClientProgram] Adjustments Error:', adjustmentsResult.error)
+    if (notesResult.error) console.error('[getActiveClientProgram] Week notes Error:', notesResult.error)
+    if (overridesResult.error) console.error('[getActiveClientProgram] Week overrides Error:', overridesResult.error)
+    return {
+        weekAdjustments: ((adjustmentsResult.data as unknown as any[] | null) || []).map((row) => ({ week: row.week_index as number, ...adjustmentFromRow(row)! })),
+        weekNotes: ((notesResult.data || []) as any[]).map((row) => ({ week: row.week_index as number, dayId: (row.day_id as string | null) ?? null, note: row.note as string })),
+        weekOverrides: ((overridesResult.data || []) as any[]).map((row) => overrideFromRow(row)!),
+    }
+}
+
+/**
+ * Fase 3 de la temporada con fuerza (NXT-192): lo único que el atleta sabe de
+ * su temporada es qué semanas son de descarga (athlete_deload_weeks). Nunca la
+ * temporada, la fase ni los objetivos.
+ */
+async function loadAthleteSeasonDeloadWeeks(
+    supabase: Awaited<ReturnType<typeof createClient>>,
     effectiveFrom: string | null,
     totalWeeks: number,
 ) {
-    const [adjustmentsResult, deloadResult] = await Promise.all([
-        // Sin la nota del ajuste: es del entrenador (el atleta no tiene acceso a la tabla)
-        supabase.rpc('athlete_week_adjustments', { p_program_id: programId }),
-        effectiveFrom
-            ? supabase.rpc('athlete_deload_weeks', {
-                p_from: programDayDate(effectiveFrom, 1, 1),
-                p_to: programDayDate(effectiveFrom, totalWeeks, 7),
-            })
-            : Promise.resolve({ data: [] as string[], error: null }),
-    ])
-    if (adjustmentsResult.error) console.error('[getActiveClientProgram] Adjustments Error:', adjustmentsResult.error)
+    if (!effectiveFrom) return []
+    const deloadResult = await supabase.rpc('athlete_deload_weeks', {
+        p_from: programDayDate(effectiveFrom, 1, 1),
+        p_to: programDayDate(effectiveFrom, totalWeeks, 7),
+    })
     if (deloadResult.error) console.error('[getActiveClientProgram] Deload weeks Error:', deloadResult.error)
-
     const deloadMondays = new Set(((deloadResult.data as unknown as string[] | null) || []).map((day) => String(day).slice(0, 10)))
-    const deloadWeeks = effectiveFrom
-        ? Array.from({ length: totalWeeks }, (_, index) => index + 1)
-            .filter((week) => deloadMondays.has(programDayDate(effectiveFrom, week, 1) ?? ''))
-        : []
-    return {
-        weekAdjustments: ((adjustmentsResult.data as unknown as any[] | null) || []).map((row) => ({ week: row.week_index as number, ...adjustmentFromRow(row)! })),
-        deloadWeeks,
-    }
+    return Array.from({ length: totalWeeks }, (_, index) => index + 1)
+        .filter((week) => deloadMondays.has(programDayDate(effectiveFrom, week, 1) ?? ''))
 }

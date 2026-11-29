@@ -10,8 +10,12 @@ export interface TrainingProgram {
   effectiveTo?: string;
   /** Días que el coach quitó en una semana concreta (no se muestran esa semana) */
   skippedDays?: { dayId: string; week: number }[];
-  /** Fase 3 de la temporada: ajuste del coach en una semana (series y RIR de todos los ejercicios) */
-  weekAdjustments?: { week: number; setsMode: 'same' | 'percent' | 'delta'; setsValue: number | null; rirDelta: number }[];
+  /** Ajuste del coach en una semana (series y RIR de todos los ejercicios); isDeload = «Semana de descarga» (NXT-192, NXT-196) */
+  weekAdjustments?: { week: number; setsMode: 'same' | 'percent' | 'delta'; setsValue: number | null; rirDelta: number; isDeload?: boolean }[];
+  /** Notas del coach para el atleta: de la semana (dayId vacío) o de un día de esa semana (NXT-196) */
+  weekNotes?: { week: number; dayId: string | null; note: string }[];
+  /** Series, reps, RIR o nota de un ejercicio solo en una semana (NXT-196) */
+  weekOverrides?: { exerciseId: string; week: number; sets: number | null; reps: string | null; rir: number | null; note: string | null }[];
   /** Fase 3 de la temporada: semanas del programa que la temporada marca como descarga */
   deloadWeeks?: number[];
 }

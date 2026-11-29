@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { requireActiveCoachId } from '@/lib/auth/require-coach'
 import { assertCoachHasAI } from '@/lib/ai/access'
 import { loadStrengthSkips } from '@/lib/training/strength-week-skips-data'
+import { loadProgramWeekPlans } from '@/lib/training/week-planning-data'
+import { buildWeekPlan, exerciseForWeek } from '@/lib/training/week-planning'
 import {
     analyzeTrainingProgress,
     type TrainingProgressAIAnalysis,
@@ -42,6 +44,8 @@ export interface ProgressExercise {
     prescribedSets: number | null
     prescribedReps: string | null
     prescribedRir: number | null
+    /** Semanas en que el coach cambió lo prescrito (descarga o cambio del ejercicio, NXT-196) */
+    prescribedByWeek?: Record<number, { sets: number | null; reps: string | null; rir: number | null }>
     /** Letra en el día: A, B, C1, C2… */
     blockLabel?: string
     /** Nombres de los otros ejercicios de su superserie (vacío si va suelto) */
@@ -269,6 +273,19 @@ export async function getTrainingProgressData(
         // Use program totalWeeks if no sets exist
         if (maxWeek === 0) maxWeek = program.totalWeeks || 1
 
+        // Lo prescrito de cada semana con la planificación por semanas del coach (NXT-196)
+        const weekPlan = buildWeekPlan((await loadProgramWeekPlans(supabase, [programId])).get(programId))
+        const prescribedByWeekOf = (exercise: any) => {
+            const byWeek: NonNullable<ProgressExercise['prescribedByWeek']> = {}
+            for (let week = 1; week <= Math.max(program.totalWeeks || 1, maxWeek); week++) {
+                const values = exerciseForWeek(exercise, week, weekPlan)
+                if (values.changed.sets || values.changed.reps || values.changed.rir) {
+                    byWeek[week] = { sets: values.sets, reps: values.reps, rir: values.rir }
+                }
+            }
+            return Object.keys(byWeek).length > 0 ? byWeek : undefined
+        }
+
         // 6. Build day → exercise tree
         const exercisesByDay = new Map<string, ProgressExercise[]>()
         for (const e of (exercisesRaw || [])) {
@@ -282,6 +299,7 @@ export async function getTrainingProgressData(
                 prescribedSets: e.sets,
                 prescribedReps: e.reps,
                 prescribedRir: e.rir != null ? Number(e.rir) : null,
+                prescribedByWeek: prescribedByWeekOf(e),
                 setsByWeek: setsMap.get(e.id) || {},
             })
         }
