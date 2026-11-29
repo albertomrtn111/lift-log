@@ -18,6 +18,7 @@ import { supersetInfoById } from '../../../src/lib/training/supersets.js'
 import { supersetOutput } from './strength-blocks.ts'
 import { cardioListItem } from './cardio-plan.js'
 import { CARDIO_PLAN_SELECT } from '../../../src/lib/cardio/plan-model.js'
+import { dropStalePendingSessions } from '../../../src/lib/training/strength-stale-sessions.js'
 
 type Server = any
 
@@ -69,7 +70,10 @@ type StrengthScheduleInput = {
  * - Un día que el coach quitó en esa semana del programa sale con skipped_by_coach
  *   (salvo una sesión ya completada): el atleta no lo ve y no es un fallo.
  */
-export function buildStrengthSchedule({ activePrograms, programs, sessions, startDate, endDate, skips = [] }: StrengthScheduleInput) {
+export function buildStrengthSchedule({ activePrograms, programs, sessions: allSessions, startDate, endDate, skips = [] }: StrengthScheduleInput) {
+  // Las pendientes de un programa ya archivado no cuentan (días «extra» o duplicados al
+  // cambiar de programa); las hechas sí, como historial.
+  const sessions = dropStalePendingSessions(allSessions, new Map(programs.map((program) => [program.id, program.status])))
   const skipped = new Map(skips.map((row) => [`${row.program_id}:${row.day_id}:${row.week_index}`, row]))
   const skipOf = (programId: string | null | undefined, dayId: string, week: number | null) =>
     programId && week ? skipped.get(`${programId}:${dayId}:${week}`) ?? null : null

@@ -126,7 +126,7 @@ function fixture() {
     training_programs: [activeProgram, archivedProgram],
     scheduled_strength_sessions: [
       { id: 's-moved', coach_id: coach, client_id: client, program_id: activeId, day_id: 'day-b', scheduled_date: '2026-10-17', is_completed: true },
-      { id: 's-old', coach_id: coach, client_id: client, program_id: archivedId, day_id: 'day-old', scheduled_date: '2026-10-13', is_completed: false },
+      { id: 's-old', coach_id: coach, client_id: client, program_id: archivedId, day_id: 'day-old', scheduled_date: '2026-10-13', is_completed: true },
       { id: 's-foreign', coach_id: coach, client_id: otherClient, program_id: 'program-foreign', day_id: 'day-x', scheduled_date: '2026-10-16', is_completed: false },
     ],
     cardio_sessions: [{ id: 'cardio-1', coach_id: coach, client_id: client, scheduled_date: '2026-10-14', name: 'Rodaje', is_completed: false,
@@ -204,7 +204,7 @@ Deno.test('list_client_schedule reads scheduled sessions for the whole weeks of 
   ])
 })
 
-Deno.test('sessions from archived programs are shown like in the app and keep their status', async () => {
+Deno.test('completed sessions from archived programs are shown like in the app and keep their status', async () => {
   const { run } = fixture()
   const { data } = await run({ client_id: client, start_date: '2026-10-12', end_date: '2026-10-13' })
   const items = strength(data.items)
@@ -232,4 +232,19 @@ Deno.test('list_client_schedule validates the range before touching the database
   const result = await run({ client_id: client, start_date: '2026-10-18', end_date: '2026-10-12' })
   assert.match(result.error, /rango/)
   assert.equal(queries.length, 0)
+})
+
+Deno.test('a pending session of an archived program is not shown; a completed one is', () => {
+  // Al cambiar de programa quedan sesiones movidas del anterior con fecha futura.
+  const items = buildStrengthSchedule({
+    activePrograms: [activeProgram], programs: [activeProgram, archivedProgram],
+    sessions: [
+      { id: 's-stale', program_id: archivedId, day_id: 'day-old', scheduled_date: '2026-10-16', is_completed: false },
+      { id: 's-history', program_id: archivedId, day_id: 'day-old', scheduled_date: '2026-10-13', is_completed: true },
+    ],
+    startDate: '2026-10-12', endDate: '2026-10-18',
+  })
+  const ids = items.map((item) => item.session_id).filter(Boolean)
+  assert.deepEqual(ids, ['s-history'])
+  assert.deepEqual(items.filter((item) => !item.session_id).map((item) => item.day_id), ['day-a', 'day-b'])
 })
