@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils'
 import { memo, useState } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -21,7 +21,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import type { CardioPlanItem, CardioSection, CardioSessionView } from '@/types/cardio-plan'
-import { FieldErrors, SmallLabel, inputClass, linkButtonClass, textareaClass, useEditorEnv } from './editor-ui'
+import { AddPill, FieldErrors, SmallLabel, inputClass, textareaClass, useEditorEnv } from './editor-ui'
 import { StepRow } from './StepRow'
 import { RepeatCard } from './RepeatCard'
 
@@ -29,6 +29,8 @@ import { RepeatCard } from './RepeatCard'
 // con sus pasos y repeticiones, y los botones para añadir.
 
 const SECTION_TITLES: Record<string, string> = { warmup: 'Calentamiento', main: 'Parte principal', cooldown: 'Vuelta a la calma' }
+// Punto de color de cada bloque, con los colores de intensidad de la vista del atleta
+const SECTION_DOT: Record<string, string> = { warmup: 'bg-[#38bdf8]', main: 'bg-[#0058d8] dark:bg-[#3d8cff]', cooldown: 'bg-[#10b981] dark:bg-[#34d399]' }
 
 function repeatDepth(item: CardioPlanItem): number {
     if (item.type !== 'repeat') return 0
@@ -54,7 +56,7 @@ export function ItemList({ items, ownerId, sectionKind, depth, expandedId, error
     const inRepeat = depth > 0
     const wrapAllowed = parentFormat !== 'emom' && parentFormat !== 'amrap'
     return (
-        <ul className={depth > 0 ? 'mt-2 space-y-1 border-l border-border/80 pl-2' : 'space-y-1.5'} data-owner={ownerId}>
+        <ul className={depth > 0 ? 'mt-3 space-y-2' : 'space-y-2'} data-owner={ownerId}>
             {items.map((item, index) => {
                 const canWrap = wrapAllowed && depth + 1 + repeatDepth(item) <= 2
                 return item.type === 'repeat' ? (
@@ -107,8 +109,9 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
     const askRemove = () => (section.items.length ? setConfirmRemove(true) : remove())
     const patch = (value: Record<string, unknown>) => dispatch({ type: 'section', id: section.id, patch: value })
     return (
-        <section id={domId(section.id)} tabIndex={-1} className="space-y-2 outline-none" aria-label={title}>
-            <div className="flex min-h-10 items-center gap-2 border-b border-border/70 pb-1">
+        <section id={domId(section.id)} tabIndex={-1} className="space-y-2.5 outline-none" aria-label={title}>
+            <div className="flex min-h-9 items-center gap-2.5">
+                <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', SECTION_DOT[section.kind] ?? SECTION_DOT.main)} />
                 {renaming ? (
                     <input
                         autoFocus
@@ -121,9 +124,9 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
                         onKeyDown={event => { if (event.key === 'Enter') setRenaming(false) }}
                     />
                 ) : (
-                    <h3 className="min-w-0 truncate font-mono text-[11.5px] font-semibold uppercase tracking-[0.1em]">{title}</h3>
+                    <h4 className="min-w-0 truncate text-[12.5px] font-bold uppercase tracking-[0.07em] text-foreground/85">{title}</h4>
                 )}
-                {totalText && <span className="ml-auto shrink-0 text-[13px] tabular-nums text-muted-foreground">{totalText}</span>}
+                {totalText && <span className="ml-auto shrink-0 rounded-full bg-secondary/80 px-2 py-0.5 text-[12px] font-medium tabular-nums text-muted-foreground">{totalText}</span>}
                 <div className={totalText ? '' : 'ml-auto'}>
                     <DropdownMenu>
                         <DropdownMenuTrigger
@@ -173,20 +176,10 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
                 />
             )}
             <ItemList items={section.items} ownerId={section.id} sectionKind={section.kind} depth={0} expandedId={expandedId} errorsById={errorsById} />
-            <div className="flex flex-wrap gap-x-3">
-                <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addStep', ownerId: section.id, stepType: 'active' })}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden />Añadir paso
-                </button>
-                {section.kind === 'main' && (
-                    <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addRepeat', ownerId: section.id })}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden />Repetición
-                    </button>
-                )}
-                {sport === 'hybrid' && (
-                    <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addStep', ownerId: section.id, stepType: 'station' })}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden />Estación
-                    </button>
-                )}
+            <div className="flex flex-wrap gap-2 pt-0.5">
+                <AddPill onClick={() => dispatch({ type: 'addStep', ownerId: section.id, stepType: 'active' })}>Paso</AddPill>
+                {section.kind === 'main' && <AddPill onClick={() => dispatch({ type: 'addRepeat', ownerId: section.id })}>Repetición</AddPill>}
+                {sport === 'hybrid' && <AddPill onClick={() => dispatch({ type: 'addStep', ownerId: section.id, stepType: 'station' })}>Estación</AddPill>}
             </div>
         </section>
     )
@@ -206,17 +199,18 @@ export function StepList({ sections, view, expandedId, errorsById }: {
 
     if (!sections.length) {
         return (
-            <div className="space-y-3 rounded-2xl border border-dashed border-border p-4">
-                <p className="text-sm text-muted-foreground">Elige arriba el tipo de sesión para empezar con un esqueleto, o añade el primer paso.</p>
-                <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addSection', kind: 'main' })}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden />Añadir paso
-                </button>
+            <div className="rounded-xl border border-dashed border-border bg-secondary/30 px-5 py-8 text-center">
+                <p className="text-sm font-semibold text-foreground">Todavía no hay pasos</p>
+                <p className="mx-auto mt-1 max-w-sm text-[13px] text-muted-foreground">Elige un tipo de sesión para empezar con un esqueleto, o añade el primer paso.</p>
+                <div className="mt-4 flex justify-center">
+                    <AddPill onClick={() => dispatch({ type: 'addSection', kind: 'main' })}>Añadir paso</AddPill>
+                </div>
             </div>
         )
     }
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-6">
             {sections.map(section => (
                 <SectionBlock
                     key={section.id}
@@ -228,23 +222,11 @@ export function StepList({ sections, view, expandedId, errorsById }: {
                     errorsById={errorsById}
                 />
             ))}
-            <div className="space-y-1">
-                <SmallLabel>Añadir bloque</SmallLabel>
-                <div className="flex flex-wrap gap-x-3">
-                    {!hasWarmup && (
-                        <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addSection', kind: 'warmup' })}>
-                            <Plus className="h-3.5 w-3.5" aria-hidden />Calentamiento
-                        </button>
-                    )}
-                    <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addSection', kind: 'main' })}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden />Otro bloque
-                    </button>
-                    {!hasCooldown && (
-                        <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addSection', kind: 'cooldown' })}>
-                            <Plus className="h-3.5 w-3.5" aria-hidden />Vuelta a la calma
-                        </button>
-                    )}
-                </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
+                <SmallLabel className="mr-1">Añadir bloque</SmallLabel>
+                {!hasWarmup && <AddPill onClick={() => dispatch({ type: 'addSection', kind: 'warmup' })}>Calentamiento</AddPill>}
+                <AddPill onClick={() => dispatch({ type: 'addSection', kind: 'main' })}>Otro bloque</AddPill>
+                {!hasCooldown && <AddPill onClick={() => dispatch({ type: 'addSection', kind: 'cooldown' })}>Vuelta a la calma</AddPill>}
             </div>
         </div>
     )

@@ -142,6 +142,18 @@ try {
         assert.equal(card.athlete.line, card.coach.line, `${id}: totales distintos (coach «${card.coach.line}», atleta «${card.athlete.line}»)`)
         assert.equal(card.athlete.tone, card.coach.tone, `${id}: color distinto`)
       }
+      // En la semana estrecha la etiqueta ocupa el ancho de la tarjeta y como mucho dos líneas
+      // (antes compartía fila con el icono y el menú y se partía letra a letra).
+      const narrow = await page.evaluate(() => [...document.querySelectorAll('[data-narrow]')].map(holder => {
+        const labelEl = holder.querySelector('[data-card-label]')
+        const box = labelEl.getBoundingClientRect()
+        const lineHeight = parseFloat(getComputedStyle(labelEl).lineHeight)
+        return { id: holder.dataset.narrow, width: box.width, lines: Math.round(box.height / lineHeight) }
+      }))
+      for (const { id, width, lines } of narrow) {
+        assert.ok(width >= 60, `${label} ${id}: la etiqueta solo tiene ${Math.round(width)} px de ancho`)
+        assert.ok(lines <= 2, `${label} ${id}: la etiqueta ocupa ${lines} líneas`)
+      }
       if (theme === 'light' && size === 'movil') {
         // Cada deporte se ve como tal, también las sesiones de Strava
         assert.equal(cards['texto:strava-bici-vacia'].coach.label, 'Bici')
@@ -159,6 +171,7 @@ try {
       await page.screenshot({ path: path.join(shots, `calendario-${size}-${theme}.png`), fullPage: true })
       // Recorte de la semana del coach a tamaño real
       await page.locator('section[aria-label="Semana del coach"]').screenshot({ path: path.join(shots, `semana-coach-${size}-${theme}.png`) })
+      await page.locator('section[aria-label="Semana estrecha"]').screenshot({ path: path.join(shots, `semana-estrecha-${size}-${theme}.png`) })
       await page.close()
     }
   }

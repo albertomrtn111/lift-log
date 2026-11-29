@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useId, useState } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { MoreHorizontal, Repeat2 } from 'lucide-react'
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -13,7 +13,7 @@ import { formatClock, formatDuration, parseDecimal } from '@/lib/cardio/plan-for
 import { repeatFooter } from '@/lib/cardio/session-view'
 import type { CardioRepeat } from '@/types/cardio-plan'
 import { cn } from '@/lib/utils'
-import { Chip, FieldErrors, clockInputProps, inputClass, linkButtonClass, textareaClass, useEditorEnv, useFieldText } from './editor-ui'
+import { AddPill, Chip, FieldErrors, clockInputProps, inputClass, textareaClass, useEditorEnv, useFieldText } from './editor-ui'
 import { parseTimeInput } from './DurationInput'
 import { ItemList } from './StepList'
 
@@ -62,7 +62,7 @@ function TimesInput({ value, onChange, describedBy, label }: { value?: number; o
             autoComplete="off"
             aria-label={label}
             aria-describedby={describedBy}
-            className={cn(inputClass, 'w-16 text-center font-semibold')}
+            className={cn(inputClass, 'h-10 w-14 text-center text-[15px] font-bold lg:h-9')}
             value={field.text}
             onChange={event => { field.setText(event.target.value); onChange(parseDecimal(event.target.value) ?? undefined) }}
             onBlur={field.onBlur}
@@ -72,7 +72,8 @@ function TimesInput({ value, onChange, describedBy, label }: { value?: number; o
 
 function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, expandedId, errors, errorsById }: RepeatCardProps) {
     const { dispatch, sport, domId } = useEditorEnv()
-    const [showNote, setShowNote] = useState(Boolean(repeat.notes || repeat.title))
+    const [showNote, setShowNote] = useState(Boolean(repeat.notes))
+    const [showTitle, setShowTitle] = useState(Boolean(repeat.title))
     const format = repeat.format ?? 'rounds'
     const nodeId = domId(repeat.id)
     const errorId = `${nodeId}-error`
@@ -101,7 +102,11 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
         <li
             id={nodeId}
             tabIndex={-1}
-            className={cn('rounded-2xl border bg-secondary/40 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', depth > 0 && 'bg-background', hasError ? 'border-destructive/60' : 'border-border')}
+            className={cn(
+                'rounded-2xl border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring lg:p-3.5',
+                depth > 0 ? 'bg-background' : 'bg-[hsl(var(--primary-fill,var(--primary))/0.035)] dark:bg-secondary/40',
+                hasError ? 'border-destructive/60' : 'border-[hsl(var(--primary-fill,var(--primary))/0.22)] dark:border-border',
+            )}
             aria-label={`Repetición ${index + 1}`}
         >
             <div className="flex flex-wrap items-center gap-2">
@@ -128,6 +133,9 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
                     </>
                 ) : (
                     <>
+                        <span aria-hidden className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[hsl(var(--primary-fill,var(--primary)))] text-white">
+                            <Repeat2 className="h-4 w-4" />
+                        </span>
                         <span className="text-sm font-semibold">{format === 'emom' ? 'EMOM ·' : 'Repetir'}</span>
                         <TimesInput label="Veces" value={repeat.times} describedBy={hasError ? errorId : undefined} onChange={value => patch({ times: value })} />
                         <span className="text-sm font-semibold">{format === 'emom' ? 'rondas' : format === 'for_time' ? 'rondas por tiempo' : nested ? 'series' : 'veces'}</span>
@@ -142,6 +150,7 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
                             <MoreHorizontal className="h-4 w-4" aria-hidden />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56">
+                            {!showTitle && <DropdownMenuItem onSelect={() => setShowTitle(true)}>Ponerle nombre</DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => dispatch({ type: 'duplicate', id: repeat.id })}>Duplicar</DropdownMenuItem>
                             {canWrap && <DropdownMenuItem onSelect={() => dispatch({ type: 'wrap', id: repeat.id })}>Meter en otra repetición</DropdownMenuItem>}
                             <DropdownMenuItem disabled={index === 0} onSelect={() => dispatch({ type: 'move', id: repeat.id, delta: -1 })}>Subir</DropdownMenuItem>
@@ -200,19 +209,21 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
                 emomInterval={format === 'emom' && !roundScope ? repeat.interval_s ?? null : null}
             />
 
-            {footer && !endsInRecovery && <p className="mt-1 text-[13px] text-muted-foreground">{footer}</p>}
+            {footer && !endsInRecovery && <p className="mt-2 text-[12.5px] text-muted-foreground">{footer}</p>}
 
+            {showTitle && (
+                <input
+                    className={cn(inputClass, 'mt-3')}
+                    value={repeat.title ?? ''}
+                    placeholder="Nombre de la repetición: Serie A"
+                    aria-label="Nombre de la repetición"
+                    onChange={event => patch({ title: event.target.value || undefined })}
+                />
+            )}
             {showNote ? (
-                <div className="mt-2 grid gap-2">
-                    <input
-                        className={inputClass}
-                        value={repeat.title ?? ''}
-                        placeholder="Nombre (opcional): Serie A"
-                        aria-label="Nombre de la repetición"
-                        onChange={event => patch({ title: event.target.value || undefined })}
-                    />
+                <div className="mt-3 grid gap-2">
                     <textarea
-                        className={textareaClass}
+                        className={cn(textareaClass, "min-h-[60px]")}
                         value={repeat.notes ?? ''}
                         maxLength={800}
                         placeholder="Nota de la repetición (se ve debajo, en gris)"
@@ -222,20 +233,10 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
                 </div>
             ) : null}
 
-            <div className="mt-1 flex flex-wrap gap-x-3">
-                <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addStep', ownerId: repeat.id, stepType: sport === 'hybrid' ? 'station' : 'active' })}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden />Paso dentro
-                </button>
-                {canNest && (
-                    <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'addRepeat', ownerId: repeat.id })}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden />Repetición dentro
-                    </button>
-                )}
-                {!showNote && (
-                    <button type="button" className={linkButtonClass} onClick={() => setShowNote(true)}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden />Nota
-                    </button>
-                )}
+            <div className="mt-3 flex flex-wrap gap-2">
+                <AddPill onClick={() => dispatch({ type: 'addStep', ownerId: repeat.id, stepType: sport === 'hybrid' ? 'station' : 'active' })}>Paso dentro</AddPill>
+                {canNest && <AddPill onClick={() => dispatch({ type: 'addRepeat', ownerId: repeat.id })}>Repetición dentro</AddPill>}
+                {!showNote && <AddPill onClick={() => setShowNote(true)}>Nota</AddPill>}
             </div>
         </li>
     )

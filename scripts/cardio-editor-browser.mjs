@@ -281,7 +281,7 @@ try {
         const free = await editor(page).getByLabel('Entrenamiento').inputValue()
         assert.match(free, /6 veces:/)
         await shot(page, `texto-${tag}`)
-        await editor(page).getByRole('button', { name: 'Por pasos (tipo Garmin)' }).click()
+        await editor(page).getByRole('button', { name: 'Por pasos', exact: true }).click()
         await settle(page)
         assert.equal(await editor(page).getByText('Texto que tenías (no se guarda)').count(), 1)
         assert.equal(await editor(page).getByLabel('Nombre').inputValue(), 'Series 6 × 1 km')

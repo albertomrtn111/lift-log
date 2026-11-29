@@ -1229,15 +1229,12 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
     return (
         <Card className={cn('group relative cursor-pointer overflow-hidden border border-border/70 bg-card shadow-sm transition-colors hover:border-border', sportToneClass(STRENGTH_CATEGORY.tone))}>
             <span className="nt-sport-fill absolute inset-y-0 left-0 w-1" aria-hidden />
-            <CardContent className="p-3 pl-4">
-                <div className="mb-1.5 flex items-start justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="nt-sport-tile flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
-                            <Dumbbell className="h-3.5 w-3.5" />
-                        </span>
-                        <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Fuerza</span>
+            <CardContent className="p-2.5 pl-3.5 sm:p-3 sm:pl-4">
+                <div className="mb-1 flex items-center justify-between gap-1">
+                    <span className="nt-sport-tile flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+                        <Dumbbell className="h-3.5 w-3.5" />
                     </span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1">
                         {(item as any).is_completed && <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1282,7 +1279,8 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
                         <GripVertical className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-40" />
                     </div>
                 </div>
-                <h4 className="line-clamp-2 text-sm font-bold leading-snug text-foreground">
+                <p className="mb-0.5 text-[10px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted-foreground">Fuerza</p>
+                <h4 className="line-clamp-2 hyphens-auto break-words text-sm font-bold leading-snug text-foreground" lang="es">
                     {(item as any).training_days?.name || 'Sesión de fuerza'}
                 </h4>
             </CardContent>
