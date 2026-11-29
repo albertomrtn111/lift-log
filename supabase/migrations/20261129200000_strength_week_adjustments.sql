@@ -14,6 +14,9 @@
 --
 -- 2. athlete_deload_weeks(): el atleta solo puede saber qué semanas de su
 --    temporada activa son de descarga (decisión 9). Nada más de la temporada.
+--
+-- 3. athlete_week_adjustments(): el atleta lee sus ajustes sin la nota, que es
+--    del entrenador. No tiene acceso directo a la tabla.
 
 create table if not exists public.strength_week_adjustments (
     id uuid primary key default gen_random_uuid(),
@@ -67,16 +70,9 @@ create policy strength_week_adjustments_team_all on public.strength_week_adjustm
         )
     );
 
--- Atleta: solo lee los suyos, para ver las series ajustadas. No puede crearlos ni quitarlos.
+-- Atleta: sin acceso a la tabla (la nota es del entrenador). Lee sus ajustes con
+-- athlete_week_adjustments(), que no devuelve la nota.
 drop policy if exists strength_week_adjustments_client_select on public.strength_week_adjustments;
-create policy strength_week_adjustments_client_select on public.strength_week_adjustments
-    for select to authenticated
-    using (exists (
-        select 1 from public.clients c
-        where c.id = strength_week_adjustments.client_id
-          and (c.user_id = auth.uid() or c.auth_user_id = auth.uid())
-          and c.status = 'active'
-    ));
 
 revoke all on public.strength_week_adjustments from anon;
 grant select, insert, update, delete on public.strength_week_adjustments to authenticated;
@@ -106,3 +102,23 @@ $function$;
 
 revoke all on function public.athlete_deload_weeks(date, date) from public, anon;
 grant execute on function public.athlete_deload_weeks(date, date) to authenticated;
+
+-- Ajustes de semana de un programa del atleta conectado, sin la nota del entrenador.
+create or replace function public.athlete_week_adjustments(p_program_id uuid)
+returns table (week_index integer, sets_mode text, sets_value numeric, rir_delta numeric)
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select a.week_index, a.sets_mode, a.sets_value, a.rir_delta
+  from public.strength_week_adjustments a
+  join public.clients c on c.id = a.client_id
+  where a.program_id = p_program_id
+    and (c.user_id = auth.uid() or c.auth_user_id = auth.uid())
+    and c.status = 'active'
+  order by a.week_index
+$function$;
+
+revoke all on function public.athlete_week_adjustments(uuid) from public, anon;
+grant execute on function public.athlete_week_adjustments(uuid) to authenticated;

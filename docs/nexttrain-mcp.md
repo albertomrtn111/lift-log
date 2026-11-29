@@ -493,8 +493,8 @@ La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-str
 
 - **Ajuste de una semana del programa:** `adjust_strength_week` (series al X % o ±N por ejercicio y RIR +N, con nota; `dry_run` con el antes y el después de cada ejercicio) y `remove_strength_week_adjustment`. Se redondea, nunca baja de 1 serie y en una superserie se aplica igual a cada ejercicio (`src/lib/training/week-adjustments.js`, el mismo que la web). Lo ya registrado no cambia. Solo cuando el entrenador lo pida.
 - **Temporada:** lo programado de una semana ajustada sale ya ajustado y `strength.adjustments` dice qué ajuste lleva.
-- **Atleta:** ve en Fuerza las series y el RIR ajustados y, si la temporada marca descarga, el aviso «Semana de descarga». Solo sabe eso de su temporada (`athlete_deload_weeks`).
-- Migración `20261129200000_strength_week_adjustments.sql`; necesita permiso propio. Verificación: `supabase/tests/strength_week_adjustments.sql` (5 verificaciones; termina con `ROLLBACK`).
+- **Atleta:** ve en Fuerza las series y el RIR ajustados y, si la temporada marca descarga, el aviso «Semana de descarga». Solo sabe eso de su temporada (`athlete_deload_weeks`) y lee sus ajustes sin la nota, que es del entrenador (`athlete_week_adjustments`; no tiene acceso a la tabla).
+- Migración `20261129200000_strength_week_adjustments.sql`; necesita permiso propio. Verificación: `supabase/tests/strength_week_adjustments.sql` (6 verificaciones; termina con `ROLLBACK`).
 
 Migración `20261129120000_season_strength_targets.sql` (columnas nuevas y `nexttrain_season_apply_targets` y `nexttrain_season_replace_phases` con lo nuevo). Verificación: `supabase/tests/mcp_season_plan.sql` (11 verificaciones; termina con `ROLLBACK`). Desde esta versión el MCP tampoco cuenta como programados los días de fuerza quitados por el coach, igual que la web.
 

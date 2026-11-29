@@ -203,7 +203,7 @@ export function StrengthWeekAdjustDialog({ clientId, coachId, weekStart, onClose
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="adjust-note">Nota (opcional)</Label>
+                            <Label htmlFor="adjust-note">Nota para ti (opcional; el atleta no la ve)</Label>
                             <Input id="adjust-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Descarga antes del test" />
                         </div>
 
