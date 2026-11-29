@@ -6,7 +6,7 @@ import { NO_GROUP, OTHER_GROUPS, isTargetGroup, sortGroups } from '@/lib/season/
 import { cn } from '@/lib/utils'
 import { deviationStatus, formatAmount, measureFor, percentOf, targetAmount } from '@/lib/season/volume'
 import { formatRir, rirStatus } from '@/lib/season/strength'
-import type { SeasonDiscipline, SeasonMeasure, SeasonPlanningWeeks, SeasonWeek } from '@/types/season'
+import type { KeyLiftBest, SeasonDiscipline, SeasonMeasure, SeasonPlanningWeeks, SeasonWeek } from '@/types/season'
 import { DEVIATION_TEXT, DISCIPLINE_META, STRENGTH_FOCUS_LABEL, WEEK_TYPE_META, dayLabel } from './season-meta'
 
 // Tarjeta de temporada de Planificación (NXT-190): objetivo, programado y hecho
@@ -33,6 +33,15 @@ function compactAmount(value: number | null | undefined, measure: SeasonMeasure)
     }
     if (measure === 'km') return `${number.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`
     return String(number)
+}
+
+function kg(value: number) {
+    return `${value.toLocaleString('es-ES', { maximumFractionDigits: 1 })} kg`
+}
+
+/** «144 kg (135 × 2)» */
+function bestShort(best: KeyLiftBest | null) {
+    return best ? `${kg(best.e1rm)} (${best.weightKg.toLocaleString('es-ES')} × ${best.reps})` : '—'
 }
 
 function plural(value: number, one: string, many: string) {
@@ -247,6 +256,21 @@ function StrengthBlock({ week, exercisesPerSession, studioSetsExcluded, groupOrd
                     {exercisesPerSession && studioSetsExcluded ? ' · ' : ''}
                     {studioSetsExcluded ? 'Series hechas: solo entrenos de la app' : ''}
                 </p>
+            )}
+            {week.keyLifts.length > 0 && (
+                <div className="space-y-0.5 rounded-lg bg-red-500/[0.05] px-2 py-1.5 text-[11px]">
+                    <p className="font-semibold text-red-700 dark:text-red-400">
+                        {week.weekType === 'test' ? 'Semana de test' : 'Levantamientos clave de esta semana'}
+                    </p>
+                    {week.keyLifts.map((lift) => (
+                        <p key={lift.id} className="tabular-nums text-muted-foreground">
+                            <span className="font-medium text-foreground">{lift.exerciseName}</span>: objetivo {kg(lift.target)}
+                            {week.timing !== 'future' && <> · esta semana {bestShort(lift.inWeek)}</>}
+                            {' · '}mejor de la temporada {bestShort(lift.untilWeek)}
+                            {lift.status === 'reached' ? ' ✓' : ''}
+                        </p>
+                    ))}
+                </div>
             )}
             <button
                 type="button"

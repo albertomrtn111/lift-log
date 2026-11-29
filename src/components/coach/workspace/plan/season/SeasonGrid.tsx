@@ -286,6 +286,11 @@ export function SeasonGrid({ season, weeks, groups, onTargetsChange, onWeekTypeC
                                     {week.timing === 'current' && <span className="text-[10px] font-semibold uppercase text-primary">Actual</span>}
                                 </div>
                                 {week.phaseName && <p className="text-[11px] text-muted-foreground">{week.phaseName}</p>}
+                                {week.keyLifts.map((lift) => (
+                                    <p key={lift.id} className="truncate text-[11px] font-medium text-red-600 dark:text-red-400" title={`Levantamiento clave: ${lift.exerciseName}, e1RM objetivo ${lift.target} kg`}>
+                                        ◎ {lift.exerciseName} {lift.target.toLocaleString('es-ES')} kg
+                                    </p>
+                                ))}
                                 <Select value={week.weekType} onValueChange={(value) => onWeekTypeChange(week, value as SeasonWeekType)}>
                                     <SelectTrigger
                                         aria-label={`Tipo de la semana ${week.weekNumber}`}

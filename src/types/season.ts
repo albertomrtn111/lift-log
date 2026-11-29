@@ -22,6 +22,34 @@ export interface SeasonPhase {
     strengthFocus: StrengthFocus | null
 }
 
+/** Mejor serie por e1RM (regla de Analítica) */
+export interface KeyLiftBest {
+    e1rm: number
+    date: string
+    weightKg: number
+    reps: number
+}
+
+/** Levantamiento clave (fase 4): e1RM objetivo de un ejercicio de la biblioteca en una semana */
+export interface SeasonKeyLift {
+    id: string
+    exerciseId: string
+    exerciseName: string
+    weekStart: string
+    weekNumber: number
+    target: number
+    note: string | null
+    timing: SeasonWeekTiming
+    /** Mejor de la semana objetivo */
+    inWeek: KeyLiftBest | null
+    /** Mejor desde el inicio de la temporada hasta esa semana */
+    untilWeek: KeyLiftBest | null
+    /** Mejor de las 12 semanas antes de la temporada */
+    baseline: KeyLiftBest | null
+    percent: number | null
+    status: 'reached' | 'pending' | 'missed'
+}
+
 /** Series de un grupo muscular en la semana (fase 2): programado, hecho y días con el grupo programado */
 export interface SeasonGroupVolume {
     planned: number
@@ -88,6 +116,8 @@ export interface SeasonWeek {
     warnings: SeasonWarning[]
     /** Fase 3: semana de descarga con fuerza programada, así que el atleta verá «Semana de descarga» */
     athleteSeesDeload: boolean
+    /** Fase 4: levantamientos clave con objetivo en esta semana */
+    keyLifts: SeasonKeyLift[]
 }
 
 export interface SeasonPlan {
@@ -112,6 +142,8 @@ export interface SeasonOverview {
     phases: SeasonPhase[]
     /** Grupos musculares que admiten objetivo, en su orden */
     muscleGroups: string[]
+    /** Fase 4: levantamientos clave de la temporada */
+    keyLifts: SeasonKeyLift[]
 }
 
 export interface SeasonEventOption {

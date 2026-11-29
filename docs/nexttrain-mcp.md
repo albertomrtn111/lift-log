@@ -496,6 +496,13 @@ La fuerza se planifica en **sesiones, series y RIR** (propuesta `docs/season-str
 - **Atleta:** ve en Fuerza las series y el RIR ajustados y, si la temporada marca descarga, el aviso «Semana de descarga». Solo sabe eso de su temporada (`athlete_deload_weeks`) y lee sus ajustes sin la nota, que es del entrenador (`athlete_week_adjustments`; no tiene acceso a la tabla).
 - Migración `20261129200000_strength_week_adjustments.sql`, aplicada el 2026-11-29 (remota 20261129191806). Verificación: `supabase/tests/strength_week_adjustments.sql` (6 verificaciones; termina con `ROLLBACK`).
 
+**Fase 4 (NXT-193), detrás del mismo interruptor:**
+
+- **Levantamientos clave:** de 1 a 3 ejercicios de la biblioteca con un e1RM objetivo en una semana (`season_key_lifts`). Lo conseguido es el mejor e1RM con la regla de Analítica (Epley, series de 1 a 12 reps con carga, solo de la app): en la semana objetivo, desde el inicio de la temporada hasta esa semana y, como punto de partida, las 12 semanas antes (`src/lib/season/key-lifts.js`). `get_season_plan.key_lifts` lo devuelve; `update_season_key_lifts` sustituye la lista entera con `dry_run` (función SQL `nexttrain_season_replace_key_lifts`, todo o nada).
+- **`review_strength_block`:** revisa un bloque (por defecto, la fase de la semana actual): por semana objetivo, programado, hecho, grupos y avisos; en conjunto, % de series hechas, RIR previsto frente al hecho, grupos, levantamientos clave, e1RM semanal y señales sencillas para proponer el siguiente bloque. No toca nada.
+- Los prompts `preparar_bloque_siguiente` y `planificar_temporada` los usan con el interruptor encendido.
+- Migración `20261129220000_season_key_lifts.sql`; necesita permiso propio. Verificación: `supabase/tests/season_key_lifts.sql` (5 verificaciones; termina con `ROLLBACK`).
+
 Migración `20261129120000_season_strength_targets.sql` (columnas nuevas y `nexttrain_season_apply_targets` y `nexttrain_season_replace_phases` con lo nuevo). Verificación: `supabase/tests/mcp_season_plan.sql` (11 verificaciones; termina con `ROLLBACK`). Desde esta versión el MCP tampoco cuenta como programados los días de fuerza quitados por el coach, igual que la web.
 
 Migración `20261027100000_mcp_season_plan.sql`: `create_nexttrain_season_plan` y `update_nexttrain_season_plan` (`SECURITY INVOKER`, RLS del coach, bloqueo por cliente, concurrencia optimista) y funciones auxiliares. Verificación: `supabase/tests/mcp_season_plan.sql` (10 verificaciones; termina con `ROLLBACK`). Pruebas: `deno test supabase/functions/nexttrain-mcp/season.test.ts`. La web solo edita la temporada activa y no escribe fases; las fases que cree el MCP aparecen junto a cada semana en Temporada y en la carga semanal de Planificación.
