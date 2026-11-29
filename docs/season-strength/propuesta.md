@@ -22,7 +22,7 @@ Lo más importante:
 4. **Cambios pequeños en la base de datos.** La primera fase añade tres columnas a tablas que ya existen y no toca las tablas de fuerza.
 5. **Cuatro fases.** Las dos primeras solo las nota el entrenador. La tercera la nota el atleta y necesita el visto bueno de Alberto.
 
-Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. También, una sola tarjeta en Planificación con objetivo, programado y hecho. Queda abierta la 4 (qué cuenta como sesión hecha) y falta confirmar cómo he entendido la 9 y la 10.
+Las decisiones están en el §10. Alberto respondió el 2026-11-29: RIR con un número, series por grupo por semana, sin Modo Sala por ahora, tipo de semana común, solo el grupo principal, levantamientos clave en la fase 4, sin tiempo de fuerza y los enfoques propuestos. También, una sola tarjeta en Planificación con objetivo, programado y hecho, y una sesión cuenta como hecha si está marcada o tiene alguna serie registrada. Solo falta confirmar cómo he entendido la 9 y la 10.
 
 ---
 
@@ -130,7 +130,7 @@ Las reglas son las de Analítica y Progreso, para que las cifras coincidan.
 
 | Medida | Objetivo | Programado | Hecho |
 |---|---|---|---|
-| **Sesiones** | Lo que escribe el entrenador | Sesiones de fuerza del calendario esa semana (programa activo y sesiones añadidas a mano), sin los días quitados | Sesiones marcadas como hechas. Propuesta: contar también un día con series registradas aunque no se marcara (decisión 4) |
+| **Sesiones** | Lo que escribe el entrenador | Sesiones de fuerza del calendario esa semana (programa activo y sesiones añadidas a mano), sin los días quitados | Sesiones marcadas como hechas y días con alguna serie registrada aunque no se marcaran, sin contar dos veces el mismo día (decisión 4). Cambia las cifras de hecho que ya se ven hoy en Temporada |
 | **Series** | Lo que escribe el entrenador | Suma de las series prescritas de los días programados esa semana. En una superserie cuenta cada ejercicio: C1 de 3 series y C2 de 3 series son 6 | Series registradas en la app esa semana por su fecha real, con el mismo criterio que Analítica. Las de Modo Sala no cuentan por ahora (decisión 5) |
 | **RIR** | Un número de 0 a 5, con medios | RIR prescrito medio, pesado por series. Los ejercicios sin RIR no cuentan | RIR registrado medio |
 | **Series por grupo** (fase 2) | Un número por semana y grupo | Series prescritas de los ejercicios de ese grupo | Series registradas de ese grupo |
@@ -423,7 +423,7 @@ Consultas de solo lectura, con cifras agregadas y sin datos personales:
 
 - Cuántas temporadas activas incluyen fuerza y cuántas tienen fases.
 - Qué parte de los ejercicios de programas activos no tiene grupo muscular o no tiene RIR (si son muchos, el RIR programado y el detalle por grupo saldrán pobres).
-- Cuántas semanas tienen series registradas sin la sesión marcada como hecha (para la decisión 4).
+- Cuántas semanas tienen series registradas sin la sesión marcada como hecha (para saber cuánto cambian las cifras de hecho con la decisión 4).
 - Cuántos atletas combinan programa de fuerza y Modo Sala (a ellos les saldrá el aviso de que las series de sala no cuentan).
 
 ### 9.4 Rendimiento
@@ -443,6 +443,7 @@ Respuestas de Alberto del 2026-11-29.
 | 1 | Intensidad: RIR o RPE | **RIR** |
 | 2 | Objetivo de RIR: un número o un rango | **Un número**, con medios (1,5) |
 | 3 | Series por grupo muscular: rango por bloque o número por semana | **Número por semana** |
+| 4 | Qué cuenta como sesión de fuerza hecha | **Marcada como hecha o con alguna serie registrada ese día**, sin contarla dos veces |
 | 5 | Contar las series de Modo Sala | **No, por ahora** |
 | 6 | Tipo de semana común o propio de la fuerza | **Común** a todas las disciplinas |
 | 7 | Tarjetas de Planificación | **Una sola tarjeta** con objetivo, programado y hecho cuando hay temporada; sin temporada, «Carga de la semana» como hoy (§4.3) |
@@ -457,9 +458,6 @@ Respuestas de Alberto del 2026-11-29.
 - **9 · Qué ve el atleta.** Lo he entendido así: nada en las fases 1 y 2; en la 3, solo el aviso «Semana de descarga» con las series ya ajustadas, sin la temporada, la fase ni la cuenta atrás (§5).
 - **10 · Ajustes de semana del programa.** Lo he entendido así: la app avisa de la descarga y el entrenador decide si ajusta la semana y cuánto (porcentaje de series y RIR); nada se cambia solo (§4.7).
 
-### Abiertas
-
-- **4 · Qué cuenta como sesión de fuerza hecha.** Hoy, solo la marcada como hecha. Recomiendo **marcada o con alguna serie registrada ese día**, sin contar dos veces. Cambia las cifras de hecho que ya se ven en Temporada.
 
 ---
 
