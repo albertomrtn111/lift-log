@@ -180,6 +180,15 @@ export const outputSchemas: Record<string, z.ZodType> = {
     saved: z.boolean(), notifies_athlete: z.boolean(), removed: z.boolean(), had_adjustment: z.boolean(), program: record, week: z.number().int(),
     previous_adjustment: record.nullable(), exercises: records, totals: record,
   }),
+  // Una semana del programa de fuerza (NXT-196): plantilla y lo de esa semana.
+  get_strength_program_week: z.looseObject({
+    program: record, week: z.number().int(), week_start: day, week_end: day, is_deload: z.boolean(),
+    adjustment: record.nullable(), week_note: text, days: records, weeks_with_changes: z.array(z.number().int()),
+  }),
+  plan_strength_week: z.looseObject({
+    saved: z.boolean(), notifies_athlete: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day, is_deload: z.boolean(),
+    adjustment: record.nullable(), week_note: text, days: records, weeks_with_changes: z.array(z.number().int()), changes: records, note: text,
+  }),
   // Una semana: programado y hecho por disciplina; objetivo y avisos si es de la temporada.
   get_week_progress: z.looseObject({
     client_id: z.string(), today: day, week_start: day, week_end: day, timing: z.enum(['past', 'current', 'future']),

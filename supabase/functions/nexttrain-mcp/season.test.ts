@@ -513,9 +513,11 @@ Deno.test('remove_strength_week_adjustment and the season see the adjustment', a
   assert.deepEqual(plan.data.weeks[1].warnings, ['«Fuerza 5x5» tiene 6 series esta semana y la temporada pide 10.'])
 })
 
-Deno.test('with the switch off the adjustment tools do not exist', () => {
-  const { parse } = fixture(adjustTables())
-  assert.throws(() => parse('adjust_strength_week', { client_id: client, program_id: PROGRAM, week: 1, sets: { mode: 'percent', value: 60 } }))
+Deno.test('with the switch off the adjustment tools still exist (NXT-196: they work without a season)', async () => {
+  const { run, writes } = fixture(adjustTables())
+  const saved = await run('adjust_strength_week', { client_id: client, program_id: PROGRAM, week: 1, sets: { mode: 'percent', value: 60 }, rir_delta: 1, is_deload: true })
+  assert.equal(saved.data.saved, true)
+  assert.equal(writes[0].row.is_deload, true)
 })
 
 // ---------------------------------------------------------------------------

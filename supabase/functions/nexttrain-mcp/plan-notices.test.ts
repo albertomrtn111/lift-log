@@ -44,6 +44,15 @@ Deno.test('a failing queue never breaks the tool', async () => {
   await queuePlanChangeNotice({ from() { throw new Error('boom') } }, 'update_diet_plan', coach, client, {}, {})
 })
 
+Deno.test('a week plan saved by the AI notifies the athlete, a preview does not (NXT-196)', async () => {
+  const db = fakeDb()
+  await queuePlanChangeNotice(db, 'plan_strength_week', coach, client, { record_id: plan }, { saved: false })
+  assert.equal(db.inserts.length, 0)
+  await queuePlanChangeNotice(db, 'plan_strength_week', coach, client, { record_id: plan }, { saved: true })
+  await queuePlanChangeNotice(db, 'adjust_strength_week', coach, client, { record_id: plan }, { saved: true })
+  assert.deepEqual(db.inserts.map((insert) => insert.row.kind), ['training', 'training'])
+})
+
 Deno.test('a strength week adjustment only queues a notice when the tool says the athlete is notified', async () => {
   const db = fakeDb()
   await queuePlanChangeNotice(db, 'adjust_strength_week', coach, client, { record_id: plan }, { saved: true, notifies_athlete: true })

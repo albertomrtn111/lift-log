@@ -1,4 +1,5 @@
 import { z } from 'npm:zod@4.3.6'
+import { buildWeekPlan, describeWeekChanges } from '../../../src/lib/training/week-planning.js'
 import { cardioDiscipline, speedKmh, speedFromPaceSeconds, usesSpeed } from '../../../src/lib/cardio/discipline.js'
 import { CARDIO_PLAN_SELECT } from '../../../src/lib/cardio/plan-model.js'
 import { cardioListItem } from './cardio-plan.js'
@@ -565,8 +566,17 @@ export function registerHistoryTools(server: Server, db: Db, helpers: ToolHelper
         ...exercise, block: blocks.get(exercise.id)?.label ?? null, superset: supersetOutput(blocks.get(exercise.id)),
       })),
     }))
+    // Semanas que el coach planificó distinto de la plantilla (NXT-196)
+    const [weekAdjustments, weekNotes, weekOverrides] = await Promise.all([
+      db.from('strength_week_adjustments').select('week_index, sets_mode, sets_value, rir_delta, is_deload').eq('program_id', program_id),
+      db.from('strength_week_notes').select('week_index, day_id, note').eq('program_id', program_id),
+      db.from('strength_exercise_week_overrides').select('exercise_id, week_index, sets, reps, rir, note').eq('program_id', program_id),
+    ])
+    const weekPlan = buildWeekPlan({ adjustments: weekAdjustments.data ?? [], notes: weekNotes.data ?? [], overrides: weekOverrides.data ?? [] })
+    const weekChanges = describeWeekChanges(weekPlan, context.exercises.filter((exercise) => days.some((item: Row) => item.id === exercise.day_id)), days as Row[], Number(program.weeks ?? program.total_weeks) || 4)
     return {
       client_id, as_of_date: asOfDate, program: { ...program, progress: programProgress(program, context.days, sessions, asOfDate, confirmedWeeks, skippedRows) }, days, sessions,
+      week_changes: weekChanges,
       skipped_days: skippedOf(program),
       program_changes: transitions.filter((event) => event.from_program_id === program_id || event.to_program_id === program_id),
       possible_deload_blocks: timelinePrograms.filter((item) => /descarga|deload/i.test(item.name || '')).map((item) => ({ id: item.id, name: item.name, effective_from: item.effective_from, inference_source: 'program_name' })),
@@ -574,7 +584,7 @@ export function registerHistoryTools(server: Server, db: Db, helpers: ToolHelper
       has_more_results: detail.results.length > result_offset + result_limit,
       next_result_offset: detail.results.length > result_offset + result_limit ? result_offset + result_limit : null,
       result_source_counts: detail.source_counts, result_data_quality: detail.data_quality,
-      note: 'Las series prescritas aparecen en days. Los resultados (workouts o results) separan ejecución confirmada de valores editados sin confirmar. skipped_days son los días que el coach quitó en una semana: el atleta no los ve y no son fallos. No existe un estado fiable de omisión ni semanas de descarga estructuradas.',
+      note: 'Las series prescritas aparecen en days. Los resultados (workouts o results) separan ejecución confirmada de valores editados sin confirmar. skipped_days son los días que el coach quitó en una semana: el atleta no los ve y no son fallos. days es la plantilla; week_changes resume las semanas que el coach cambió (descarga, notas y ejercicios solo esa semana), con el detalle en get_strength_program_week. No existe un estado fiable de omisión.',
     }
   }))
 }

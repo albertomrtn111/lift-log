@@ -5,6 +5,8 @@ import { BarChart3, ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MUSCLE_GROUP_LABELS, normalizeMuscleGroup, type MuscleGroup } from '@/lib/training/muscle-groups'
 import { joinLabels, supersetInfoById, supersetKindLabel } from '@/lib/training/supersets'
+import { athleteExerciseNotes, buildWeekPlan, dayNote, describeWeekForCoach, exerciseForWeek, formatRir, weekNote } from '@/lib/training/week-planning'
+import type { ProgramWeekPlanRows } from '@/app/(coach)/coach/workspace/strength-week-planning-actions'
 
 // ---------------------------------------------------------------------------
 // Datos del programa tal y como los guarda el editor
@@ -29,6 +31,8 @@ export type ProgramDetail = {
     cells: Array<{ exercise_id: string; column_id: string; week_index: number; value: unknown }>
     /** Series registradas por el atleta (training_exercise_sets) */
     loggedSets: Array<{ exercise_id: string; week_index: number; set_index: number; weight_kg: number | null; reps: number | null; completed: boolean | null }>
+    /** Planificación por semanas (NXT-196): descarga, notas y cambios por ejercicio */
+    weekPlan?: ProgramWeekPlanRows | null
 }
 
 type ColumnKey = 'sets' | 'reps' | 'rir' | 'rest' | 'tips' | 'notes'
@@ -101,7 +105,19 @@ function buildWeekReader(detail: ProgramDetail, week: number) {
         return scalar(byWeek.get(week)) ?? scalar(byWeek.get(Math.min(...byWeek.keys())))
     }
 
+    // Lo de esta semana (descarga, cambios por ejercicio y su nota), como lo ve el atleta
+    const plan = detail.weekPlan ? buildWeekPlan(detail.weekPlan) : null
+
     return (exercise: ProgramDetail['exercises'][number], key: ColumnKey): string | number | null => {
+        if (plan && (key === 'sets' || key === 'reps' || key === 'rir' || key === 'notes')) {
+            const weekValues = exerciseForWeek(exercise, week, plan)
+            if (weekValues.adjusted || weekValues.overridden) {
+                if (key === 'sets' && weekValues.sets !== null) return weekValues.sets
+                if (key === 'reps' && weekValues.reps !== null) return weekValues.reps
+                if (key === 'rir' && weekValues.rir !== null) return formatRir(weekValues.rir)
+                if (key === 'notes') return athleteExerciseNotes(exercise.notes, weekValues.note)
+            }
+        }
         const base = key === 'sets' ? exercise.sets ?? null
             : key === 'reps' ? scalar(exercise.reps)
                 : key === 'rir' ? (exercise.rir != null ? scalar(String(exercise.rir)) : null)
@@ -263,8 +279,17 @@ function ExercisesView({ detail, week }: { detail: ProgramDetail; week: number }
         )
     }
 
+    const plan = detail.weekPlan ? buildWeekPlan(detail.weekPlan) : null
+    const weekSummary = plan ? describeWeekForCoach(plan, week) : null
+
     return (
         <div className="divide-y divide-border/60">
+            {weekSummary && (
+                <div className="space-y-0.5 bg-primary/[0.03] px-3 py-2.5 text-xs sm:px-4">
+                    {weekSummary.adjustment && <p className="font-semibold text-foreground">{weekSummary.adjustment}</p>}
+                    {weekSummary.note && <p className="text-muted-foreground">Nota de la semana: {weekSummary.note}</p>}
+                </div>
+            )}
             {days.map(day => {
                 const exercises = exercisesByDay.get(day.id) ?? []
                 if (exercises.length === 0) return null
@@ -274,7 +299,12 @@ function ExercisesView({ detail, week }: { detail: ProgramDetail; week: number }
                 return (
                     <section key={day.id} className="px-3 py-3 sm:px-4">
                         <div className="mb-2 flex items-baseline justify-between gap-3">
-                            <h5 className="font-semibold">{day.name}</h5>
+                            <div className="min-w-0">
+                                <h5 className="font-semibold">{day.name}</h5>
+                                {plan && dayNote(plan, week, day.id) && (
+                                    <p className="text-xs text-muted-foreground">Nota de la semana {week}: {dayNote(plan, week, day.id)}</p>
+                                )}
+                            </div>
                             <p className="shrink-0 text-xs text-muted-foreground">
                                 {exercises.length} ejercicios{supersetCount > 0 ? ` · ${supersetCount} ${supersetCount === 1 ? 'superserie' : 'superseries'}` : ''}{daySets > 0 ? ` · ${daySets} series` : ''}
                             </p>

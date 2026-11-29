@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
+import { loadProgramWeekPlans } from '@/lib/training/week-planning-data'
+import { buildWeekPlan, exerciseForWeek } from '@/lib/training/week-planning'
 import { addDays, seasonDiscipline, seasonSessionDiscipline } from '@/lib/season/volume'
 import { normalizeExerciseName } from '@/lib/training/exercise-catalog'
 import { epley1RM } from '@/lib/training/progress-summary'
@@ -271,6 +273,13 @@ export async function loadAnalyticsFacts(coachId: string, since: string): Promis
 
     const programClient = new Map(programs.map(program => [program.id, program.clientId]))
     const exerciseById = new Map(exercises.map(exercise => [exercise.id, exercise]))
+    // RIR prescrito de la semana de cada serie, con la descarga o el cambio del coach (NXT-196)
+    const weekPlans = new Map([...(await loadProgramWeekPlans(supabase, activeProgramIds))].map(([id, rows]) => [id, buildWeekPlan(rows)]))
+    const prescribedRirOf = (exercise: (typeof exercises)[number], weekIndex: number) => {
+        const plan = weekPlans.get(exercise.programId)
+        if (!plan || !weekIndex) return exercise.prescribedRir
+        return exerciseForWeek({ id: exercise.id, sets: exercise.prescribedSets, rir: exercise.prescribedRir }, weekIndex, plan).rir
+    }
     const strength = sets.flatMap(set => {
         if (set.day < since) return []
         const exercise = exerciseById.get(set.exerciseId)
@@ -285,7 +294,7 @@ export async function loadAnalyticsFacts(coachId: string, since: string): Promis
             kg: set.weightKg,
             reps: set.reps,
             rir: set.rir,
-            prir: exercise.prescribedRir,
+            prir: prescribedRirOf(exercise, set.weekIndex),
             // Con más de 12 reps la estimación no es fiable (y un 106 por 10 la dispara)
             e1rm: set.reps >= 1 && set.reps <= E1RM_MAX_REPS ? epley1RM({ weightKg: set.weightKg, reps: set.reps } as any) : null,
             ton: set.weightKg * set.reps,

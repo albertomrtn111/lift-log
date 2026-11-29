@@ -18,6 +18,7 @@ import { withOutputSchemas } from './output-schemas.ts'
 import { registerAgendaTools } from './agenda.ts'
 import { registerCoachWriteTools } from './coach-writes.ts'
 import { registerStrengthSkipTools } from './strength-skips.ts'
+import { registerStrengthWeekTools } from './strength-weeks.ts'
 import { registerPrompts } from './prompts.ts'
 import { registerSeasonTools } from './season.ts'
 import { SEASON_STRENGTH_ENABLED } from '../../../src/lib/season/strength-flag.js'
@@ -98,7 +99,7 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
       'Ficha del atleta (edad, sexo, altura, peso de referencia, notas, umbrales y zonas de FC, ritmo y potencia, perfil IA y cuestionario de alta): get_athlete_profile.',
       'Objetivos nutricionales (calorías, macros, proteína, hidratos, grasas, distintos en días de entreno y descanso): leer con get_current_nutrition; cambiarlos con create_macro_plan (nuevo bloque con fecha de inicio) o update_macro_plan (editar el plan vigente por plan_id).',
       'Dieta con comidas y alimentos: get_diet_plan, preview_diet_plan, create_diet_plan, update_diet_plan.',
-      'Fuerza: create_strength_program, update_strength_program, update_strength_program_days; para superseries, biseries, triseries, series gigantes o circuitos, la misma etiqueta en el campo superset de 2 o más ejercicios seguidos. Cardio: schedule_cardio_session y update_cardio_session por pasos (sections con calentamiento, parte principal y vuelta a la calma; repeticiones, EMOM, AMRAP y estaciones), o con un preset (por ejemplo hyrox_simulation con división y categoría); preview_cardio_session devuelve lo que verá el atleta sin guardar. Temporada: create_season_plan, update_season_plan. Objetivo del atleta: set_athlete_goal.',
+      'Fuerza: create_strength_program, update_strength_program, update_strength_program_days; para superseries, biseries, triseries, series gigantes o circuitos, la misma etiqueta en el campo superset de 2 o más ejercicios seguidos. Cardio: schedule_cardio_session y update_cardio_session por pasos (sections con calentamiento, parte principal y vuelta a la calma; repeticiones, EMOM, AMRAP y estaciones), o con un preset (por ejemplo hyrox_simulation con división y categoría); preview_cardio_session devuelve lo que verá el atleta sin guardar. Una semana concreta del programa (notas para el atleta, descarga, series, reps o RIR de un ejercicio solo esa semana): get_strength_program_week y plan_strength_week. Temporada: create_season_plan, update_season_plan. Objetivo del atleta: set_athlete_goal.',
       // Fase 1 de la temporada con fuerza (interruptor en src/lib/season/strength-flag.js)
       ...(SEASON_STRENGTH_ENABLED ? ['Temporada con fuerza: get_season_plan, create_season_plan y update_season_weeks planifican la fuerza en sesiones, series y RIR. Cómo va una semana (programado, hecho y objetivo): get_week_progress.'] : []),
     ].join('\n'),
@@ -479,6 +480,7 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
   registerAgendaTools(server, supabase, helpers)
   registerCoachWriteTools(server, supabase, helpers)
   registerStrengthSkipTools(server, supabase, helpers)
+  registerStrengthWeekTools(server, supabase, helpers)
   registerSeasonTools(server, supabase, helpers)
   registerPrompts(server)
 

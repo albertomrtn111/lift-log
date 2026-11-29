@@ -47,6 +47,7 @@ La app explica cómo conectarla en **Ajustes › Asistente de IA** (`/coach/sett
 - `create_strength_program`: crea un programa de fuerza completo en una sola transacción, solo con ejercicios de la biblioteca; por defecto queda en borrador.
 - `update_strength_program`: cambia nombre, semanas, fecha de inicio o estado (activar, archivar, volver a borrador) de un programa de fuerza.
 - `update_strength_program_days`: reemplaza los días y ejercicios de un programa conservando los identificadores y los resultados.
+- `get_strength_program_week` / `plan_strength_week`: una semana concreta del programa de fuerza (NXT-196). Lee la semana como la ve el atleta (plantilla y lo de esa semana) y la cambia sin tocar la plantilla: descarga de toda la semana (`deload`, con `is_deload` para el aviso «Semana de descarga»), nota de la semana y de cada día para el atleta, y series, reps, RIR y nota de ejercicios concretos solo esa semana. `dry_run` con el antes y el después. Ver «Planificar por semanas».
 - `skip_strength_day_week` / `restore_strength_day_week`: quita un día del programa de fuerza solo en una semana (por `week` o por cualquier `date` de esa semana) y lo deshace. Ver «Días quitados por el coach».
 - `save_review_draft`: guarda en borrador el resumen interno y el mensaje para el cliente de la revisión de un check-in.
 - `create_coach_task`: añade una tarea de seguimiento.
@@ -575,3 +576,18 @@ Migración `20261118082738_strength_supersets`. Los ejercicios seguidos de un mi
 - **Leer:** `get_program_history` con `program_id` devuelve en cada ejercicio `block` (A, B, C1, C2…) y `superset` (`kind`, `label`, `rounds`, `position`, `size`, `with`, `rest_meaning`) o `null`. `list_client_schedule` también. Los resultados (`get_strength_results` y el detalle del programa) llevan `block` y `superset_with`.
 - **Orden de los resultados:** dentro de una fecha los ejercicios salen en el orden del programa (antes salían por id).
 - Las series del atleta no cambian: siguen siendo por ejercicio. Modo Sala no usa esto.
+
+## Planificar por semanas (NXT-196)
+
+Lo que el atleta ve en una semana del programa sale de, por este orden:
+
+1. la plantilla (`training_exercises`);
+2. el ajuste de la semana (`strength_week_adjustments`, la descarga: series al X % o ±N y RIR +N para todos los ejercicios; `is_deload` hace que vea «Semana de descarga»);
+3. lo concreto de un ejercicio esa semana (`strength_exercise_week_overrides`: series, reps, RIR y nota), que manda.
+
+Las notas para el atleta de la semana o de un día están en `strength_week_notes`. La nota del ajuste de semana es del entrenador y el atleta no la ve. El cálculo está en `src/lib/training/week-planning.js`, el mismo que la web.
+
+- `get_strength_program_week`: `client_id`, `program_id` y `week` o `date`. Devuelve cada día con su nota y cada ejercicio con `template`, `this_week`, `changed`, `set_by_hand` y `note`; `weeks_with_changes` lista las semanas distintas de la plantilla.
+- `plan_strength_week`: lo mismo para escribir. `deload` (`{ sets: { mode, value }, rir_delta, is_deload }` o `"remove"`), `week_note`, `day_notes` y `exercises` (por ejercicio: un campo que no se envía se queda; `null` vuelve a la plantilla; `reset: true` deja el ejercicio como la plantilla). `reset_week: true` devuelve toda la semana a la plantilla antes de aplicar lo demás. Lo comprueba todo antes de escribir y avisa al atleta solo si guarda (no en `dry_run`).
+- `adjust_strength_week` y `remove_strength_week_adjustment` funcionan también sin temporada desde NXT-196; `adjust_strength_week` acepta `is_deload`.
+- `get_program_history` con `program_id` devuelve `week_changes`: una línea por semana cambiada.

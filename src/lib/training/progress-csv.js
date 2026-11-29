@@ -82,9 +82,10 @@ export function buildTrainingProgressCsv(data) {
             set.rir,
             set.completed ? 'Sí' : 'No',
             set.notes,
-            exercise.prescribedSets,
-            exercise.prescribedReps,
-            exercise.prescribedRir,
+            // Lo prescrito esa semana (descarga o cambio del coach, NXT-196)
+            exercise.prescribedByWeek?.[week]?.sets ?? exercise.prescribedSets,
+            exercise.prescribedByWeek?.[week]?.reps ?? exercise.prescribedReps,
+            exercise.prescribedByWeek?.[week]?.rir ?? exercise.prescribedRir,
           ])
         }
       }

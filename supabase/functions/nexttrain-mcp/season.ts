@@ -602,8 +602,9 @@ export function applyWeekChangesPreview(season: Row, changes: Row[]) {
 export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers = defaultHelpers, options: SeasonOptions = { strength: SEASON_STRENGTH_ENABLED }) {
   const run = createToolRunner(db, helpers)
   const { measureHelp, targetsSchema, weekChange, phaseSchema } = seasonSchemas(options.strength)
-  // Fase 3: ajustar una semana del programa (adjust_strength_week, remove_strength_week_adjustment)
-  if (options.strength) registerStrengthAdjustmentTools(server, db, helpers)
+  // Ajustar una semana del programa (adjust_strength_week, remove_strength_week_adjustment). Desde
+  // NXT-196 funciona sin temporada: se registra siempre (el aviso de descarga de la temporada, no).
+  registerStrengthAdjustmentTools(server, db, helpers)
   // Fase 4: levantamientos clave y revisión del bloque (update_season_key_lifts, review_strength_block)
   if (options.strength) {
     registerKeyLiftTools(server, db, helpers, {

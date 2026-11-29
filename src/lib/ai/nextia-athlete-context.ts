@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { loadProgramWeekPlans, type ProgramWeekPlanData } from '@/lib/training/week-planning-data'
+import { buildWeekPlan, describeWeekChanges } from '@/lib/training/week-planning'
 import { ATHLETE_GOAL_TYPES } from '@/types/athlete-current-goal'
 import { resolveHrBounds, type CustomZones, type HrZoneMethod } from '@/lib/training/zones'
 
@@ -186,7 +188,7 @@ function formatLatestReview(checkin: any, review: any) {
     ].filter(Boolean).join('\n') || 'Check-in reciente sin datos utiles.'
 }
 
-function formatStrengthProgram(program: any, days: any[], exercises: any[], sets: any[]) {
+function formatStrengthProgram(program: any, days: any[], exercises: any[], sets: any[], weekPlanRows?: ProgramWeekPlanData) {
     if (!program) return 'Sin programa activo de fuerza.'
 
     const exercisesByDay = new Map<string, any[]>()
@@ -252,7 +254,13 @@ function formatStrengthProgram(program: any, days: any[], exercises: any[], sets
         }
     }
 
-    return lines.slice(0, 180).join('\n')
+    // Semanas que el coach planificó distinto de la plantilla (NXT-196)
+    if (weekPlanRows) {
+        const weekLines = describeWeekChanges(buildWeekPlan(weekPlanRows), exercises, days, Number(program.weeks ?? program.total_weeks) || 4)
+        if (weekLines.length > 0) lines.push('Semanas con cambios sobre la plantilla (lo de la semana manda):', ...weekLines.map(line => `- ${line}`))
+    }
+
+    return lines.slice(0, 200).join('\n')
 }
 
 function formatStrengthPlanning(strengthSessions: any[], skipSet: Set<string> = new Set()) {
@@ -413,6 +421,7 @@ export async function buildNextIAAthleteContext({
     let trainingDays: any[] = []
     let trainingExercises: any[] = []
     let trainingSets: any[] = []
+    let trainingWeekPlan: ProgramWeekPlanData | undefined
 
     if (activeProgram) {
         // Una sola query anidada (antes eran 3 roundtrips secuenciales)
@@ -432,6 +441,7 @@ export async function buildNextIAAthleteContext({
         const sortSets = (a: any, b: any) =>
             (a.week_index ?? 0) - (b.week_index ?? 0) || (a.set_index ?? 0) - (b.set_index ?? 0)
 
+        trainingWeekPlan = (await loadProgramWeekPlans(admin, [activeProgram.id])).get(activeProgram.id)
         trainingDays = (nestedDays || []).map(({ training_exercises: _ex, ...day }: any) => day)
         trainingExercises = (nestedDays || [])
             .flatMap((day: any) => day.training_exercises || [])
@@ -466,7 +476,7 @@ export async function buildNextIAAthleteContext({
         { title: 'Perfil IA del coach optimizado', content: formatGeneratedCoachProfile(coachProfileResult.data) },
         { title: 'Eventos proximos', content: formatEvents(eventsResult.data || [], referenceDate) },
         { title: 'Ultimo check-in y revision', content: formatLatestReview(latestCheckin, reviewResult.data) },
-        { title: 'Programa activo de fuerza y progresion', content: formatStrengthProgram(activeProgram, trainingDays, trainingExercises, trainingSets) },
+        { title: 'Programa activo de fuerza y progresion', content: formatStrengthProgram(activeProgram, trainingDays, trainingExercises, trainingSets, trainingWeekPlan) },
         { title: 'Planificacion fuerza ultimas 4 semanas', content: formatStrengthPlanning(strengthScheduleResult.data || [], strengthSkipSet) },
         { title: 'Cardio ultimas 4 semanas', content: formatCardio(cardioResult.data || []) },
         { title: 'Datos relevantes de progreso', content: formatRecentProgress(metricsResult.data || [], dietResult.data || [], workoutResult.data || []) },
