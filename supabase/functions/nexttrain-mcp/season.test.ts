@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { outputSchemas } from './output-schemas.ts'
-import { buildSeasonView, normalizeWeekChanges, phasesToDates, registerSeasonTools } from './season.ts'
+import { buildSeasonView, normalizeWeekChanges, phasesToDates, previewTarget, registerSeasonTools } from './season.ts'
 
 const coach = '22222222-2222-4222-8222-222222222222'
 const client = '11111111-1111-4111-8111-111111111111'
@@ -21,7 +21,8 @@ const season = {
   ],
 }
 
-function fixture(tables: Record<string, any[]>, rpc: (name: string, args: any) => { data: any; error: any } = () => ({ data: null, error: null })) {
+// Con el interruptor de la fase 1 apagado (lo que hay en producción hasta el final de las fases); strength: true para probar la fase 1.
+function fixture(tables: Record<string, any[]>, rpc: (name: string, args: any) => { data: any; error: any } = () => ({ data: null, error: null }), options = { strength: false }) {
   const calls: any[] = []
   const db = {
     from(table: string) {
@@ -47,7 +48,7 @@ function fixture(tables: Record<string, any[]>, rpc: (name: string, args: any) =
     requireClient: async () => ({}),
     jsonResult: (data: any) => ({ data }), toolError: (message: string) => ({ error: message }), audit() {},
     now: () => new Date('2026-10-15T23:30:00Z'),
-  })
+  }, options)
   const parse = (name: string, input: any) => tools.get(name).config.inputSchema.parse(input)
   async function run(name: string, input: any) {
     const result = await tools.get(name).run(parse(name, input))
@@ -225,4 +226,141 @@ Deno.test('update_season_plan previews the effects of shortening and removing di
   const result = await saved.run('update_season_plan', { client_id: client, season_id: seasonId, expected_updated_at: version, status: 'archived', target_event_id: null })
   assert.deepEqual(saved.calls[0].args.p_payload, { expected_updated_at: version, replace_active: false, target_event_id: null, status: 'archived' })
   assert.equal(result.data.updated, true)
+})
+
+// ---------------------------------------------------------------------------
+// Fuerza con series y RIR (NXT-190)
+// ---------------------------------------------------------------------------
+
+// Programa de dos días: A (lunes) con una superserie C1/C2 y B (jueves). Hoy es el jueves 15 (Madrid el 16 a las 00:30).
+const strengthSeason = {
+  ...season,
+  disciplines: ['strength'],
+  season_phases: [{ name: 'Fuerza', phase_type: 'construccion', start_date: '2026-10-12', end_date: '2026-10-25', focus: null, strength_focus: 'fuerza', sort_order: 0 }],
+  season_weeks: [
+    { id: 'w1', week_start: '2026-10-12', week_type: 'carga', notes: null, season_week_targets: [
+      { discipline: 'strength', target_minutes: null, target_km: null, target_sessions: 2, target_sets: 18, target_rir: 2 },
+    ] },
+    { id: 'w2', week_start: '2026-10-19', week_type: 'descarga', notes: null, season_week_targets: [
+      { discipline: 'strength', target_minutes: null, target_km: null, target_sessions: 2, target_sets: 10, target_rir: 3 },
+    ] },
+  ],
+}
+
+const strengthTables = () => ({
+  season_plans: [strengthSeason],
+  client_events: [],
+  cardio_sessions: [],
+  strava_activities: [],
+  scheduled_strength_sessions: [
+    // A marcada el lunes; B sin marcar pero con series el jueves
+    { id: 'st1', program_id: 'p1', day_id: 'd1', scheduled_date: '2026-10-12', is_completed: true },
+  ],
+  training_programs: [{ id: 'p1', name: 'Fuerza 5x5', status: 'active', weeks: 4, effective_from: '2026-10-12', created_at: '2026-10-01', training_days: [
+    { id: 'd1', name: 'A', order_index: 0, default_weekday: 1 }, { id: 'd2', name: 'B', order_index: 1, default_weekday: 4 },
+  ] }],
+  training_exercises: [
+    { id: 'e1', program_id: 'p1', day_id: 'd1', sets: 4, rir: 1 },
+    { id: 'e2', program_id: 'p1', day_id: 'd1', sets: 3, rir: 2 },
+    { id: 'e3', program_id: 'p1', day_id: 'd1', sets: 3, rir: 2 },
+    { id: 'e4', program_id: 'p1', day_id: 'd2', sets: 5, rir: 3 },
+    { id: 'e5', program_id: 'p1', day_id: 'd2', sets: 2, rir: null },
+  ],
+  training_exercise_sets: [
+    { id: 's1', exercise_id: 'e1', rir: 1, performed_at: '2026-10-12T17:00:00Z', performed_at_estimated: false },
+    { id: 's2', exercise_id: 'e1', rir: 2, performed_at: '2026-10-12T17:05:00Z', performed_at_estimated: false },
+    // 23:30 UTC del jueves es ya el viernes en Madrid: cuenta en su día local, sigue siendo la semana 1
+    { id: 's3', exercise_id: 'e4', rir: 3, performed_at: '2026-10-15T22:30:00Z', performed_at_estimated: false },
+    // Sin fecha real: no cuenta (criterio de Analítica)
+    { id: 's4', exercise_id: 'e4', rir: 0, performed_at: null, performed_at_estimated: false },
+  ],
+  strength_day_week_skips: [
+    // El coach quitó el día B en la semana 2
+    { id: 'k1', coach_id: coach, client_id: client, program_id: 'p1', day_id: 'd2', week_index: 2, reason: null, created_at: '2026-10-10T00:00:00Z' },
+  ],
+})
+
+const ON = { strength: true }
+const ok = () => ({ data: null, error: null })
+
+Deno.test('with the phase 1 switch off, strength stays in sessions and the new columns are not read', async () => {
+  const { run, parse } = fixture(strengthTables())
+  const { data } = await run('get_season_plan', { client_id: client })
+  assert.deepEqual(data.weeks[0].disciplines.strength, { target: 2, planned: 2, done: 1 }, 'solo la sesión marcada: las series no cuentan')
+  assert.deepEqual(data.weeks[1].disciplines.strength, { target: 2, planned: 1, done: 0 }, 'el día B quitado no cuenta (arreglo)')
+  assert.equal(data.weeks[1].warnings, undefined)
+  assert.equal(data.totals.strength.sets, undefined)
+  assert.throws(() => parse('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, targets: { strength: { sets: 58 } } }] }))
+  assert.throws(() => parse('get_week_progress', { client_id: client }), 'la herramienta no existe todavía')
+})
+
+Deno.test('get_season_plan reads strength sessions, sets and RIR like Planificación', async () => {
+  const { run } = fixture(strengthTables(), ok, ON)
+  const { data } = await run('get_season_plan', { client_id: client })
+  const [first, second] = data.weeks
+  assert.deepEqual(first.disciplines.strength, {
+    target: 2, planned: 2, done: 2,
+    sets: { target: 18, planned: 17, done: 3 },
+    rir: { target: 2, planned: 2.1, done: 2 },
+    programs: ['Fuerza 5x5'],
+  })
+  assert.equal(first.strength_focus, 'fuerza')
+  assert.equal(first.warnings, undefined, '17 de 18 series y RIR a 0,1: dentro')
+  // Semana 2: solo el día A (B quitado), descarga con 10 series de 10 pedidas pero RIR 1,6 frente a 3
+  assert.deepEqual(second.disciplines.strength.sets, { target: 10, planned: 10, done: 0 })
+  assert.equal(second.disciplines.strength.planned, 1)
+  assert.deepEqual(second.warnings, ['El RIR programado es 1,6 y la temporada pide 3.'])
+  assert.deepEqual(data.totals.strength.sets, { target_total: 28, target_to_date: 18, planned_total: 27, done_to_date: 3 })
+  assert.equal(data.phases[0].strength_focus, 'fuerza')
+})
+
+Deno.test('get_week_progress answers how the week is going with the same numbers', async () => {
+  const { run } = fixture(strengthTables(), ok, ON)
+  const { data } = await run('get_week_progress', { client_id: client, date: '2026-10-14' })
+  assert.equal(data.week_start, '2026-10-12')
+  assert.equal(data.timing, 'current')
+  assert.deepEqual(data.season, {
+    id: seasonId, name: 'Maratón', primary_unit: 'time', week_number: 1, total_weeks: 2, week_type: 'carga', notes: null, phase: 'Fuerza', strength_focus: 'fuerza',
+  })
+  assert.deepEqual(data.disciplines.strength.sessions, { target: 2, planned: 2, done: 2 })
+  assert.deepEqual(data.disciplines.strength.sets, { target: 18, planned: 17, done: 3 })
+  assert.deepEqual(data.disciplines.strength.percent_of_target, { sets_planned: 94, sets_done: 17 })
+  assert.deepEqual(data.warnings, [])
+
+  const outside = await run('get_week_progress', { client_id: client, date: '2026-11-02' })
+  // Fuera de la temporada: lo programado sigue saliendo (semana 4 del programa), sin objetivo ni avisos
+  assert.match(outside.data.season.note, /fuera de la temporada/)
+  assert.deepEqual(outside.data.disciplines.strength.sessions, { target: null, planned: 2, done: 0 })
+  assert.deepEqual(outside.data.warnings, [])
+})
+
+Deno.test('strength targets accept a number (sessions) or {sessions, sets, rir} and preview like SQL', async () => {
+  assert.deepEqual(previewTarget('strength', 'time', { discipline: 'strength', target_sessions: 3, target_sets: 54, target_rir: 2 }, 2),
+    { discipline: 'strength', target_minutes: null, target_km: null, target_sessions: 2, target_sets: 54, target_rir: 2 }, 'un número son sesiones')
+  assert.deepEqual(previewTarget('strength', 'time', { discipline: 'strength', target_sessions: 3, target_sets: 54, target_rir: 2 }, { sets: 58, rir: null }),
+    { discipline: 'strength', target_minutes: null, target_km: null, target_sessions: 3, target_sets: 58, target_rir: null })
+  assert.equal(previewTarget('strength', 'time', { discipline: 'strength', target_sessions: 3 }, { sessions: null }), null, 'sin medidas se borra')
+  assert.deepEqual(previewTarget('run', 'distance', undefined, 42.24), { discipline: 'run', target_minutes: null, target_km: 42.2, target_sessions: null, target_sets: null, target_rir: null })
+
+  const { run, parse, calls } = fixture({ season_plans: [strengthSeason] }, () => ({ data: { id: seasonId, name: 'Maratón', status: 'active', updated_at: version, target_count: 2 }, error: null }), ON)
+  assert.throws(() => parse('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, targets: { strength: { rir: 1.3 } } }] }))
+  assert.throws(() => parse('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, targets: { strength: {} } }] }))
+  const preview = await run('update_season_weeks', {
+    client_id: client, season_id: seasonId, expected_updated_at: version, dry_run: true,
+    weeks: [{ week_number: 1, targets: { strength: { sets: 58, rir: 1.5 } } }],
+  })
+  assert.deepEqual(preview.data.before[0].disciplines.strength, { target: 2, sets: { target: 18 }, rir: { target: 2 } })
+  assert.deepEqual(preview.data.after[0].disciplines.strength, { target: 2, sets: { target: 58 }, rir: { target: 1.5 } })
+  await run('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, targets: { strength: { sets: 58, rir: 1.5 } } }] })
+  assert.deepEqual(calls[0].args.p_payload.week_changes, [{ week_start: '2026-10-12', week_number: 1, targets: [{ discipline: 'strength', value: { sets: 58, rir: 1.5 } }] }])
+
+  const created = await fixture({ season_plans: [] }, ok, ON).run('create_season_plan', {
+    ...createInput, dry_run: true, base_targets: { run: 180, strength: { sessions: 3, sets: 50, rir: 2 } },
+    week_changes: [{ week_number: 4, week_type: 'descarga', targets: { strength: { sets: 30, rir: 3 } } }],
+    phases: [{ name: 'Base', phase_type: 'base', strength_focus: 'hipertrofia', from_week: 1, to_week: 4 }],
+  })
+  assert.deepEqual(created.data.weeks.map((week: any) => [week.disciplines.strength.target, week.disciplines.strength.sets.target, week.disciplines.strength.rir.target]),
+    [[3, 50, 2], [3, 50, 2], [3, 50, 2], [3, 30, 3]])
+  assert.equal(created.data.phases[0].strength_focus, 'hipertrofia')
+  assert.deepEqual(created.data.totals.strength.sets, { target_total: 180, target_to_date: 50 })
 })

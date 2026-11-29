@@ -10,13 +10,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import {
-    deviationStatus, formatAmount, measureFor, parseTargetInput, targetAmount, targetInputValue,
+    deviationStatus, formatAmount, parseTargetInput, targetAmount, targetInputValue,
 } from '@/lib/season/volume'
+import { formatRir, rirStatus } from '@/lib/season/strength'
+import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type { SeasonTargetChange } from '@/app/(coach)/coach/workspace/season-actions'
 import type { SeasonDiscipline, SeasonMeasure, SeasonPlan, SeasonWeek, SeasonWeekType } from '@/types/season'
-import { DEVIATION_TEXT, DISCIPLINE_META, WEEK_TYPES, WEEK_TYPE_META, dayLabel } from './season-meta'
+import { DEVIATION_TEXT, DISCIPLINE_META, MEASURE_LABEL, WEEK_TYPES, WEEK_TYPE_META, dayLabel, seasonColumns } from './season-meta'
 
-const UNIT_SUFFIX: Record<SeasonMeasure, string> = { minutes: 'h', km: 'km', sessions: 'ses' }
+const UNIT_SUFFIX: Record<SeasonMeasure, string> = { minutes: 'h', km: 'km', sessions: 'ses', sets: 'ser', rir: '' }
 
 function TargetCell({ value, measure, label, onSave }: {
     value: number | null
@@ -54,29 +56,60 @@ function TargetCell({ value, measure, label, onSave }: {
     )
 }
 
+/** Texto corto de una cantidad en la celda: «3 h 30», «54», «RIR 2» → «2» */
+function shortAmount(value: number | null | undefined, measure: SeasonMeasure) {
+    if (measure === 'rir') return formatRir(value)
+    if (measure === 'sets' || measure === 'sessions') return String(Number(value) || 0)
+    return formatAmount(value ?? 0, measure)
+}
+
 function CellReading({ week, discipline, measure }: { week: SeasonWeek; discipline: SeasonDiscipline; measure: SeasonMeasure }) {
     const cell = week.disciplines[discipline]
     const target = targetAmount(cell.target, measure)
-    const planned = cell.planned[measure]
-    const done = cell.done[measure]
-    const plannedStatus = deviationStatus(target, planned)
-    const doneStatus = deviationStatus(planned || target, done)
+    const planned = measure === 'rir' ? cell.planned.rir ?? null : Number(cell.planned[measure] ?? 0)
+    const done = measure === 'rir' ? cell.done.rir ?? null : Number(cell.done[measure] ?? 0)
+    // Con el interruptor apagado, la fuerza se lee como antes: solo sesiones
+    const isStrength = discipline === 'strength' && SEASON_STRENGTH_ENABLED
+    const noStrength = isStrength && cell.planned.sessions === 0
+    const plannedStatus = measure === 'rir' ? rirStatus(target, planned) : deviationStatus(target, planned)
+    const doneStatus = measure === 'rir' ? rirStatus(target ?? planned, done) : deviationStatus(Number(planned) || target, done)
+    const estimated = measure === 'sets' ? cell.doneEstimated ?? 0 : 0
+    const missing = isStrength ? 0 : cell.doneMissingData
+
+    let plannedText: string
+    let plannedClass: string
+    if (isStrength && noStrength) {
+        // Sin sesiones de fuerza esa semana: solo la columna de sesiones lo dice
+        plannedText = measure === 'sessions' ? (week.timing === 'future' ? 'Sin programa aún' : 'Sin programa') : '—'
+        plannedClass = week.timing === 'future' || measure !== 'sessions' || target === null ? 'text-muted-foreground' : DEVIATION_TEXT.empty
+    } else if (measure === 'rir' && planned === null) {
+        plannedText = 'Sin RIR'
+        plannedClass = 'text-muted-foreground'
+    } else if (measure !== 'rir' && plannedStatus === 'empty') {
+        plannedText = week.timing === 'future' ? 'Sin sesiones aún' : 'Sin planificar'
+        // En el futuro, sin sesiones todavía no es un error: aún hay tiempo para rellenarla
+        plannedClass = week.timing === 'future' ? 'text-muted-foreground' : DEVIATION_TEXT.empty
+    } else {
+        plannedText = `Prog. ${isStrength ? shortAmount(planned, measure) : formatAmount(planned, measure)}`
+        plannedClass = DEVIATION_TEXT[plannedStatus]
+    }
+
+    const doneText = measure === 'rir' && done === null
+        ? 'Hecho —'
+        : `Hecho ${isStrength ? shortAmount(done, measure) : formatAmount(done, measure)}`
+    const doneTitle = missing
+        ? `${missing} sesión(es) hechas sin duración ni distancia`
+        : estimated ? `${estimated} serie(s) con la fecha estimada (antes del 24-10-2026)` : 'Realizado'
 
     return (
         <div className="mt-1 space-y-0.5 text-[11px] leading-tight">
-            {/* En el futuro, sin sesiones todavía no es un error: aún hay tiempo para rellenarla */}
-            <p
-                className={cn('truncate', week.timing === 'future' && plannedStatus === 'empty' ? 'text-muted-foreground' : DEVIATION_TEXT[plannedStatus])}
-                title="Programado en el calendario"
-            >
-                {plannedStatus === 'empty' ? (week.timing === 'future' ? 'Sin sesiones aún' : 'Sin planificar') : `Prog. ${formatAmount(planned, measure)}`}
-            </p>
+            <p className={cn('truncate', plannedClass)} title="Programado en el calendario">{plannedText}</p>
             {week.timing !== 'future' && (
                 <p
-                    className={cn('truncate', week.timing === 'current' ? 'text-muted-foreground' : DEVIATION_TEXT[doneStatus])}
-                    title={cell.doneMissingData ? `${cell.doneMissingData} sesión(es) hechas sin duración ni distancia` : 'Realizado'}
+                    className={cn('truncate', week.timing === 'current' || (measure === 'rir' && done === null) ? 'text-muted-foreground' : DEVIATION_TEXT[doneStatus])}
+                    title={doneTitle}
                 >
-                    Hecho {formatAmount(done, measure)}{week.timing === 'current' ? ' (en curso)' : ''}{cell.doneMissingData ? ' *' : ''}
+                    {doneText}{week.timing === 'current' ? '…' : ''}{missing || estimated ? ' *' : ''}
                 </p>
             )}
         </div>
@@ -91,14 +124,16 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
     onOpenWeek: (week: SeasonWeek) => void
 }) {
     const disciplines = season.disciplines
+    const columns = seasonColumns(season)
+    // Segunda fila de cabecera solo si alguna disciplina tiene varias columnas (fuerza: sesiones, series y RIR)
+    const twoHeaderRows = columns.some((column) => column.grouped)
 
     const copyToNext = (index: number, all: boolean) => {
         const source = weeks[index]
         const targetsWeeks = all ? weeks.slice(index + 1) : weeks.slice(index + 1, index + 2)
-        const changes = targetsWeeks.flatMap((week) => disciplines.map((discipline) => {
-            const measure = measureFor(discipline, season.primaryUnit)
-            return { seasonWeekId: week.id, discipline, value: targetAmount(source.disciplines[discipline].target, measure) }
-        }))
+        const changes = targetsWeeks.flatMap((week) => columns.map(({ discipline, measure }) => (
+            { seasonWeekId: week.id, discipline, measure, value: targetAmount(source.disciplines[discipline].target, measure) }
+        )))
         if (changes.length) onTargetsChange(changes)
     }
 
@@ -109,14 +144,14 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
 
     const rescaleFrom = (index: number, percent: number) => {
         const factor = 1 + percent / 100
-        const changes = weeks.slice(index).flatMap((week) => disciplines.flatMap((discipline) => {
-            const measure = measureFor(discipline, season.primaryUnit)
+        // El RIR no se reescala: es intensidad, no volumen
+        const changes = weeks.slice(index).flatMap((week) => columns.filter(({ measure }) => measure !== 'rir').flatMap(({ discipline, measure }) => {
             const current = targetAmount(week.disciplines[discipline].target, measure)
             if (current === null) return []
             const scaled = measure === 'minutes'
                 ? Math.round((current * factor) / 5) * 5
-                : measure === 'sessions' ? Math.round(current * factor) : Math.round(current * factor * 10) / 10
-            return [{ seasonWeekId: week.id, discipline, value: Math.max(0, scaled) }]
+                : measure === 'km' ? Math.round(current * factor * 10) / 10 : Math.round(current * factor)
+            return [{ seasonWeekId: week.id, discipline, measure, value: Math.max(0, scaled) }]
         }))
         if (changes.length) onTargetsChange(changes)
     }
@@ -128,7 +163,7 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                 <DialogHeader>
                     <DialogTitle>Reescalar desde la semana {rescaleIndex !== null ? weeks[rescaleIndex]?.weekNumber : ''}</DialogTitle>
                     <DialogDescription>
-                        Sube o baja todos los objetivos desde esta semana hasta el final, sin tocar las sesiones. El tiempo se redondea a 5 min.
+                        Sube o baja todos los objetivos desde esta semana hasta el final, sin tocar las sesiones. El tiempo se redondea a 5 min{SEASON_STRENGTH_ENABLED ? ' y el RIR no cambia' : ''}.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-1.5">
@@ -151,15 +186,16 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
             </DialogContent>
         </Dialog>
         <div className="relative overflow-x-auto rounded-2xl border border-border/70 bg-card shadow-sm">
-            <table className="w-full min-w-[640px] border-collapse text-sm">
+            <table className="w-full border-collapse text-sm" style={{ minWidth: Math.max(640, 160 + columns.length * 112) }}>
                 <thead>
-                    <tr className="border-b border-border/60 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        <th className="sticky left-0 z-10 w-36 bg-card px-3 py-2">Semana</th>
+                    <tr className={cn('text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground', !twoHeaderRows && 'border-b border-border/60')}>
+                        <th rowSpan={twoHeaderRows ? 2 : 1} className={cn('sticky left-0 z-10 w-36 bg-card px-3 py-2 align-bottom', twoHeaderRows && 'border-b border-border/60')}>Semana</th>
                         {disciplines.map((discipline) => {
                             const meta = DISCIPLINE_META[discipline]
                             const Icon = meta.icon
+                            const span = columns.filter((column) => column.discipline === discipline).length
                             return (
-                                <th key={discipline} className="px-2 py-2">
+                                <th key={discipline} colSpan={span} className={cn('px-2', twoHeaderRows ? 'pt-2' : 'py-2', span > 1 && 'border-l border-border/40')}>
                                     <span className="inline-flex items-center gap-1.5">
                                         <span className={cn('flex h-5 w-5 items-center justify-center rounded', meta.chipClass)}><Icon className="h-3 w-3" /></span>
                                         {meta.label}
@@ -167,8 +203,17 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                                 </th>
                             )
                         })}
-                        <th className="w-10 px-2 py-2"><span className="sr-only">Acciones</span></th>
+                        <th rowSpan={twoHeaderRows ? 2 : 1} className={cn('w-10 px-2 py-2', twoHeaderRows && 'border-b border-border/60')}><span className="sr-only">Acciones</span></th>
                     </tr>
+                    {twoHeaderRows && (
+                        <tr className="border-b border-border/60 text-left text-[10px] font-medium text-muted-foreground">
+                            {columns.map(({ discipline, measure, first, grouped }) => (
+                                <th key={`${discipline}-${measure}`} className={cn('px-2 pb-1.5 pt-0.5 font-medium normal-case', grouped && first && 'border-l border-border/40')}>
+                                    {MEASURE_LABEL[measure]}
+                                </th>
+                            ))}
+                        </tr>
+                    )}
                 </thead>
                 <tbody>
                     {weeks.map((week, index) => (
@@ -200,20 +245,17 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                                     </SelectContent>
                                 </Select>
                             </td>
-                            {disciplines.map((discipline) => {
-                                const measure = measureFor(discipline, season.primaryUnit)
-                                return (
-                                    <td key={discipline} className="px-2 py-2">
-                                        <TargetCell
-                                            value={targetAmount(week.disciplines[discipline].target, measure)}
-                                            measure={measure}
-                                            label={`Objetivo de ${DISCIPLINE_META[discipline].label} en la semana ${week.weekNumber}`}
-                                            onSave={(value) => onTargetsChange([{ seasonWeekId: week.id, discipline, value }])}
-                                        />
-                                        <CellReading week={week} discipline={discipline} measure={measure} />
-                                    </td>
-                                )
-                            })}
+                            {columns.map(({ discipline, measure, first, grouped }) => (
+                                <td key={`${discipline}-${measure}`} className={cn('px-2 py-2', grouped && first && 'border-l border-border/40')}>
+                                    <TargetCell
+                                        value={targetAmount(week.disciplines[discipline].target, measure)}
+                                        measure={measure}
+                                        label={`Objetivo de ${DISCIPLINE_META[discipline].label}${grouped ? ` (${MEASURE_LABEL[measure].toLowerCase()})` : ''} en la semana ${week.weekNumber}`}
+                                        onSave={(value) => onTargetsChange([{ seasonWeekId: week.id, discipline, measure, value }])}
+                                    />
+                                    <CellReading week={week} discipline={discipline} measure={measure} />
+                                </td>
+                            ))}
                             <td className="px-1 py-2">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>

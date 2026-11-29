@@ -1,9 +1,38 @@
 'use client'
 
 import { cn } from '@/lib/utils'
-import { deviationStatus, formatAmount, percentOf } from '@/lib/season/volume'
-import type { SeasonWeekSummary } from '@/types/season'
+import { deviationStatus, formatAmount, measureFor, percentOf, targetAmount } from '@/lib/season/volume'
+import type { SeasonDiscipline, SeasonMeasure, SeasonPlanningWeeks, SeasonWeekType } from '@/types/season'
 import { DISCIPLINE_META, WEEK_TYPE_META } from './season-meta'
+
+// Cabecera de Planificación de antes de la fase 1: objetivo frente a lo programado.
+// Se usa mientras el interruptor de la temporada con fuerza esté apagado
+// (src/lib/season/strength-flag.js); al encenderlo la sustituye SeasonPlanningCard.
+
+interface SeasonWeekSummary {
+    weekNumber: number
+    totalWeeks: number
+    weekType: SeasonWeekType
+    phaseName: string | null
+    disciplines: Array<{ discipline: SeasonDiscipline; measure: SeasonMeasure; target: number | null; planned: number }>
+}
+
+/** Resumen de la semana visible a partir de las semanas de Planificación */
+function weekSummary(data: SeasonPlanningWeeks): SeasonWeekSummary | null {
+    const week = data.weeks[0]
+    if (!week) return null
+    return {
+        weekNumber: week.weekNumber,
+        totalWeeks: data.totalWeeks,
+        weekType: week.weekType,
+        phaseName: week.phaseName,
+        disciplines: data.season.disciplines.map((discipline) => {
+            const measure = measureFor(discipline, data.season.primaryUnit) as SeasonMeasure
+            const value = week.disciplines[discipline]
+            return { discipline, measure, target: targetAmount(value.target, measure), planned: Number(value.planned[measure] ?? 0) }
+        }),
+    }
+}
 
 const BAR_CLASS: Record<string, string> = {
     none: 'bg-muted-foreground/40',
@@ -14,7 +43,9 @@ const BAR_CLASS: Record<string, string> = {
 }
 
 /** Objetivo de la temporada frente a lo programado en la semana visible */
-export function SeasonWeekLoad({ summary, onOpenSeason }: { summary: SeasonWeekSummary; onOpenSeason?: () => void }) {
+export function SeasonWeekLoad({ data, onOpenSeason }: { data: SeasonPlanningWeeks; onOpenSeason?: () => void }) {
+    const summary = weekSummary(data)
+    if (!summary) return null
     const rows = summary.disciplines.filter((row) => row.target !== null || row.planned > 0)
 
     return (

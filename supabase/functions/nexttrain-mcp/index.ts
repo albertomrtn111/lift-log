@@ -20,6 +20,7 @@ import { registerCoachWriteTools } from './coach-writes.ts'
 import { registerStrengthSkipTools } from './strength-skips.ts'
 import { registerPrompts } from './prompts.ts'
 import { registerSeasonTools } from './season.ts'
+import { SEASON_STRENGTH_ENABLED } from '../../../src/lib/season/strength-flag.js'
 import { type Caller, callerFromClaims, checkSession, closedSessionResponse, createAudit, unavailableResponse } from './access.ts'
 import {
   addDays,
@@ -87,7 +88,7 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
   const server = withOutputSchemas(new McpServer({
     name: 'nexttrain',
     title: 'NexTrain',
-    version: '0.28.0',
+    version: '0.29.0',
     websiteUrl: 'https://nexttrain.ascenttech.cloud',
   }, {
     // Los clientes que cargan herramientas bajo demanda buscan por palabras: aquí van las del día a día del coach.
@@ -98,6 +99,8 @@ function createNextTrainServer(supabase: Db, caller: Caller) {
       'Objetivos nutricionales (calorías, macros, proteína, hidratos, grasas, distintos en días de entreno y descanso): leer con get_current_nutrition; cambiarlos con create_macro_plan (nuevo bloque con fecha de inicio) o update_macro_plan (editar el plan vigente por plan_id).',
       'Dieta con comidas y alimentos: get_diet_plan, preview_diet_plan, create_diet_plan, update_diet_plan.',
       'Fuerza: create_strength_program, update_strength_program, update_strength_program_days; para superseries, biseries, triseries o series gigantes, la misma etiqueta en el campo superset de 2 a 4 ejercicios seguidos. Cardio: schedule_cardio_session y update_cardio_session por pasos (sections con calentamiento, parte principal y vuelta a la calma; repeticiones, EMOM, AMRAP y estaciones), o con un preset (por ejemplo hyrox_simulation con división y categoría); preview_cardio_session devuelve lo que verá el atleta sin guardar. Temporada: create_season_plan, update_season_plan. Objetivo del atleta: set_athlete_goal.',
+      // Fase 1 de la temporada con fuerza (interruptor en src/lib/season/strength-flag.js)
+      ...(SEASON_STRENGTH_ENABLED ? ['Temporada con fuerza: get_season_plan, create_season_plan y update_season_weeks planifican la fuerza en sesiones, series y RIR. Cómo va una semana (programado, hecho y objetivo): get_week_progress.'] : []),
     ].join('\n'),
   }))
   // Todas las herramientas registran quién las usó (cuenta y asistente) con el mismo ayudante.
