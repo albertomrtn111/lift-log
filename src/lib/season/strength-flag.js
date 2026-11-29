@@ -6,8 +6,9 @@
 // columnas nuevas, así que main puede salir a producción sin la migración.
 //
 // Para encenderlo, en el despliegue final y con permiso de Alberto:
-//   1. Aplicar las migraciones de las fases 2 a 4 que falten. La de la fase 1
-//      (20261129120000_season_strength_targets.sql) ya está aplicada desde el
+//   1. Aplicar las migraciones de las fases 3 y 4 que falten. Las de las fases
+//      1 y 2 (20261129120000_season_strength_targets.sql y
+//      20261129150000_season_muscle_targets.sql) ya están aplicadas desde el
 //      2026-11-29.
 //   2. Poner esto a true en un PR, desplegar la web y después el MCP.
 //
