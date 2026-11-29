@@ -43,6 +43,9 @@ export const promptTexts = {
     '2. get_strength_results del bloque actual (formato agrupado) para ver cargas, repeticiones y RIR por ejercicio.',
     '3. get_athlete_goal y list_client_events: objetivo, plazo y competiciones próximas.',
     '4. get_checkins recientes: molestias, energía y adherencia.',
+    ...(SEASON_STRENGTH_ENABLED
+      ? ['5. Si tiene temporada con fuerza: review_strength_block (series hechas frente a programadas, RIR, grupos, levantamientos clave y si el programa encaja) y get_season_plan para los objetivos del siguiente bloque. Encaja el programa con esas series, ese RIR y ese enfoque; si cambias los objetivos de la temporada, enséñalos con dry_run (update_season_plan, update_season_weeks, update_season_key_lifts).']
+      : []),
     '',
     `Propón un bloque${weeks ? ` de ${weeks} semanas` : ''} con días, ejercicios, series, repeticiones, RIR y descansos, justificando la progresión con los datos reales.`,
     'Usa solo ejercicios de la biblioteca: búscalos con list_exercise_catalog y envía su nombre exacto o catalog_exercise_id.',
@@ -70,7 +73,7 @@ export const promptTexts = {
     '',
     `Propón una temporada${weeks ? ` de ${weeks} semanas` : ''} que empiece en lunes y termine en la competición objetivo: fases (base, construccion, especifico, taper, competicion, transicion${SEASON_STRENGTH_ENABLED ? ', con su enfoque de fuerza si la hay' : ''}), volumen semanal por disciplina con una progresión realista desde el volumen actual, semanas de descarga cada 3-4 semanas y semanas de test o competición donde toque.`,
     ...(SEASON_STRENGTH_ENABLED
-      ? ['La fuerza se planifica en sesiones, series de la semana y RIR medio ({ sessions, sets, rir }); en una descarga baja las series y sube el RIR. Comprueba con get_season_plan si el programa de fuerza cuadra con las series y el RIR de cada semana y dímelo.']
+      ? ['La fuerza se planifica en sesiones, series de la semana y RIR medio ({ sessions, sets, rir }), con series por grupo (muscle_targets) si hace falta; en una descarga baja las series y sube el RIR. Propón de 1 a 3 levantamientos clave con su e1RM objetivo en las semanas de test o al final de los bloques (update_season_key_lifts), partiendo de su e1RM actual. Comprueba con get_season_plan si el programa de fuerza cuadra con las series y el RIR de cada semana y dímelo.']
       : []),
     'Muéstramela antes con create_season_plan y dry_run true (o update_season_weeks con dry_run si ya existe) y explica la progresión en una tabla por semana.',
     'Espera mi confirmación para guardarla. Si ya hay una temporada activa, pregúntame si la archivo (replace_active) o si ajusto la existente con update_season_plan y update_season_weeks.',

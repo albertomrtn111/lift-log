@@ -1,7 +1,7 @@
 import { z } from 'npm:zod@4.3.6'
 import { programWeekOfDate, programWeekRange } from '../../../src/lib/training/strength-week-skips.js'
 import { supersetInfoById } from '../../../src/lib/training/supersets.js'
-import { adjustmentError, adjustmentToRow, describeAdjustment } from '../../../src/lib/training/week-adjustments.js'
+import { adjustmentError, adjustmentToRow, describeAdjustment, shouldNotifyAdjustment } from '../../../src/lib/training/week-adjustments.js'
 import {
   buildWeekPlan, dayNote, exerciseForWeek, exerciseOverride, isEmptyOverride, MAX_WEEK_NOTE, parseOverrideInput,
   weekAdjustment, weekHasChanges, weekNote,
@@ -134,7 +134,7 @@ export function registerStrengthWeekTools(server: Server, db: Db, helpers: ToolH
 
   server.registerTool('plan_strength_week', {
     title: 'Planificar una semana del programa de fuerza',
-    description: 'Cambia una sola semana del programa de fuerza sin tocar la plantilla ni las demás semanas: la descarga de toda la semana (deload: series al X % o ±N por ejercicio y RIR +N; is_deload true hace que el atleta vea «Semana de descarga»; "remove" la quita), la nota de la semana y de cada día para el atleta, y las series, reps, RIR y nota de ejercicios concretos solo esa semana (lo de un ejercicio manda sobre la descarga). En exercises, un campo que no envías se queda como estaba, null lo devuelve a la plantilla y reset true deja el ejercicio como la plantilla. reset_week true devuelve toda la semana a la plantilla antes de aplicar lo demás. Lo ya registrado por el atleta no cambia. Úsalo cuando el entrenador lo pida y enséñale antes el resultado con dry_run true.',
+    description: 'Cambia una sola semana del programa de fuerza sin tocar la plantilla ni las demás semanas: la descarga de toda la semana (deload: series al X % o ±N por ejercicio y RIR +N; is_deload true hace que el atleta vea «Semana de descarga»; "remove" la quita), la nota de la semana y de cada día para el atleta, y las series, reps, RIR y nota de ejercicios concretos solo esa semana (lo de un ejercicio manda sobre la descarga). En exercises, un campo que no envías se queda como estaba, null lo devuelve a la plantilla y reset true deja el ejercicio como la plantilla. reset_week true devuelve toda la semana a la plantilla antes de aplicar lo demás. Lo ya registrado por el atleta no cambia. Si es la semana en curso o una futura, al atleta le llega un aviso de que su entrenamiento ha cambiado (notifies_athlete). Úsalo cuando el entrenador lo pida y enséñale antes el resultado con dry_run true.',
     inputSchema: z.strictObject({
       ...target,
       reset_week: z.boolean().optional(),
@@ -159,7 +159,7 @@ export function registerStrengthWeekTools(server: Server, db: Db, helpers: ToolH
     }).refine(oneOfWeekOrDate, weekOrDateMessage),
     annotations: idempotentWriteAnnotations,
   }, (input: Row) => run('plan_strength_week', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido planificar la semana.' },
-    async ({ coachId, log }) => {
+    async ({ coachId, log, today }) => {
       const loaded = await loadProgram(db, coachId, input)
       const { program, week } = loaded
       log.record_id = program.id
@@ -234,7 +234,7 @@ export function registerStrengthWeekTools(server: Server, db: Db, helpers: ToolH
         })
         .filter((item) => JSON.stringify(item.before) !== JSON.stringify(item.after))
       const result = { ...preview, changes, note: 'La plantilla, las demás semanas y lo que el atleta ya ha registrado no cambian.' }
-      if (input.dry_run) return { saved: false, ...result }
+      if (input.dry_run) return { saved: false, notifies_athlete: false, ...result }
 
       const fail = () => { throw new Error('No se ha podido guardar la semana. Revisa con get_strength_program_week qué se guardó.') }
       const owner = { coach_id: coachId, client_id: input.client_id, program_id: program.id, week_index: week }
@@ -269,6 +269,7 @@ export function registerStrengthWeekTools(server: Server, db: Db, helpers: ToolH
           : await db.from('strength_exercise_week_overrides').delete().eq('exercise_id', write.exerciseId).eq('week_index', week)
         if (error) fail()
       }
-      return { saved: true, ...result }
+      // Aviso al atleta solo si es la semana en curso o una futura, como adjust_strength_week
+      return { saved: true, notifies_athlete: shouldNotifyAdjustment(preview.week_end, today), ...result }
     }))
 }

@@ -2,7 +2,7 @@ import { z } from 'npm:zod@4.3.6'
 import { programWeekOfDate, programWeekRange } from '../../../src/lib/training/strength-week-skips.js'
 import { supersetInfoById } from '../../../src/lib/training/supersets.js'
 import {
-  adjustExercise, adjustedTotals, adjustmentError, adjustmentFromRow, adjustmentToRow, describeAdjustment,
+  adjustExercise, adjustedTotals, adjustmentError, adjustmentFromRow, adjustmentToRow, describeAdjustment, shouldNotifyAdjustment,
 } from '../../../src/lib/training/week-adjustments.js'
 import { strengthTarget } from '../../../src/lib/season/volume.js'
 import { createToolRunner, type Db, defaultHelpers, idempotentWriteAnnotations, isoDate, type Row, type ToolHelpers } from './shared.ts'
@@ -104,7 +104,7 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
 
   server.registerTool('adjust_strength_week', {
     title: 'Ajustar una semana del programa de fuerza',
-    description: 'Ajusta una semana del programa de fuerza (descarga o progresión): las series de todos sus ejercicios al X % (sets.mode percent) o sumando/restando N por ejercicio (delta), y el RIR sumando rir_delta, con una nota. Se redondea, nunca baja de 1 serie y en una superserie se aplica igual a cada ejercicio. El programa, las demás semanas y lo ya registrado por el atleta no cambian; el atleta ve las series ajustadas y, con is_deload true o si la temporada marca descarga, el aviso «Semana de descarga». Para notas de la semana o cambios de un ejercicio concreto, plan_strength_week. Úsalo solo cuando el entrenador lo pida: enséñale antes el resultado con dry_run true. Sustituye el ajuste que hubiera; se quita con remove_strength_week_adjustment.',
+    description: 'Ajusta una semana del programa de fuerza (descarga o progresión): las series de todos sus ejercicios al X % (sets.mode percent) o sumando/restando N por ejercicio (delta), y el RIR sumando rir_delta, con una nota. Se redondea, nunca baja de 1 serie y en una superserie se aplica igual a cada ejercicio. El programa, las demás semanas y lo ya registrado por el atleta no cambian; el atleta ve las series ajustadas y el aviso «Semana de descarga» con is_deload true o si la temporada marca descarga. Para notas de la semana o cambios de un ejercicio concreto, plan_strength_week. Si es la semana en curso o una futura, al atleta le llega un aviso de que su entrenamiento ha cambiado (notifies_athlete). Úsalo solo cuando el entrenador lo pida: enséñale antes el resultado con dry_run true. Sustituye el ajuste que hubiera; se quita con remove_strength_week_adjustment.',
     inputSchema: z.strictObject({
       ...target,
       sets: z.strictObject({
@@ -118,7 +118,7 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
     }).refine(oneOfWeekOrDate, weekOrDateMessage),
     annotations: idempotentWriteAnnotations,
   }, (input: Row) => run('adjust_strength_week', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido ajustar la semana.' },
-    async ({ coachId, log }) => {
+    async ({ coachId, today, log }) => {
       const adjustment = {
         setsMode: input.sets.mode,
         setsValue: input.sets.mode === 'same' ? null : input.sets.value ?? null,
@@ -138,14 +138,15 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
         ...preview,
         note: 'Lo que el atleta ya ha registrado no cambia.',
       }
-      if (input.dry_run) return { saved: false, ...result }
+      if (input.dry_run) return { saved: false, notifies_athlete: false, ...result }
 
       const { error } = await db.from('strength_week_adjustments').upsert({
         coach_id: coachId, client_id: input.client_id, program_id: program.id, week_index: week,
         ...adjustmentToRow(adjustment as any),
       }, { onConflict: 'program_id,week_index' })
       if (error) throw new Error('No se ha podido ajustar la semana. No se guardó ningún cambio.')
-      return { saved: true, ...result }
+      // Al atleta le llega el aviso, como al quitar un día, solo si es la semana en curso o una futura
+      return { saved: true, notifies_athlete: shouldNotifyAdjustment(summary.week_end, today), ...result }
     }))
 
   server.registerTool('remove_strength_week_adjustment', {
@@ -157,14 +158,14 @@ export function registerStrengthAdjustmentTools(server: Server, db: Db, helpers:
     }).refine(oneOfWeekOrDate, weekOrDateMessage),
     annotations: idempotentWriteAnnotations,
   }, (input: Row) => run('remove_strength_week_adjustment', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido quitar el ajuste.' },
-    async ({ coachId, log }) => {
+    async ({ coachId, today, log }) => {
       const { program, week, exercises, current, summary } = await loadWeek(db, coachId, input)
       log.record_id = program.id
       const result = { ...summary, previous_adjustment: adjustmentOutput(current), ...adjustmentPreview(exercises, current, null) }
-      if (input.dry_run || !current) return { saved: false, removed: false, had_adjustment: Boolean(current), ...result }
+      if (input.dry_run || !current) return { saved: false, removed: false, had_adjustment: Boolean(current), notifies_athlete: false, ...result }
       const { error } = await db.from('strength_week_adjustments').delete()
         .eq('coach_id', coachId).eq('client_id', input.client_id).eq('program_id', program.id).eq('week_index', week)
       if (error) throw new Error('No se ha podido quitar el ajuste. No se guardó ningún cambio.')
-      return { saved: true, removed: true, had_adjustment: true, ...result }
+      return { saved: true, removed: true, had_adjustment: true, notifies_athlete: shouldNotifyAdjustment(summary.week_end, today), ...result }
     }))
 }

@@ -18,6 +18,7 @@ import { NO_GROUP, OTHER_GROUPS, VOLUME_MUSCLE_GROUPS, catalogGroupOf, groupReso
 import { SEASON_STRENGTH_ENABLED } from '../../../src/lib/season/strength-flag.js'
 import { buildStrengthSchedule } from './schedule.ts'
 import { registerStrengthAdjustmentTools } from './strength-adjustments.ts'
+import { keyLiftProgressFor, registerKeyLiftTools } from './season-key-lifts.ts'
 import { adjustExercise, adjustmentFor, adjustmentIndex, describeAdjustment } from '../../../src/lib/training/week-adjustments.js'
 import { loadSkippedDays } from './strength-skips.ts'
 import {
@@ -528,7 +529,9 @@ function seasonSelect(strength: boolean) {
     : 'discipline, target_minutes, target_km, target_sessions'
   const phases = strength ? 'name, phase_type, start_date, end_date, focus, strength_focus, sort_order' : 'name, phase_type, start_date, end_date, focus, sort_order'
   const muscle = strength ? ', season_week_muscle_targets ( muscle_group, target_sets )' : ''
-  return `id, name, start_date, end_date, primary_unit, disciplines, status, notes, updated_at, target_event_id, target_event:client_events ( id, title, event_date ), season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${targets} )${muscle} ), season_phases ( ${phases} )`
+  // Fase 4: levantamientos clave
+  const keyLifts = strength ? ', season_key_lifts ( id, season_week_id, catalog_exercise_id, target_e1rm, note, exercise_catalog ( name ) )' : ''
+  return `id, name, start_date, end_date, primary_unit, disciplines, status, notes, updated_at, target_event_id, target_event:client_events ( id, title, event_date ), season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${targets} )${muscle} ), season_phases ( ${phases} )${keyLifts}`
 }
 
 // P0001 y 42501 son los mensajes propios de las funciones SQL; el resto se oculta.
@@ -602,8 +605,16 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
   // Ajustar una semana del programa (adjust_strength_week, remove_strength_week_adjustment). Desde
   // NXT-196 funciona sin temporada: se registra siempre (el aviso de descarga de la temporada, no).
   registerStrengthAdjustmentTools(server, db, helpers)
+  // Fase 4: levantamientos clave y revisión del bloque (update_season_key_lifts, review_strength_block)
+  if (options.strength) {
+    registerKeyLiftTools(server, db, helpers, {
+      loadSeasonForTools: (database, coachId, clientId, seasonId) => loadSeason(database, coachId, clientId, seasonId, options),
+      loadSeasonVolume: (database, coachId, clientId, weekStarts, clock) => loadSeasonVolume(database, coachId, clientId, weekStarts, clock, options),
+      buildSeasonView: (season, volume, today, filter) => buildSeasonView(season, volume, today, filter, options),
+    })
+  }
   const strengthHelp = options.strength
-    ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. strength.muscle_groups da por grupo muscular el objetivo, lo programado, lo hecho y los días de la semana con el grupo (solo el grupo principal de cada ejercicio; sin_grupo y otros_grupos cuentan en el total pero no por grupo). Para una sola semana, get_week_progress.'
+    ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. key_lifts da los levantamientos clave con su e1RM objetivo, lo conseguido (Epley, series de 1 a 12 reps de la app) y el punto de partida; se cambian con update_season_key_lifts. strength.muscle_groups da por grupo muscular el objetivo, lo programado, lo hecho y los días de la semana con el grupo (solo el grupo principal de cada ejercicio; sin_grupo y otros_grupos cuentan en el total pero no por grupo). Para una sola semana, get_week_progress.'
     : ''
 
   server.registerTool('get_season_plan', {
@@ -642,7 +653,11 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
       const view = buildSeasonView(season, volume, today, { from_date: input.from_date, to_date: input.to_date }, options)
       log.record_id = season.id
       log.result_count = view.weeks.length
-      return { client_id: input.client_id, today, ...view, seasons, upcoming_events: upcomingEvents }
+      // Fase 4: levantamientos clave con lo conseguido (solo si se calcula el volumen)
+      const keyLifts = options.strength && input.include_volume
+        ? { key_lifts: await keyLiftProgressFor(db, coachId, input.client_id, season, { timeZone, today }) }
+        : {}
+      return { client_id: input.client_id, today, ...view, ...keyLifts, seasons, upcoming_events: upcomingEvents }
     }))
 
   // NXT-175: llega con la fase 1 (interruptor de la temporada con fuerza).

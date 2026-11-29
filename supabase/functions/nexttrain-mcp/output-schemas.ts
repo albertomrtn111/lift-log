@@ -162,13 +162,22 @@ export const outputSchemas: Record<string, z.ZodType> = {
     client_id: z.string(), today: day, season: record.nullable(), seasons: records, upcoming_events: records,
     measures: maybe(record), phases: maybe(records), weeks: maybe(records), totals: maybe(record), note: text,
   }),
+  // Levantamientos clave (fase 4): antes y después; al guardar, el progreso.
+  update_season_key_lifts: z.looseObject({
+    saved: z.boolean(), season: record, before: records, after: records, key_lifts: maybe(records),
+  }),
+  // Revisión de un bloque de fuerza (fase 4) para proponer el siguiente.
+  review_strength_block: z.looseObject({
+    client_id: z.string(), today: day, season: record, block: record, weeks: records, summary: record,
+    key_lifts: records, e1rm_trend: records, note: text,
+  }),
   // Ajuste de una semana del programa de fuerza (fase 3): antes y después.
   adjust_strength_week: z.looseObject({
-    saved: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day,
+    saved: z.boolean(), notifies_athlete: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day,
     adjustment: record.nullable(), previous_adjustment: record.nullable(), exercises: records, totals: record, note: text,
   }),
   remove_strength_week_adjustment: z.looseObject({
-    saved: z.boolean(), removed: z.boolean(), had_adjustment: z.boolean(), program: record, week: z.number().int(),
+    saved: z.boolean(), notifies_athlete: z.boolean(), removed: z.boolean(), had_adjustment: z.boolean(), program: record, week: z.number().int(),
     previous_adjustment: record.nullable(), exercises: records, totals: record,
   }),
   // Una semana del programa de fuerza (NXT-196): plantilla y lo de esa semana.
@@ -177,7 +186,7 @@ export const outputSchemas: Record<string, z.ZodType> = {
     adjustment: record.nullable(), week_note: text, days: records, weeks_with_changes: z.array(z.number().int()),
   }),
   plan_strength_week: z.looseObject({
-    saved: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day, is_deload: z.boolean(),
+    saved: z.boolean(), notifies_athlete: z.boolean(), program: record, week: z.number().int(), week_start: day, week_end: day, is_deload: z.boolean(),
     adjustment: record.nullable(), week_note: text, days: records, weeks_with_changes: z.array(z.number().int()), changes: records, note: text,
   }),
   // Una semana: programado y hecho por disciplina; objetivo y avisos si es de la temporada.
