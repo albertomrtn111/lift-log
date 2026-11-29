@@ -3,7 +3,9 @@
 // construye, lo sirve en local y prueba, a 375 px y en escritorio y en claro y
 // en oscuro, un rodaje en dos toques, series con una repetición dentro de otra,
 // natación 10 × 100 con salida cada 1:45 y descansos en segundos, cambiar de
-// modo y volver, editar una sesión v1 real y los errores junto al paso. Guarda
+// modo y volver, editar una sesión v1 real, los errores junto al paso y, en
+// híbrido, la simulación Hyrox Open mujer (y Pro), el buscador del catálogo en
+// una estación, el EMOM alternando, el EMOM con todo en el minuto y un AMRAP. Guarda
 // capturas y compara la vista previa con la ficha del atleta de la fila
 // guardada. No usa Supabase ni Next y no escribe nada fuera de CARDIO_EDITOR_OUT.
 //
@@ -103,9 +105,11 @@ async function noHorizontalScroll(page, label) {
 
 async function forbiddenTexts(page, label) {
   const text = await page.evaluate(() => document.body.innerText)
-  for (const bad of ['/km /km', 'parcial', 'contabilizados', 'estructurad', 'undefined', 'NaN', '0.3 min', 'Configuración rápida']) {
+  for (const bad of ['/km /km', 'parcial', 'contabilizados', 'estructurad', 'undefined', '0.3 min', 'Configuración rápida']) {
     assert.ok(!text.toLowerCase().includes(bad.toLowerCase()), `${label}: aparece «${bad}»`)
   }
+  // «NaN» se busca como palabra y con sus mayúsculas («alternando» la contiene)
+  assert.doesNotMatch(text, /\bNaN\b/, `${label}: aparece «NaN»`)
 }
 
 const editor = page => page.locator('[data-cardio-editor]')
@@ -364,6 +368,139 @@ try {
         if (tag === 'movil-light') report.push('errores: el mensaje sale en el paso, el foco va allí y no se guarda')
       }
 
+      // 8. Simulación Hyrox Open mujer: 16 pasos con sus cargas, estaciones como ejercicios y Pro
+      {
+        const page = await open(`theme=${theme}`, viewport)
+        await editor(page).getByRole('button', { name: /Híbrido/ }).click()
+        await editor(page).getByRole('button', { name: 'Simulación Hyrox', exact: true }).click()
+        await settle(page)
+        assert.equal(await editor(page).getByLabel('Nombre').inputValue(), 'Simulación Hyrox (Open)')
+        assert.equal(await totals(page).innerText(), '8 km de carrera + 8 estaciones')
+        const options = editor(page).locator('[data-hyrox-options]')
+        assert.equal(await options.getByRole('button', { name: 'Open', exact: true }).getAttribute('aria-pressed'), 'true')
+        assert.equal(await options.getByRole('button', { name: 'Mujer', exact: true }).getAttribute('aria-pressed'), 'true')
+        assert.equal(await editor(page).locator('li button[id]').count(), 18)
+        for (const line of ['SkiErg · 1000 m', 'Empuje de trineo · 50 m · 102 kg', 'Arrastre de trineo · 50 m · 78 kg', 'Paseo del granjero · 200 m · 2 × 16 kg', 'Zancadas con saco · 100 m · 10 kg', 'Wall balls · 100 rep · 4 kg a 2,7 m']) {
+          assert.ok(await editor(page).locator('li button[id]').filter({ hasText: line }).count() === 1, `falta «${line}» en el editor`)
+        }
+        const text = await previewText(page, desktop)
+        assert.match(text, /HYROX · SIMULACIÓN/i)
+        assert.match(text, /8 km de carrera \+ 8 estaciones/)
+        assert.match(text, /Wall balls · 100 rep · 4 kg a 2,7 m/)
+        assert.doesNotMatch(text, /SkiErg · 1 km|Remoergómetro · 1 km/)
+        await noHorizontalScroll(page, `hyrox ${tag}`)
+        await forbiddenTexts(page, `hyrox ${tag}`)
+        await shot(page, `hyrox-open-mujer-${tag}`, { full: true })
+        // La hoja (o la fila) de una estación: ejercicio, cantidad, carga y altura
+        const panel = await openStep(page, 'Wall balls · 100 rep', desktop)
+        assert.equal(await panel.getByRole('combobox', { name: 'Ejercicio' }).inputValue(), 'Wall balls')
+        assert.equal(await panel.getByLabel('Altura', { exact: true }).inputValue(), '2,7')
+        assert.equal(await panel.getByLabel('Carga', { exact: true }).inputValue(), '4')
+        await noHorizontalScroll(page, `estación ${tag}`)
+        await shot(page, `estacion-${tag}`)
+        await closeStep(page, desktop, 'Wall balls')
+        // Pro: el esqueleto sin tocar se rehace con las cargas de Pro mujer
+        await options.getByRole('button', { name: 'Pro', exact: true }).click()
+        await settle(page)
+        assert.equal(await editor(page).getByLabel('Nombre').inputValue(), 'Simulación Hyrox (Pro)')
+        assert.ok(await editor(page).locator('li button[id]').filter({ hasText: 'Empuje de trineo · 50 m · 152 kg' }).count() === 1)
+        await options.getByRole('button', { name: 'Open', exact: true }).click()
+        await settle(page)
+        await clickSave(page)
+        const { row, payload } = await saved(page)
+        assert.equal(payload.sport, 'hybrid')
+        assert.equal(row.activity_type, 'Híbrido')
+        assert.equal(row.target_distance_km, null)
+        assert.equal(row.target_duration_min, null)
+        const stations = row.structure.sections.find(section => section.kind === 'main').items.filter(item => item.type === 'station')
+        assert.equal(stations.length, 8)
+        assert.deepEqual(stations.map(item => item.exercise.catalog_id), ['cat-skierg', 'cat-empuje', 'cat-arrastre', null, 'cat-remo', 'cat-granjero', null, null])
+        assert.deepEqual(stations[1].load, { kg: 102 })
+        await close(page)
+        if (tag === 'movil-light') report.push('Hyrox Open mujer: 16 pasos con cargas 102/78/2 × 16/10/4 kg a 2,7 m, enlazados con el catálogo los que existen; Pro rehace el esqueleto; se guarda sin totales')
+      }
+
+      // 9. Estación: buscar en el catálogo por alias y elegir; nombre libre si no está
+      {
+        const page = await open(`theme=${theme}`, viewport)
+        await editor(page).getByRole('button', { name: /Híbrido/ }).click()
+        await editor(page).getByRole('button', { name: /^Técnica/ }).click()
+        await settle(page)
+        const panel = await openStep(page, 'Falta el ejercicio', desktop)
+        const search = panel.getByRole('combobox', { name: 'Ejercicio' })
+        await search.fill('rower')
+        await settle(page)
+        const option = panel.getByRole('option', { name: /Remoergómetro/ })
+        assert.equal(await option.count(), 1)
+        await shot(page, `buscador-${tag}`)
+        await option.click()
+        await settle(page)
+        assert.equal(await search.inputValue(), 'Remoergómetro')
+        assert.ok(await panel.getByText('Está en el catálogo de ejercicios.').count() > 0)
+        await closeStep(page, desktop, 'Remoergómetro')
+        await clickSave(page)
+        const { row } = await saved(page)
+        const station = row.structure.sections[0].items[0].items[0]
+        assert.deepEqual(station.exercise, { name: 'Remoergómetro', catalog_id: 'cat-remo' })
+        await close(page)
+        if (tag === 'movil-light') report.push('estación: «rower» encuentra Remoergómetro por alias y guarda su catalog_id')
+      }
+
+      // 10. EMOM alternando y EMOM con todo en el minuto
+      {
+        const page = await open(`theme=${theme}`, viewport)
+        await editor(page).getByRole('button', { name: /Híbrido/ }).click()
+        await editor(page).getByRole('button', { name: 'Empezar desde…' }).click()
+        await page.getByRole('menuitem', { name: 'EMOM 12 min' }).click()
+        await settle(page)
+        assert.equal(await editor(page).getByLabel('Nombre').inputValue(), 'EMOM 12 min')
+        assert.equal(await totals(page).innerText(), '3 estaciones · 25 min')
+        assert.ok(await editor(page).getByText('= 12 min', { exact: true }).count() === 1)
+        assert.ok(await editor(page).locator('li button[id]').filter({ hasText: /^Min 1/ }).count() === 1)
+        assert.ok(await editor(page).locator('li button[id]').filter({ hasText: /^Min 2/ }).count() === 1)
+        let text = await previewText(page, desktop)
+        assert.match(text, /EMOM 12 min · un ejercicio por minuto:/)
+        await noHorizontalScroll(page, `emom ${tag}`)
+        await shot(page, `emom-alternando-${tag}`, { full: true })
+        await editor(page).getByRole('button', { name: 'Todos dentro del mismo minuto' }).click()
+        await settle(page)
+        assert.equal(await editor(page).getByLabel('Nombre').inputValue(), 'EMOM 6 min')
+        assert.equal(await totals(page).innerText(), '3 estaciones · 19 min')
+        assert.ok(await editor(page).getByText('= 6 min', { exact: true }).count() === 1)
+        assert.equal(await editor(page).locator('li button[id]').filter({ hasText: /^Min 1/ }).count(), 0)
+        text = await previewText(page, desktop)
+        assert.match(text, /EMOM 6 min · cada minuto:/)
+        await noHorizontalScroll(page, `emom minuto ${tag}`)
+        await forbiddenTexts(page, `emom ${tag}`)
+        await shot(page, `emom-minuto-${tag}`, { full: true })
+        await clickSave(page)
+        const { row } = await saved(page)
+        const emom = row.structure.sections.find(section => section.kind === 'main').items[0]
+        assert.equal(emom.format, 'emom')
+        assert.equal(emom.interval_scope, 'round')
+        assert.equal(row.target_duration_min, 19)
+        await close(page)
+        if (tag === 'movil-light') report.push('EMOM: alternando «= 12 min» y 25 min en total; con todo en el minuto «= 6 min» y 19 min; se guarda con interval_scope')
+      }
+
+      // 11. AMRAP
+      {
+        const page = await open(`theme=${theme}`, viewport)
+        await editor(page).getByRole('button', { name: /Híbrido/ }).click()
+        await editor(page).getByRole('button', { name: 'Empezar desde…' }).click()
+        await page.getByRole('menuitem', { name: 'AMRAP 20 min' }).click()
+        await settle(page)
+        assert.equal(await editor(page).getByLabel('Nombre').inputValue(), 'AMRAP 20 min')
+        assert.equal(await totals(page).innerText(), '2 estaciones · 35 min')
+        const text = await previewText(page, desktop)
+        assert.match(text, /AMRAP 20 min · máximo de rondas:/)
+        assert.match(text, /Empuje de trineo · 25 m · 102 kg/)
+        await noHorizontalScroll(page, `amrap ${tag}`)
+        await shot(page, `amrap-${tag}`, { full: true })
+        await close(page)
+        if (tag === 'movil-light') report.push('AMRAP 20 min: «2 estaciones · 35 min» y «máximo de rondas» en la vista del atleta')
+      }
+
       // 7. Otro: nombre obligatorio
       {
         const page = await open(`theme=${theme}`, viewport)
@@ -400,6 +537,23 @@ try {
     const perKey = (Date.now() - started) / 55
     assert.ok(perKey < 60, `escribir va lento: ${perKey.toFixed(1)} ms por tecla`)
     report.push(`Hyrox: ${perKey.toFixed(1)} ms por tecla al escribir las indicaciones (móvil)`)
+    await close(page)
+  }
+
+  // Con la simulación recién creada en escritorio, escribir en una estación abierta tampoco va lento
+  {
+    const page = await open('theme=light', DESKTOP)
+    await editor(page).getByRole('button', { name: /Híbrido/ }).click()
+    await editor(page).getByRole('button', { name: 'Simulación Hyrox', exact: true }).click()
+    await settle(page)
+    const panel = await openStep(page, 'Burpees con salto largo', true)
+    const search = panel.getByRole('combobox', { name: 'Ejercicio' })
+    await search.fill('')
+    const started = Date.now()
+    await search.pressSequentially('Burpees con salto largo', { delay: 0 })
+    const perKey = (Date.now() - started) / 23
+    assert.ok(perKey < 60, `escribir en la estación va lento: ${perKey.toFixed(1)} ms por tecla`)
+    report.push(`Hyrox: ${perKey.toFixed(1)} ms por tecla al escribir el ejercicio de una estación (escritorio)`)
     await close(page)
   }
 

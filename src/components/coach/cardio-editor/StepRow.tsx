@@ -21,6 +21,8 @@ export interface StepRowProps {
     canWrap: boolean
     expanded: boolean
     errors?: string[]
+    /** Marca delante del paso («Min 1» en un EMOM alternando). */
+    prefix?: string
 }
 
 const MISSING: Record<string, string> = { distance: 'Falta la distancia', time: 'Falta el tiempo', reps: 'Faltan las repeticiones', calories: 'Faltan las calorías', hr_below: 'Falta el pulso' }
@@ -33,13 +35,17 @@ export function stepRowLabel(step: CardioStep, sport: string, context: Parameter
         if (duration && duration.type !== 'open' && !(typeof duration.value === 'number' && duration.value > 0)) {
             return { ...texts, main: MISSING[duration.type] ?? 'Falta cuánto dura' }
         }
+        // Estación sin ejercicio todavía: la fila lo dice delante de la cantidad
+        if (step.type === 'station' && !step.exercise?.name?.trim() && !step.label) {
+            return { ...texts, main: `Falta el ejercicio · ${texts.main}` }
+        }
         return texts
     } catch {
         return { label: step.label ?? null, main: 'Paso sin completar', targets: [] as string[] }
     }
 }
 
-function StepRowBase({ step, sectionKind, inRepeat, index, length, canWrap, expanded, errors }: StepRowProps) {
+function StepRowBase({ step, sectionKind, inRepeat, index, length, canWrap, expanded, errors, prefix }: StepRowProps) {
     const { dispatch, sport, soft, context, desktop, openStep, domId } = useEditorEnv()
     const texts = stepRowLabel(step, sport, context)
     const intensity = stepIntensity(step, { sport, context, soft, sectionKind, inRepeat })
@@ -73,6 +79,7 @@ function StepRowBase({ step, sectionKind, inRepeat, index, length, canWrap, expa
                 >
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium tabular-nums">
+                            {prefix && <span className="mr-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{prefix}</span>}
                             {texts.label && <span className="font-semibold">{texts.label}: </span>}
                             {main}
                         </span>

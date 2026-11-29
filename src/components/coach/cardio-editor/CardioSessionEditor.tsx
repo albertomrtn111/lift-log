@@ -21,6 +21,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cardioSessionTypeDef } from '@/lib/cardio/taxonomy'
 import type { CardioPlanContext, CardioPlanInput } from '@/types/cardio-plan'
+import type { CatalogExercise } from '@/lib/training/exercise-catalog'
+import { useExerciseCatalog } from '@/hooks/use-exercise-catalog'
 import { cn } from '@/lib/utils'
 import {
     CARDIO_EDITOR_MODE_KEY,
@@ -61,6 +63,8 @@ import { StepList } from './StepList'
 import { StepSheet, type StepPlace } from './StepSheet'
 import { AthletePreviewButton, AthletePreviewPanel } from './AthletePreview'
 import { TotalsBar } from './TotalsBar'
+import { HyroxOptions } from './HyroxOptions'
+import { buildStationCatalog, emptyStationCatalog } from './stations'
 
 // Editor de sesiones de cardio por pasos (diseño §1.1). No llama al servidor:
 // recibe la fila (o nada si es nueva) y el contexto de umbrales del atleta, y
@@ -82,6 +86,18 @@ export interface CardioSessionEditorProps {
     onClose: () => void
     /** «Usar el editor anterior» (diseño §6.5). Sin él no se ofrece. */
     onUseLegacyEditor?: () => void
+    /**
+     * Catálogo común de ejercicios para las estaciones (solo lectura). Sin él,
+     * el editor lo lee con `useExerciseCatalog` cuando la sesión es híbrida.
+     */
+    exercises?: CatalogExercise[] | null
+}
+
+/** Lee el catálogo compartido de la página (solo lectura) y lo pasa al editor. */
+function SharedCatalogLoader({ onLoad }: { onLoad: (exercises: CatalogExercise[], loading: boolean) => void }) {
+    const { exercises, loading } = useExerciseCatalog()
+    useEffect(() => { onLoad(exercises, loading) }, [exercises, loading, onLoad])
+    return null
 }
 
 function readLastMode(): string | null {
@@ -134,7 +150,7 @@ function headerTitle(variant: 'session' | 'template', editing: boolean, date: st
 }
 
 export function CardioSessionEditor({
-    variant = 'session', initial, date = null, context, templates = [], sport: startSport, onSave, onClose, onUseLegacyEditor,
+    variant = 'session', initial, date = null, context, templates = [], sport: startSport, onSave, onClose, onUseLegacyEditor, exercises,
 }: CardioSessionEditorProps) {
     const uid = useId()
     const desktop = useDesktop()
@@ -150,6 +166,20 @@ export function CardioSessionEditor({
     const [confirmText, setConfirmText] = useState(false)
     const [showNotes, setShowNotes] = useState(() => Boolean(state.coachNotes))
     const focusAfterSave = useRef<string | null>(null)
+
+    // Catálogo de ejercicios para las estaciones: el que llega o el compartido de la página
+    const [sharedCatalog, setSharedCatalog] = useState<{ exercises: CatalogExercise[]; loading: boolean } | null>(null)
+    const onSharedCatalog = useCallback((list: CatalogExercise[], loading: boolean) => setSharedCatalog({ exercises: list, loading }), [])
+    const catalogLoading = exercises === undefined && (sharedCatalog?.loading ?? true)
+    const sharedExercises = sharedCatalog?.exercises
+    const stationCatalog = useMemo(() => {
+        const source = exercises !== undefined ? exercises : sharedExercises
+        return source?.length ? buildStationCatalog(source) : emptyStationCatalog()
+    }, [exercises, sharedExercises])
+    const needsCatalog = state.sport === 'hybrid'
+    useEffect(() => {
+        if (stationCatalog.entries.length) dispatch({ type: 'catalog', catalog: stationCatalog })
+    }, [stationCatalog])
 
     // Lo derivado (preparar, vista previa y totales) va un paso por detrás al escribir rápido.
     const deferred = useDeferredValue(state)
@@ -174,7 +204,9 @@ export function CardioSessionEditor({
         desktop,
         openStep,
         domId,
-    }), [state.sport, typeDef?.soft, state.context, desktop, openStep, domId])
+        catalog: stationCatalog,
+        catalogLoading,
+    }), [state.sport, typeDef?.soft, state.context, desktop, openStep, domId, stationCatalog, catalogLoading])
 
     const editing = Boolean(initial)
     const name = sessionName(state)
@@ -277,6 +309,9 @@ export function CardioSessionEditor({
                         <SmallLabel>Pasos</SmallLabel>
                         <StartFromMenu sport={state.sport} templates={templates} mustConfirm={mustConfirmReplace} />
                     </div>
+                    {state.hyrox && state.presetKey && state.sport === 'hybrid' && (
+                        <HyroxOptions hyrox={state.hyrox} presetKey={state.presetKey} pristine={isPristinePreset(state)} />
+                    )}
                     {state.previousText && (
                         <details className="rounded-xl border border-border bg-secondary/40 px-3 py-2">
                             <summary className="cursor-pointer text-[13px] font-medium">Texto que tenías (no se guarda)</summary>
@@ -359,6 +394,7 @@ export function CardioSessionEditor({
 
     return (
         <EditorEnvContext.Provider value={env}>
+            {exercises === undefined && needsCatalog && <SharedCatalogLoader onLoad={onSharedCatalog} />}
             <div className="flex h-full min-h-0 flex-col">
                 <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:px-6 lg:pt-4">
                     <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</DialogPrimitive.Title>

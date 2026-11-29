@@ -2,6 +2,7 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import type { CardioPlanContext, CardioPlanInput } from '@/types/cardio-plan'
+import type { CatalogExercise } from '@/lib/training/exercise-catalog'
 import { CardioSessionEditor } from '@/components/coach/cardio-editor/CardioSessionEditor'
 import type { CardioEditorPayload, CardioEditorTemplate } from '@/components/coach/cardio-editor/editor-state'
 
@@ -28,11 +29,17 @@ export interface CardioSessionEditorDialogProps {
     onClose: () => void
     /** «Usar el editor anterior»: el editor lo recuerda en el navegador y llama a esto. */
     onUseLegacyEditor?: () => void
+    /**
+     * Catálogo común de ejercicios para buscar el de cada estación (solo
+     * lectura). Si no se pasa, el editor lo lee con `useExerciseCatalog` al
+     * editar una sesión híbrida.
+     */
+    exercises?: CatalogExercise[] | null
 }
 
 export type { CardioEditorPayload, CardioEditorTemplate }
 
-export function CardioSessionEditorDialog({ open, variant = 'session', initial, date = null, context, templates, sport, onSave, onClose, onUseLegacyEditor }: CardioSessionEditorDialogProps) {
+export function CardioSessionEditorDialog({ open, variant = 'session', initial, date = null, context, templates, sport, onSave, onClose, onUseLegacyEditor, exercises }: CardioSessionEditorDialogProps) {
     return (
         <DialogPrimitive.Root open={open} onOpenChange={value => { if (!value) onClose() }}>
             <DialogPrimitive.Portal>
@@ -63,6 +70,7 @@ export function CardioSessionEditorDialog({ open, variant = 'session', initial, 
                             onSave={onSave}
                             onClose={onClose}
                             onUseLegacyEditor={onUseLegacyEditor}
+                            exercises={exercises}
                         />
                     )}
                 </DialogPrimitive.Content>

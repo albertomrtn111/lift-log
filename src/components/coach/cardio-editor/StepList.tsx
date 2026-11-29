@@ -25,7 +25,12 @@ function repeatDepth(item: CardioPlanItem): number {
     return 1 + Math.max(0, ...item.items.map(repeatDepth))
 }
 
-export function ItemList({ items, ownerId, sectionKind, depth, expandedId, errorsById, parentFormat = null }: {
+/** Marca de cada paso de un EMOM alternando: «Min 1», «Min 2»… (o «1.º», «2.º» si la ventana no es de un minuto). */
+export function emomStepPrefix(index: number, intervalS: number | null | undefined): string {
+    return intervalS === 60 ? `Min ${index + 1}` : `${index + 1}.º`
+}
+
+export function ItemList({ items, ownerId, sectionKind, depth, expandedId, errorsById, parentFormat = null, emomInterval = null }: {
     items: CardioPlanItem[]
     ownerId: string
     sectionKind: string
@@ -33,6 +38,8 @@ export function ItemList({ items, ownerId, sectionKind, depth, expandedId, error
     expandedId: string | null
     errorsById: Map<string, string[]>
     parentFormat?: string | null
+    /** Solo en un EMOM alternando: la ventana de cada paso, para marcar «Min 1», «Min 2»… */
+    emomInterval?: number | null
 }) {
     const inRepeat = depth > 0
     const wrapAllowed = parentFormat !== 'emom' && parentFormat !== 'amrap'
@@ -64,6 +71,7 @@ export function ItemList({ items, ownerId, sectionKind, depth, expandedId, error
                         canWrap={canWrap}
                         expanded={expandedId === item.id}
                         errors={errorsById.get(item.id)}
+                        prefix={parentFormat === 'emom' && emomInterval !== null ? emomStepPrefix(index, emomInterval) : undefined}
                     />
                 )
             })}

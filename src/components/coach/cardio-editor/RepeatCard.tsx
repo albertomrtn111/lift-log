@@ -35,12 +35,12 @@ export interface RepeatCardProps {
 
 const FORMATS: Array<[NonNullable<CardioRepeat['format']>, string]> = [['rounds', 'Rondas'], ['emom', 'EMOM'], ['amrap', 'AMRAP'], ['for_time', 'Por tiempo']]
 
-function ClockInput({ label, value, onChange, placeholder }: { label: string; value?: number; onChange: (value: number | undefined) => void; placeholder: string }) {
+function ClockInput({ label, value, onChange, placeholder, hiddenLabel = false }: { label: string; value?: number; onChange: (value: number | undefined) => void; placeholder: string; hiddenLabel?: boolean }) {
     const id = useId()
     const field = useFieldText<number | undefined>(value, current => (current ? formatClock(current) : ''), text => parseTimeInput(text, false) ?? undefined)
     return (
         <span className="inline-flex items-center gap-1.5">
-            <label htmlFor={id} className="text-sm text-muted-foreground">{label}</label>
+            <label htmlFor={id} className={hiddenLabel ? 'sr-only' : 'text-sm text-muted-foreground'}>{label}</label>
             <input
                 id={id}
                 inputMode="numeric"
@@ -83,6 +83,8 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
     const endsInRecovery = Boolean(last && last.type !== 'repeat' && (last.type === 'recovery' || last.type === 'rest'))
     const nested = repeat.items.some(item => item.type === 'repeat')
     const canNest = depth === 0 && format !== 'emom' && format !== 'amrap'
+    const roundScope = format === 'emom' && repeat.interval_scope === 'round'
+    const windowText = repeat.interval_s === 60 ? 'minuto' : repeat.interval_s ? formatClock(repeat.interval_s) : 'tramo'
     const hasError = Boolean(errors?.length)
     const emomTotal = format === 'emom' && repeat.times && repeat.interval_s
         ? (repeat.interval_scope === 'round' ? repeat.times : repeat.times * Math.max(1, repeat.items.length)) * repeat.interval_s
@@ -106,13 +108,24 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
             <div className="flex flex-wrap items-center gap-2">
                 {sport === 'hybrid' && (
                     <div className="flex w-full flex-wrap gap-1" role="group" aria-label="Formato">
-                        {FORMATS.map(([key, label]) => <Chip key={key} selected={format === key} onClick={() => changeFormat(key)}>{label}</Chip>)}
+                        {FORMATS.map(([key, label]) => {
+                            // En un EMOM o un AMRAP no caben repeticiones dentro
+                            const blocked = nested && (key === 'emom' || key === 'amrap') && format !== key
+                            return (
+                                <Chip key={key} selected={format === key} disabled={blocked} onClick={() => changeFormat(key)}>
+                                    {label}
+                                </Chip>
+                            )
+                        })}
+                        {nested && format !== 'emom' && format !== 'amrap' && (
+                            <p className="w-full text-[12px] text-muted-foreground">EMOM y AMRAP no admiten una repetición dentro.</p>
+                        )}
                     </div>
                 )}
                 {format === 'amrap' ? (
                     <>
                         <span className="text-sm font-semibold">AMRAP · máximo de rondas en</span>
-                        <ClockInput label="tiempo" value={repeat.time_cap_s} placeholder="20:00" onChange={value => patch({ time_cap_s: value })} />
+                        <ClockInput label="Tiempo del AMRAP" hiddenLabel value={repeat.time_cap_s} placeholder="20:00" onChange={value => patch({ time_cap_s: value })} />
                     </>
                 ) : (
                     <>
@@ -148,9 +161,14 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
                         <ClockInput label="cada" value={repeat.interval_s} placeholder="1:00" onChange={value => patch({ interval_s: value })} />
                         {emomTotal ? <span className="text-sm text-muted-foreground">= {formatDuration(emomTotal)}</span> : null}
                         <div className="flex w-full flex-wrap gap-1" role="group" aria-label="Cómo se reparte cada ronda">
-                            <Chip selected={repeat.interval_scope !== 'round'} onClick={() => patch({ interval_scope: 'step' })}>Un ejercicio por minuto, alternando</Chip>
-                            <Chip selected={repeat.interval_scope === 'round'} onClick={() => patch({ interval_scope: 'round' })}>Todos dentro del mismo minuto</Chip>
+                            <Chip selected={!roundScope} onClick={() => patch({ interval_scope: 'step' })}>Un ejercicio por minuto, alternando</Chip>
+                            <Chip selected={roundScope} onClick={() => patch({ interval_scope: 'round' })}>Todos dentro del mismo minuto</Chip>
                         </div>
+                        <p className="w-full text-[12px] text-muted-foreground">
+                            {roundScope
+                                ? `Cada ${windowText} se hacen todos los ejercicios y se descansa lo que sobre.`
+                                : `Cada ${windowText} toca el siguiente ejercicio; al acabar la lista se vuelve a empezar.`}
+                        </p>
                     </>
                 )}
                 {format === 'for_time' && <ClockInput label="límite (opcional)" value={repeat.time_cap_s} placeholder="25:00" onChange={value => patch({ time_cap_s: value })} />}
@@ -172,7 +190,16 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
 
             <FieldErrors id={errorId} messages={errors} />
 
-            <ItemList items={repeat.items} ownerId={repeat.id} sectionKind={sectionKind} depth={depth + 1} expandedId={expandedId} errorsById={errorsById} parentFormat={format} />
+            <ItemList
+                items={repeat.items}
+                ownerId={repeat.id}
+                sectionKind={sectionKind}
+                depth={depth + 1}
+                expandedId={expandedId}
+                errorsById={errorsById}
+                parentFormat={format}
+                emomInterval={format === 'emom' && !roundScope ? repeat.interval_s ?? null : null}
+            />
 
             {footer && !endsInRecovery && <p className="mt-1 text-[13px] text-muted-foreground">{footer}</p>}
 

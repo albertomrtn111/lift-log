@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { CardioPlanContext } from '@/types/cardio-plan'
 import { cn } from '@/lib/utils'
+import type { StationCatalog } from './stations'
 
 // Piezas comunes del editor de cardio: contexto estable para las filas
 // memorizadas, pastillas, etiquetas, campos de texto que no se pisan al
@@ -20,6 +21,9 @@ export interface EditorEnv {
     openStep: (id: string | null) => void
     /** Id del DOM de un paso o repetición (para llevar el foco a un error). */
     domId: (nodeId: string) => string
+    /** Catálogo de ejercicios (solo lectura) para las estaciones; vacío mientras carga. */
+    catalog: StationCatalog
+    catalogLoading: boolean
 }
 
 export const EditorEnvContext = createContext<EditorEnv | null>(null)

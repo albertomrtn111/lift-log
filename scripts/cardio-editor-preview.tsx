@@ -28,6 +28,16 @@ type Fixture = { key: string; row: Row }
 const GROUPS: Array<[string, Fixture[]]> = [['v2', v2Examples as Fixture[]], ['v1', v1Rows as Fixture[]], ['texto', textRows as Fixture[]]]
 const FIXTURES = GROUPS.flatMap(([group, list]) => list.map(fixture => ({ id: `${group}:${fixture.key}`, row: fixture.row })))
 const CONTEXT = { zones: { hr: [135, 149, 158, 167], pace: [345, 315, 290, 270] }, easy_pace_s_per_km: 330, captured_at: '2026-11-28' }
+// Catálogo de ejercicios de prueba (ids inventados), como el que lee la web en solo lectura
+const EXERCISES = [
+    { id: 'cat-skierg', name: 'SkiErg', primary_group: 'Cardio' },
+    { id: 'cat-remo', name: 'Remoergómetro', primary_group: 'Cardio', aliases: ['remo ergometro', 'rower'] },
+    { id: 'cat-empuje', name: 'Empuje de trineo', primary_group: 'Cuádriceps' },
+    { id: 'cat-arrastre', name: 'Arrastre de trineo', primary_group: 'Espalda' },
+    { id: 'cat-granjero', name: 'Paseo del granjero', primary_group: 'Espalda', aliases: ['farmers walk'] },
+    { id: 'cat-sentadilla', name: 'Sentadilla trasera', primary_group: 'Cuádriceps' },
+    { id: 'cat-remo-barra', name: 'Remo con barra', primary_group: 'Espalda' },
+]
 const TEMPLATES = [{ id: 'tpl-umbral', name: 'Umbral 3 × 3 km (plantilla)', structure: (v2Examples as Fixture[])[0].row.structure }]
 
 const params = new URLSearchParams(window.location.search)
@@ -60,6 +70,7 @@ function Editor() {
                 templates={TEMPLATES}
                 onClose={() => setOpen(false)}
                 onUseLegacyEditor={() => setOpen(false)}
+                exercises={EXERCISES}
                 onSave={async payload => {
                     // Lo que hará el servidor: preparar el borrador con la fila anterior y los umbrales
                     const prepared = prepareCardioPlan(payload.draft, { previous: initial, context })

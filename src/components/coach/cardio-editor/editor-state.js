@@ -11,10 +11,11 @@
 import { cardioPlanInput, normalizeCardioPlanV2, readCardioPlan } from '../../../lib/cardio/plan-model.js'
 import { buildCardioSessionView, cardioViewToText, shortItemText } from '../../../lib/cardio/session-view.js'
 import { CardioPlanError, coerceCardioDraft, makeCardioNodeId, prepareCardioPlan } from '../../../lib/cardio/plan-write.js'
-import { buildCardioPreset, defaultPresetFor, listCardioPresets } from '../../../lib/cardio/plan-presets.js'
+import { buildCardioPreset, defaultPresetFor, HYROX_DIVISIONS, listCardioPresets } from '../../../lib/cardio/plan-presets.js'
 import { computePlanEstimate } from '../../../lib/cardio/plan-totals.js'
 import { cardioSessionTypeDef, cardioSportDef, resolveCardioCategory } from '../../../lib/cardio/taxonomy.js'
 import { formatDecimal, formatTotalDistance, formatTotalDuration, parseDecimal, positiveOrNull } from '../../../lib/cardio/plan-format.js'
+import { applyHyroxLoads, linkStations } from './stations.js'
 
 /**
  * @typedef {import('../../../lib/cardio/plan-model.js').CardioPlanInput} CardioPlanInput
@@ -28,6 +29,14 @@ import { formatDecimal, formatTotalDistance, formatTotalDuration, parseDecimal, 
  * @typedef {import('../../../lib/cardio/session-view.js').CardioSessionView} CardioSessionView
  *
  * @typedef {'steps' | 'text'} CardioEditorMode
+ * @typedef {import('./stations.js').StationCatalog} StationCatalog
+ *
+ * División, categoría y mitad del esqueleto de Hyrox cargado (no se guarda: solo
+ * sirve para regenerar el esqueleto o cambiar las cargas).
+ * @typedef {object} CardioEditorHyrox
+ * @property {'open' | 'pro' | 'doubles'} division
+ * @property {'women' | 'men' | 'mixed'} category
+ * @property {'first' | 'second'} half
  *
  * Plantilla propia que se ofrece en «Empezar desde…».
  * @typedef {object} CardioEditorTemplate
@@ -60,6 +69,8 @@ import { formatDecimal, formatTotalDistance, formatTotalDuration, parseDecimal, 
  * @property {string | null} expectedUpdatedAt
  * @property {'new' | 'steps' | 'blocks_v1' | 'text' | 'empty'} origin
  * @property {CardioPlanContext | null} context
+ * @property {CardioEditorHyrox | null} hyrox   opciones del esqueleto de Hyrox cargado
+ * @property {StationCatalog | null} catalog     catálogo de ejercicios (solo lectura) para enlazar las estaciones
  * @property {(prefix: string) => string} makeId
  *
  * Lo que devuelve el editor al guardar (WP5 lo guarda con `prepareCardioPlan`).
@@ -80,8 +91,11 @@ import { formatDecimal, formatTotalDistance, formatTotalDuration, parseDecimal, 
 export const CARDIO_EDITOR_MODE_KEY = 'nt-cardio-editor-mode'
 /** Clave del navegador que recuerda «Usar el editor anterior». */
 export const CARDIO_LEGACY_EDITOR_KEY = 'nt-cardio-editor-legacy'
-/** Las estaciones, EMOM y AMRAP llegan en la entrega 4.2: hasta entonces Híbrido no se ofrece al crear. */
-export const HYBRID_EDITOR_READY = false
+/** Estaciones, EMOM, AMRAP y esqueletos de Hyrox (entrega 4.2): Híbrido se ofrece al crear. */
+export const HYBRID_EDITOR_READY = true
+
+/** Opciones de Hyrox por defecto: Open mujer, primeras 4 estaciones en la media simulación. */
+export const DEFAULT_HYROX = Object.freeze({ division: 'open', category: 'women', half: 'first' })
 
 const SECTION_ORDER = { warmup: 0, main: 1, cooldown: 2 }
 
@@ -178,6 +192,11 @@ function newSection(kind, { sport, makeId, title }) {
 function fallbackSections(sport, sessionType, makeId) {
   const type = cardioSessionTypeDef(sport, sessionType)
   const soft = type?.soft ?? sport === 'other'
+  if (sport === 'hybrid') {
+    // Técnica de estaciones (o sin tipo): 3 rondas de una estación por elegir
+    const station = newStep('station', { sport, makeId })
+    return [{ id: makeId('sec'), kind: 'main', items: [{ id: makeId('rep'), type: 'repeat', format: 'rounds', times: 3, skip_last_recovery: false, items: [station] }] }]
+  }
   /** @type {CardioStep} */
   const step = sport === 'swim'
     ? { id: makeId('st'), type: 'active', duration: { type: 'distance', value: 1000 }, targets: [soft ? easyTarget() : { type: 'rpe', min: 6, max: 7 }] }
@@ -209,10 +228,10 @@ function readStoredMode(lastMode) {
  * automáticos; las notas, de `coach_notes || notes || structure.notes`.
  *
  * @param {{ initial?: Partial<CardioPlanInput> | null, variant?: 'session' | 'template', context?: CardioPlanContext | null,
- *   lastMode?: string | null, makeId?: (prefix: string) => string, sport?: string }} [options]
+ *   lastMode?: string | null, makeId?: (prefix: string) => string, sport?: string, catalog?: StationCatalog | null }} [options]
  * @returns {CardioEditorState}
  */
-export function createEditorState({ initial = null, variant = 'session', context = null, lastMode = null, makeId = makeCardioNodeId, sport: startSport } = {}) {
+export function createEditorState({ initial = null, variant = 'session', context = null, lastMode = null, makeId = makeCardioNodeId, sport: startSport, catalog = null } = {}) {
   /** @type {CardioEditorState} */
   const base = {
     variant,
@@ -236,6 +255,8 @@ export function createEditorState({ initial = null, variant = 'session', context
     expectedUpdatedAt: null,
     origin: 'new',
     context: context ?? null,
+    hyrox: null,
+    catalog: catalog ?? null,
     makeId,
   }
   if (base.sport === 'swim') base.poolLength = 25
@@ -418,9 +439,28 @@ function loadSections(state, sections, extra = {}) {
   return { ...state, sections, stashedSections: null, ...extra }
 }
 
-function presetSections(state, key) {
-  const preset = buildCardioPreset(key, { context: state.context })
-  return { preset, sections: withFreshIds(preset.sections, state.makeId) }
+function presetSections(state, key, hyrox = null) {
+  const def = listCardioPresets().find((preset) => preset.key === key)
+  const options = def?.hyrox ? { ...DEFAULT_HYROX, ...(state.hyrox ?? {}), ...(hyrox ?? {}) } : null
+  const preset = buildCardioPreset(key, { context: state.context, ...(options ?? {}) })
+  const sections = linkStations(withFreshIds(preset.sections, state.makeId), state.catalog)
+  return { preset, sections, hyrox: preset.hyrox && options ? { ...preset.hyrox, half: options.half === 'second' ? 'second' : 'first' } : null }
+}
+
+/**
+ * Opciones de Hyrox tras un cambio: «Mixto» solo existe en Dobles (elegirlo
+ * pasa a Dobles; salir de Dobles con Mixto pasa a Hombre, que tiene las mismas cargas).
+ * @param {CardioEditorHyrox | null} current
+ * @param {Partial<CardioEditorHyrox>} patch
+ * @returns {CardioEditorHyrox}
+ */
+export function nextHyroxChoice(current, patch = {}) {
+  const merged = { ...DEFAULT_HYROX, ...(current ?? {}), ...patch }
+  let division = HYROX_DIVISIONS.some((item) => item.key === merged.division) ? merged.division : 'open'
+  let category = ['women', 'men', 'mixed'].includes(merged.category) ? merged.category : 'women'
+  if (patch.category === 'mixed') division = 'doubles'
+  if (category === 'mixed' && division !== 'doubles') category = 'men'
+  return { division, category, half: merged.half === 'second' ? 'second' : 'first' }
 }
 
 /** ¿El esqueleto cargado sigue sin tocar? (cambiar de tipo lo sustituye). */
@@ -436,11 +476,11 @@ function hasSteps(sections) {
 function skeletonFor(state, sport, sessionType) {
   const key = defaultPresetFor(sport, sessionType)
   if (key && editorPresets(sport).some((preset) => preset.key === key)) {
-    const { preset, sections } = presetSections({ ...state, sport }, key)
-    return { sections, presetKey: key, presetSnapshot: JSON.stringify(sections), poolLength: sport === 'swim' ? preset.pool_length_m ?? state.poolLength ?? 25 : null }
+    const { preset, sections, hyrox } = presetSections({ ...state, sport }, key)
+    return { sections, presetKey: key, presetSnapshot: JSON.stringify(sections), hyrox, poolLength: sport === 'swim' ? preset.pool_length_m ?? state.poolLength ?? 25 : null }
   }
   const sections = fallbackSections(sport, sessionType, state.makeId)
-  return { sections, presetKey: null, presetSnapshot: JSON.stringify(sections), poolLength: sport === 'swim' ? state.poolLength ?? 25 : null }
+  return { sections, presetKey: null, presetSnapshot: JSON.stringify(sections), hyrox: null, poolLength: sport === 'swim' ? state.poolLength ?? 25 : null }
 }
 
 /**
@@ -467,11 +507,11 @@ export function editorReducer(state, action) {
       const sport = action.sport
       if (!cardioSportDef(sport) || sport === state.sport) return state
       const sessionType = cardioSessionTypeDef(sport, state.sessionType) ? state.sessionType : null
-      const next = { ...state, sport, sessionType, poolLength: sport === 'swim' ? state.poolLength ?? 25 : null }
+      const next = { ...state, sport, sessionType, poolLength: sport === 'swim' ? state.poolLength ?? 25 : null, hyrox: sport === 'hybrid' ? state.hyrox : null }
       const replace = state.mode === 'steps' && (!hasSteps(state.sections) || isPristinePreset(state))
       if (!replace) return next
       if (sport === 'other' || sessionType) return { ...next, ...skeletonFor(next, sport, sessionType) }
-      return { ...next, sections: [], presetKey: null, presetSnapshot: null }
+      return { ...next, sections: [], presetKey: null, presetSnapshot: null, hyrox: null }
     }
     case 'sessionType': {
       const sessionType = action.sessionType && cardioSessionTypeDef(state.sport, action.sessionType) ? action.sessionType : null
@@ -523,8 +563,9 @@ export function editorReducer(state, action) {
     case 'dismissPreviousText':
       return { ...state, previousText: null }
     case 'loadPreset': {
-      const { preset, sections } = presetSections(state, action.key)
+      const { preset, sections, hyrox } = presetSections(state, action.key)
       return loadSections(state, sections, {
+        hyrox,
         sport: preset.sport,
         sessionType: preset.sessionType,
         mode: 'steps',
@@ -538,7 +579,7 @@ export function editorReducer(state, action) {
       const input = templateInput(template)
       const read = readCardioPlan(input)
       const category = resolveCardioCategory(input)
-      const common = { sport: category.sport, sessionType: category.sessionType, presetKey: null, presetSnapshot: null }
+      const common = { sport: category.sport, sessionType: category.sessionType, presetKey: null, presetSnapshot: null, hyrox: null }
       if (read.plan) {
         const sections = withFreshIds(read.plan.sections, makeId)
         return loadSections(state, sections, {
@@ -553,6 +594,35 @@ export function editorReducer(state, action) {
         })
       }
       return { ...state, ...common, mode: 'text', freeText: read.freeText ?? '', stashedSections: state.sections }
+    }
+    case 'hyrox': {
+      // División, categoría o mitad del esqueleto de Hyrox cargado
+      if (!state.hyrox || !state.presetKey) return state
+      const hyrox = nextHyroxChoice(state.hyrox, action.patch ?? {})
+      const same = hyrox.division === state.hyrox.division && hyrox.category === state.hyrox.category && hyrox.half === state.hyrox.half
+      if (same) return state
+      const halfChanged = hyrox.half !== state.hyrox.half
+      if (isPristinePreset(state) || (halfChanged && action.replace)) {
+        // Sin tocar (o confirmado): se vuelve a generar el esqueleto
+        const { sections } = presetSections(state, state.presetKey, hyrox)
+        return { ...state, sections, hyrox, presetSnapshot: JSON.stringify(sections), stashedSections: null }
+      }
+      // Otra mitad sobre pasos tocados: el editor pide confirmación antes (replace)
+      if (halfChanged) return state
+      // Pasos tocados: solo cambian las cargas de las estaciones de Hyrox
+      return { ...state, hyrox, sections: applyHyroxLoads(state.sections, { ...hyrox, presetKey: state.presetKey }) }
+    }
+    case 'catalog': {
+      // Llega el catálogo: se enlazan las estaciones que se llaman igual
+      const catalog = action.catalog ?? null
+      const pristine = isPristinePreset(state)
+      const sections = linkStations(state.sections, catalog)
+      return {
+        ...state,
+        catalog,
+        sections,
+        presetSnapshot: pristine && sections !== state.sections ? JSON.stringify(sections) : state.presetSnapshot,
+      }
     }
     case 'addSection': {
       const kind = action.kind
@@ -704,18 +774,33 @@ export function suggestedName(state) {
   if (state.sport === 'other') return ''
   const def = cardioSportDef(state.sport)
   const type = cardioSessionTypeDef(state.sport, state.sessionType)
-  const base = type?.short ?? def?.label ?? 'Sesión'
+  const hybrid = state.sport === 'hybrid'
+  if (hybrid && state.sessionType === 'simulacion') {
+    const division = state.hyrox ? HYROX_DIVISIONS.find((item) => item.key === state.hyrox?.division)?.label : null
+    const base = state.presetKey === 'hyrox_half' ? 'Media simulación Hyrox' : 'Simulación Hyrox'
+    return division ? `${base} (${division})` : base
+  }
+  const base = hybrid && type?.key === 'tecnica_estaciones' ? 'Técnica de estaciones' : type?.short ?? (hybrid ? 'Híbrido' : def?.label ?? 'Sesión')
   if (state.mode !== 'steps') return base
   const items = mainItems(state.sections)
   const pick = items.find((item) => item.type === 'repeat') ?? (items.length === 1 ? items[0] : null)
   if (!pick) return base
+  // EMOM y AMRAP se nombran solos («EMOM 12 min», «AMRAP 20 min»)
+  if (hybrid && pick.type === 'repeat' && (pick.format === 'emom' || pick.format === 'amrap')) {
+    try {
+      return shortItemText(pick, { sport: state.sport, context: state.context }, { withTarget: false }) ?? base
+    } catch {
+      return base
+    }
+  }
   let text = null
   try {
     text = shortItemText(pick, { sport: state.sport, context: state.context }, { withTarget: false })
   } catch {
     text = null
   }
-  if (!text) return base
+  // Una estación sin nombre todavía no da nombre a la sesión
+  if (!text || (hybrid && /\bestación\b/.test(text))) return base
   text = text.replace(/ \/ \d+:\d{2}$/, '')
   return text.length > 28 ? base : `${base} ${text}`
 }

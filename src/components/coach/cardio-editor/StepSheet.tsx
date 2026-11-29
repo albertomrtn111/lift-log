@@ -9,7 +9,7 @@ import { activeStepLabel } from './editor-state'
 import { Chip, FieldErrors, SmallLabel, inputClass, linkButtonClass, textareaClass, useEditorEnv } from './editor-ui'
 import { DurationInput } from './DurationInput'
 import { TargetsEditor } from './TargetInput'
-import { StationFields } from './StationFields'
+import { StationExercise, StationLoad } from './StationFields'
 
 // Campos de un paso. En escritorio se abren dentro de la fila; en móvil, en
 // una hoja con «Listo» siempre visible (diseño §1.1).
@@ -72,7 +72,7 @@ export function StepFields({ step, place, errors, errorId, onDone }: {
                 </div>
             </div>
 
-            {step.type === 'station' && <StationFields step={step} onPatch={patch} describedBy={describedBy} />}
+            {step.type === 'station' && <StationExercise step={step} onPatch={patch} describedBy={describedBy} />}
 
             <DurationInput
                 duration={step.duration ?? { type: 'open' }}
@@ -82,6 +82,8 @@ export function StepFields({ step, place, errors, errorId, onDone }: {
                 describedBy={describedBy}
                 onChange={duration => patch({ duration })}
             />
+
+            {step.type === 'station' && <StationLoad step={step} onPatch={patch} />}
 
             {(step.type !== 'rest' || Boolean(step.targets?.length)) && (
                 <TargetsEditor
