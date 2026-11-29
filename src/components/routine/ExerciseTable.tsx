@@ -7,7 +7,7 @@ import { pendingFieldClass } from './PendingSaveBanner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { supersetInfoById } from '@/lib/training/supersets';
+import { joinLabels, supersetInfoById } from '@/lib/training/supersets';
 
 interface ExerciseTableProps {
   exercises: TrainingExercise[];
@@ -242,7 +242,7 @@ export function ExerciseTable({
                               <span className="text-sm">{value}</span>
                               {blockInfo.get(exercise.id)?.isSuperset && (
                                 <p className="mt-0.5 text-[11px] font-medium text-primary">
-                                  Superserie con {blockInfo.get(exercise.id)!.withLabels.join(', ')}
+                                  Superserie con {joinLabels(blockInfo.get(exercise.id)!.withLabels)}
                                   {blockInfo.get(exercise.id)!.isLast ? ' · descanso tras la ronda' : ' · pasa al siguiente'}
                                 </p>
                               )}

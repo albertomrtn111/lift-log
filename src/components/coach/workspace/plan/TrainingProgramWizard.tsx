@@ -90,10 +90,10 @@ import {
     type SupersetActionResult,
 } from '@/app/(coach)/coach/workspace/superset-actions'
 import {
-    MAX_SUPERSET_SIZE,
     buildExerciseBlocks,
     describeSupersetFlow,
     planDrop,
+    joinLabels,
     supersetKindLabel,
 } from '@/lib/training/supersets'
 import { MUSCLE_GROUP_LABELS, normalizeMuscleGroup } from '@/lib/training/muscle-groups'
@@ -1136,7 +1136,7 @@ function StepProgramTable({
                                 const nextBlock = dayBlocks[blockIndex + 1]
                                 const upper = block.members[block.members.length - 1].exercise
                                 const lower = nextBlock?.members[0].exercise
-                                const canLink = Boolean(nextBlock) && block.members.length + (nextBlock?.members.length ?? 0) <= MAX_SUPERSET_SIZE
+                                const canLink = Boolean(nextBlock)
                                 const renderRow = (member: (typeof block.members)[number]) => {
                                     const ex = member.exercise
                                     const memberIndex = activeDayExercises.findIndex(candidate => candidate.id === ex.id)
@@ -1153,8 +1153,8 @@ function StepProgramTable({
                                             } : null}
                                             canMoveUp={block.isSuperset ? member.position > 0 : blockIndex > 0}
                                             canMoveDown={block.isSuperset ? !member.isLast : blockIndex < dayBlocks.length - 1}
-                                            canLinkUp={!block.isSuperset && Boolean(previousBlock) && previousBlock.members.length + 1 <= MAX_SUPERSET_SIZE}
-                                            canLinkDown={!block.isSuperset && canLink}
+                                            canLinkUp={Boolean(previousBlock) && (!block.isSuperset || member.position === 0)}
+                                            canLinkDown={canLink && (!block.isSuperset || member.isLast)}
                                             exercise={ex}
                                             onUpdate={(updated) => {
                                                 setExercises(current => current.map(e => e.id === updated.id ? updated : e))
@@ -1395,9 +1395,6 @@ function ExerciseRow({
                 isOver && !isDragging && 'bg-primary/5 ring-2 ring-inset ring-primary/20'
             )}
         >
-            {superset && !superset.isLast && (
-                <span aria-hidden className="pointer-events-none absolute bottom-0 left-[3rem] top-[2.6rem] w-0.5 rounded-full bg-primary/35 sm:left-[3.25rem]" />
-            )}
             <div className="flex items-center gap-1.5">
                 <button
                     type="button"
@@ -1451,10 +1448,24 @@ function ExerciseRow({
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         {superset ? (
-                            <DropdownMenuItem onClick={() => runRowAction(onRemoveFromSuperset)}>
-                                <Unlink className="mr-2 h-4 w-4" />
-                                Sacar de la superserie
-                            </DropdownMenuItem>
+                            <>
+                                {canLinkUp && (
+                                    <DropdownMenuItem onClick={() => runRowAction(() => onLink('up'))}>
+                                        <Link2 className="mr-2 h-4 w-4" />
+                                        Añadir el anterior a la superserie
+                                    </DropdownMenuItem>
+                                )}
+                                {canLinkDown && (
+                                    <DropdownMenuItem onClick={() => runRowAction(() => onLink('down'))}>
+                                        <Link2 className="mr-2 h-4 w-4" />
+                                        Añadir el siguiente a la superserie
+                                    </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem onClick={() => runRowAction(onRemoveFromSuperset)}>
+                                    <Unlink className="mr-2 h-4 w-4" />
+                                    Sacar de la superserie
+                                </DropdownMenuItem>
+                            </>
                         ) : (
                             <>
                                 <DropdownMenuItem disabled={!canLinkUp} onClick={() => runRowAction(() => onLink('up'))}>
@@ -1555,6 +1566,14 @@ function ExerciseRow({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            {superset && !superset.isLast && (
+                // Une el círculo de esta letra con el de la fila siguiente. Va al final para que space-y no
+                // empuje la cabecera (antes la bajaba 10 px y la línea se quedaba corta). Medidas: relleno
+                // de la fila 0.75rem + (cabecera 2.5rem − círculo 1.5rem) / 2 = el círculo va de 1.25rem a
+                // 2.75rem (+1 px del separador); en horizontal, relleno + asa 1.75rem + hueco 0.375rem + medio círculo.
+                // En móvil no se pinta: los campos ocupan todo el ancho y la cruzarían.
+                <span aria-hidden className="pointer-events-none absolute -bottom-[calc(1.25rem+1px)] left-[calc(3.875rem-1px)] top-[2.75rem] z-[1] !mt-0 hidden w-0.5 rounded-full bg-primary/40 sm:block" />
+            )}
         </div>
     )
 }
@@ -1605,7 +1624,7 @@ function SupersetGroup({
             const extra = maxSets - minSets
             const rounds = Array.from({ length: extra }, (_, i) => minSets + i + 1)
             const roundsText = rounds.length === 1 ? `la ronda ${rounds[0]} será` : `las rondas ${rounds.slice(0, -1).join(', ')} y ${rounds[rounds.length - 1]} serán`
-            unequalText = `${a.label} tiene ${setsOfMember(a)} series y ${b.label} tiene ${setsOfMember(b)}: ${roundsText} solo de ${fullLabels.join(' y ')}.`
+            unequalText = `${a.label} tiene ${setsOfMember(a)} series y ${b.label} tiene ${setsOfMember(b)}: ${roundsText} solo de ${joinLabels(fullLabels)}.`
         } else {
             unequalText = `Series distintas (${block.members.map(member => `${member.label}: ${setsOfMember(member)}`).join(' · ')}): en las últimas rondas solo se hace lo que quede.`
         }
@@ -1641,12 +1660,13 @@ function SupersetGroup({
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary">
                     {supersetKindLabel(block.members.length)}
                 </span>
-                <span className="min-w-0 flex-1 text-[13px] text-foreground/80">
+                {/* En móvil va en su propia línea: con tres o más ejercicios la descripción es larga. */}
+                <span className="order-last min-w-0 basis-full pl-8 text-[13px] text-foreground/80 sm:order-none sm:basis-auto sm:flex-1 sm:pl-0">
                     {block.rounds} {block.rounds === 1 ? 'ronda' : 'rondas'} · {describeSupersetFlow(block)}
                 </span>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-full" disabled={dragDisabled} aria-label="Más acciones de la superserie">
+                        <Button variant="ghost" size="icon" className="ml-auto h-8 w-8 shrink-0 rounded-full sm:ml-0" disabled={dragDisabled} aria-label="Más acciones de la superserie">
                             <MoreHorizontal className="h-4 w-4" />
                         </Button>
                     </DropdownMenuTrigger>

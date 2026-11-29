@@ -553,11 +553,11 @@ Pruebas: `supabase/functions/nexttrain-mcp/profile.test.ts` y `coach-profile.tes
 
 ## Superseries en los programas de fuerza (MCP 0.27.0)
 
-Migración `20261118082738_strength_supersets`. Los ejercicios seguidos de un mismo día con la misma `superset_key` forman un bloque de 2 a 4 (superserie, triserie o serie gigante). Las reglas viven en `src/lib/training/supersets.js` y las usan igual la web y el MCP (`strength-blocks.ts`).
+Migración `20261118082738_strength_supersets`. Los ejercicios seguidos de un mismo día con la misma `superset_key` forman un bloque de 2 o más (superserie, triserie, serie gigante con 4 o circuito con 5 o más; sin tope desde NXT-195, migración `20261129190000_strength_supersets_any_size`). Las reglas viven en `src/lib/training/supersets.js` y las usan igual la web y el MCP (`strength-blocks.ts`).
 
 - **Escribir:** `create_strength_program` y `update_strength_program_days` aceptan `superset` en cada ejercicio, una etiqueta cualquiera (por ejemplo `"C"`). En `update_strength_program_days`, omitirlo conserva la que tenía (`superset_key` en `get_program_history`) y `null` lo saca del bloque.
 - **Descanso:** dentro del bloque, `rest_seconds` de cada ejercicio es el paso al siguiente (0 = sin descanso) y el del último, el descanso tras la ronda. Las rondas son el mayor número de series del bloque.
-- **Comprobación en SQL** (`nexttrain_check_strength_supersets`, al final de las dos funciones): un ejercicio que se queda solo con su clave pierde la clave; un bloque partido o de más de 4 se rechaza con su mensaje y no se guarda nada.
+- **Comprobación en SQL** (`nexttrain_check_strength_supersets`, al final de las dos funciones): un ejercicio que se queda solo con su clave pierde la clave; un bloque partido se rechaza con su mensaje y no se guarda nada. No hay número máximo de ejercicios por bloque.
 - **Leer:** `get_program_history` con `program_id` devuelve en cada ejercicio `block` (A, B, C1, C2…) y `superset` (`kind`, `label`, `rounds`, `position`, `size`, `with`, `rest_meaning`) o `null`. `list_client_schedule` también. Los resultados (`get_strength_results` y el detalle del programa) llevan `block` y `superset_with`.
 - **Orden de los resultados:** dentro de una fecha los ejercicios salen en el orden del programa (antes salían por id).
 - Las series del atleta no cambian: siguen siendo por ejercicio. Modo Sala no usa esto.

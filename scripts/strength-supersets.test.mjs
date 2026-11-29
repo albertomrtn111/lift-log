@@ -6,6 +6,7 @@ import {
   buildExerciseBlocks,
   describeSupersetFlow,
   interleaveRounds,
+  joinLabels,
   planEqualizeSets,
   planLink,
   planNormalizeOrder,
@@ -51,18 +52,55 @@ test('una clave suelta o separada se muestra como ejercicio normal', () => {
   assert.deepEqual(blocks.map((block) => block.members[0].label), ['A', 'B', 'C'])
 })
 
-test('más de 4 seguidos con la misma clave: el quinto va aparte', () => {
-  const day = ['a', 'b', 'c', 'd', 'e'].map((id) => ex(id, { superset_key: 'k' }))
+test('circuito: todos los seguidos con la misma clave van en el mismo bloque (NXT-195)', () => {
+  const day = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ex(id, { superset_key: 'k' })).concat(ex('g'))
   const blocks = buildExerciseBlocks(day)
-  assert.equal(blocks[0].members.length, 4)
+  assert.equal(blocks.length, 2)
+  assert.deepEqual(blocks[0].members.map((member) => member.label), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'])
+  assert.equal(blocks[0].kind, 'circuito')
+  assert.equal(blocks[1].members[0].label, 'B')
+  const info = supersetInfoById(day)
+  assert.equal(info.get('c').size, 6)
+  assert.deepEqual(info.get('c').withLabels, ['A1', 'A2', 'A4', 'A5', 'A6'])
+})
+
+test('unir, mover y separar en un circuito de 5', () => {
+  // Cuatro enlazados y un quinto suelto: se puede añadir al bloque.
+  const day = ['a', 'b', 'c', 'd'].map((id, index) => ex(id, { superset_key: 'k', rest_seconds: index === 3 ? 120 : 0 })).concat(ex('e', { rest_seconds: 60 }))
+  const plan = planLink(day, 'd', 'e')
+  assert.equal(plan.key, 'k')
+  assert.deepEqual(plan.updates, [{ id: 'd', rest_seconds: 0 }, { id: 'e', superset_key: 'k', rest_seconds: 120 }])
+  const linked = applySupersetUpdates(day, plan.updates)
+  const [block] = buildExerciseBlocks(linked)
+  assert.equal(block.members.length, 5)
+  assert.equal(describeSupersetFlow(block), 'A1 → A2 sin descanso · A2 → A3 sin descanso · A3 → A4 sin descanso · A4 → A5 sin descanso · 120 s tras la ronda')
+  // Mover dentro del bloque no lo rompe.
+  assert.deepEqual(planMove(linked, 'e', 'up'), ['a', 'b', 'c', 'e', 'd'])
+  assert.deepEqual(planDrop(linked, 'a', 'e'), ['b', 'c', 'd', 'e', 'a'])
+  // Sacar al del medio lo deja detrás y el resto sigue siendo una serie gigante.
+  const removed = planRemoveFromBlock(linked, 'c')
+  assert.deepEqual(removed.order, ['a', 'b', 'd', 'e', 'c'])
+  const after = applySupersetUpdates(linked, removed.updates)
+  const reordered = removed.order.map((id) => after.find((exercise) => exercise.id === id))
+  const blocks = buildExerciseBlocks(reordered)
   assert.equal(blocks[0].kind, 'serie gigante')
-  assert.equal(blocks[1].isSuperset, false)
+  assert.equal(blocks[1].members[0].exercise.id, 'c')
+  // Reordenar no corta los bloques largos.
+  assert.deepEqual(planNormalizeOrder(linked).updates, [])
+})
+
+test('listas de letras legibles', () => {
+  assert.equal(joinLabels(['A1']), 'A1')
+  assert.equal(joinLabels(['A1', 'A2']), 'A1 y A2')
+  assert.equal(joinLabels(['A1', 'A2', 'A3']), 'A1, A2 y A3')
 })
 
 test('nombres por tamaño y letras más allá de la Z', () => {
   assert.equal(supersetKind(2), 'superserie')
   assert.equal(supersetKind(3), 'triserie')
   assert.equal(supersetKind(4), 'serie gigante')
+  assert.equal(supersetKind(5), 'circuito')
+  assert.equal(supersetKind(8), 'circuito')
   assert.equal(blockLetter(0), 'A')
   assert.equal(blockLetter(25), 'Z')
   assert.equal(blockLetter(26), 'AA')
@@ -107,10 +145,8 @@ test('enlazar un suelto con un bloque: se suma al bloque y conserva su clave', (
   assert.deepEqual(day.map((exercise) => exercise.rest_seconds), [150, 120, 0, 0, 90])
 })
 
-test('no se enlazan ejercicios que no van seguidos ni bloques de más de 4', () => {
+test('no se enlazan ejercicios que no van seguidos', () => {
   assert.match(planLink(torsoA(), 'press', 'curl').error, /seguidos/)
-  const day = ['a', 'b', 'c', 'd'].map((id) => ex(id, { superset_key: 'k' })).concat(ex('e'))
-  assert.match(planLink(day, 'd', 'e').error, /como mucho 4/)
   assert.match(planLink(torsoA(), 'curl', 'triceps').error, /misma superserie/)
 })
 
