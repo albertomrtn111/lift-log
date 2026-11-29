@@ -1,7 +1,8 @@
 -- Plan de temporada con fuerza, fase 4 (NXT-193, propuesta NXT-188 §2.2, §2.4 y §7).
 --
--- Se aplica con permiso propio de Alberto. Mientras el interruptor
--- src/lib/season/strength-flag.js esté apagado, ni la web ni el MCP la usan.
+-- YA APLICADA en producción el 2026-11-29 con permiso de Alberto (versión
+-- remota 20261129194727). Mientras el interruptor src/lib/season/strength-flag.js
+-- esté apagado, ni la web ni el MCP la usan.
 --
 -- Levantamientos clave: de 1 a 3 ejercicios de la biblioteca por temporada,
 -- cada uno con un e1RM objetivo en una semana (final de un bloque o semana de
