@@ -116,24 +116,64 @@ function CellReading({ week, discipline, measure }: { week: SeasonWeek; discipli
     )
 }
 
-export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, onOpenWeek }: {
+/** Programado y hecho de un grupo muscular (vista «Por grupo», fase 2) */
+function GroupReading({ week, group }: { week: SeasonWeek; group: string }) {
+    const target = week.muscleTargets[group] ?? null
+    const volume = week.disciplines.strength.groups?.[group]
+    const planned = volume?.planned ?? 0
+    const done = volume?.done ?? 0
+    const plannedStatus = deviationStatus(target, planned)
+    const doneStatus = deviationStatus(planned || target, done)
+    return (
+        <div className="mt-1 space-y-0.5 text-[11px] leading-tight">
+            <p className={cn('truncate', planned === 0 && (week.timing === 'future' || target === null) ? 'text-muted-foreground' : DEVIATION_TEXT[plannedStatus])} title="Series programadas de este grupo">
+                {planned === 0 ? '—' : `Prog. ${planned}`}{volume?.days ? <span className="text-muted-foreground"> · {volume.days} d</span> : null}
+            </p>
+            {week.timing !== 'future' && (
+                <p className={cn('truncate', week.timing === 'current' ? 'text-muted-foreground' : DEVIATION_TEXT[doneStatus])} title="Series registradas de este grupo">
+                    Hecho {done}{week.timing === 'current' ? '…' : ''}
+                </p>
+            )}
+        </div>
+    )
+}
+
+/** Suma de las series por grupo de una semana, para compararla con el total */
+function groupSum(week: SeasonWeek) {
+    return Object.values(week.muscleTargets).reduce((sum, value) => sum + value, 0)
+}
+
+export function SeasonGrid({ season, weeks, groups, onTargetsChange, onWeekTypeChange, onOpenWeek }: {
     season: SeasonPlan
     weeks: SeasonWeek[]
+    /** Vista «Por grupo» (fase 2): grupos musculares que se enseñan en lugar de sesiones y RIR */
+    groups?: string[]
     onTargetsChange: (changes: SeasonTargetChange[]) => void
     onWeekTypeChange: (week: SeasonWeek, weekType: SeasonWeekType) => void
     onOpenWeek: (week: SeasonWeek) => void
 }) {
     const disciplines = season.disciplines
-    const columns = seasonColumns(season)
+    const columns = seasonColumns(season, { groups })
+    const groupMode = Boolean(groups)
+    // Copiar y reescalar llevan también las series por grupo que tenga la semana
+    const hasStrength = SEASON_STRENGTH_ENABLED && disciplines.includes('strength')
     // Segunda fila de cabecera solo si alguna disciplina tiene varias columnas (fuerza: sesiones, series y RIR)
     const twoHeaderRows = columns.some((column) => column.grouped)
 
     const copyToNext = (index: number, all: boolean) => {
         const source = weeks[index]
         const targetsWeeks = all ? weeks.slice(index + 1) : weeks.slice(index + 1, index + 2)
-        const changes = targetsWeeks.flatMap((week) => columns.map(({ discipline, measure }) => (
-            { seasonWeekId: week.id, discipline, measure, value: targetAmount(source.disciplines[discipline].target, measure) }
-        )))
+        const allColumns = seasonColumns(season)
+        const changes: SeasonTargetChange[] = targetsWeeks.flatMap((week) => [
+            ...allColumns.map(({ discipline, measure }) => (
+                { seasonWeekId: week.id, discipline, measure, value: targetAmount(source.disciplines[discipline].target, measure) }
+            )),
+            ...(hasStrength
+                ? [...new Set([...Object.keys(source.muscleTargets), ...Object.keys(week.muscleTargets)])].map((muscleGroup) => ({
+                    seasonWeekId: week.id, discipline: 'strength' as const, measure: 'sets' as const, muscleGroup, value: source.muscleTargets[muscleGroup] ?? null,
+                }))
+                : []),
+        ])
         if (changes.length) onTargetsChange(changes)
     }
 
@@ -144,15 +184,22 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
 
     const rescaleFrom = (index: number, percent: number) => {
         const factor = 1 + percent / 100
-        // El RIR no se reescala: es intensidad, no volumen
-        const changes = weeks.slice(index).flatMap((week) => columns.filter(({ measure }) => measure !== 'rir').flatMap(({ discipline, measure }) => {
-            const current = targetAmount(week.disciplines[discipline].target, measure)
-            if (current === null) return []
-            const scaled = measure === 'minutes'
-                ? Math.round((current * factor) / 5) * 5
-                : measure === 'km' ? Math.round(current * factor * 10) / 10 : Math.round(current * factor)
-            return [{ seasonWeekId: week.id, discipline, measure, value: Math.max(0, scaled) }]
-        }))
+        // El RIR no se reescala: es intensidad, no volumen. Las series por grupo, como el total.
+        const changes: SeasonTargetChange[] = weeks.slice(index).flatMap((week) => [
+            ...seasonColumns(season).filter(({ measure }) => measure !== 'rir').flatMap(({ discipline, measure }) => {
+                const current = targetAmount(week.disciplines[discipline].target, measure)
+                if (current === null) return []
+                const scaled = measure === 'minutes'
+                    ? Math.round((current * factor) / 5) * 5
+                    : measure === 'km' ? Math.round(current * factor * 10) / 10 : Math.round(current * factor)
+                return [{ seasonWeekId: week.id, discipline, measure, value: Math.max(0, scaled) }]
+            }),
+            ...(hasStrength
+                ? Object.entries(week.muscleTargets).map(([muscleGroup, sets]) => ({
+                    seasonWeekId: week.id, discipline: 'strength' as const, measure: 'sets' as const, muscleGroup, value: Math.max(0, Math.round(sets * factor)),
+                }))
+                : []),
+        ])
         if (changes.length) onTargetsChange(changes)
     }
 
@@ -207,9 +254,9 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                     </tr>
                     {twoHeaderRows && (
                         <tr className="border-b border-border/60 text-left text-[10px] font-medium text-muted-foreground">
-                            {columns.map(({ discipline, measure, first, grouped }) => (
-                                <th key={`${discipline}-${measure}`} className={cn('px-2 pb-1.5 pt-0.5 font-medium normal-case', grouped && first && 'border-l border-border/40')}>
-                                    {MEASURE_LABEL[measure]}
+                            {columns.map(({ discipline, measure, muscleGroup, first, grouped }) => (
+                                <th key={`${discipline}-${measure}-${muscleGroup ?? ''}`} className={cn('px-2 pb-1.5 pt-0.5 font-medium normal-case', grouped && first && 'border-l border-border/40')}>
+                                    {muscleGroup ?? (groupMode && discipline === 'strength' ? 'Series (total)' : MEASURE_LABEL[measure])}
                                 </th>
                             ))}
                         </tr>
@@ -245,15 +292,34 @@ export function SeasonGrid({ season, weeks, onTargetsChange, onWeekTypeChange, o
                                     </SelectContent>
                                 </Select>
                             </td>
-                            {columns.map(({ discipline, measure, first, grouped }) => (
-                                <td key={`${discipline}-${measure}`} className={cn('px-2 py-2', grouped && first && 'border-l border-border/40')}>
-                                    <TargetCell
-                                        value={targetAmount(week.disciplines[discipline].target, measure)}
-                                        measure={measure}
-                                        label={`Objetivo de ${DISCIPLINE_META[discipline].label}${grouped ? ` (${MEASURE_LABEL[measure].toLowerCase()})` : ''} en la semana ${week.weekNumber}`}
-                                        onSave={(value) => onTargetsChange([{ seasonWeekId: week.id, discipline, measure, value }])}
-                                    />
-                                    <CellReading week={week} discipline={discipline} measure={measure} />
+                            {columns.map(({ discipline, measure, muscleGroup, first, grouped }) => (
+                                <td key={`${discipline}-${measure}-${muscleGroup ?? ''}`} className={cn('px-2 py-2', grouped && first && 'border-l border-border/40')}>
+                                    {muscleGroup ? (
+                                        <>
+                                            <TargetCell
+                                                value={week.muscleTargets[muscleGroup] ?? null}
+                                                measure="sets"
+                                                label={`Series de ${muscleGroup} en la semana ${week.weekNumber}`}
+                                                onSave={(value) => onTargetsChange([{ seasonWeekId: week.id, discipline: 'strength', measure: 'sets', muscleGroup, value }])}
+                                            />
+                                            <GroupReading week={week} group={muscleGroup} />
+                                        </>
+                                    ) : (
+                                        <>
+                                            <TargetCell
+                                                value={targetAmount(week.disciplines[discipline].target, measure)}
+                                                measure={measure}
+                                                label={`Objetivo de ${DISCIPLINE_META[discipline].label}${grouped ? ` (${MEASURE_LABEL[measure].toLowerCase()})` : ''} en la semana ${week.weekNumber}`}
+                                                onSave={(value) => onTargetsChange([{ seasonWeekId: week.id, discipline, measure, value }])}
+                                            />
+                                            <CellReading week={week} discipline={discipline} measure={measure} />
+                                            {groupMode && discipline === 'strength' && groupSum(week) > 0 && (
+                                                <p className="mt-0.5 text-[10px] text-muted-foreground" title="Suma de los objetivos por grupo: no tiene por qué coincidir con el total">
+                                                    Grupos: {groupSum(week)}
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
                                 </td>
                             ))}
                             <td className="px-1 py-2">

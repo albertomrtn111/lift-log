@@ -10,10 +10,11 @@ import {
     seasonDiscipline, seasonSessionDiscipline, seasonWeekStarts, strengthTarget, targetColumn, weekTiming,
 } from '@/lib/season/volume'
 import { MAX_TARGET_SETS, loggedSetsFromRows, strengthWeekWarnings, validRir } from '@/lib/season/strength'
+import { MAX_GROUP_SETS, VOLUME_MUSCLE_GROUPS, catalogGroupOf, groupResolver } from '@/lib/season/muscle-groups'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
 import type {
-    SeasonDiscipline, SeasonEventOption, SeasonMeasure, SeasonOverview, SeasonPlan, SeasonPlanningWeeks, SeasonUnit,
-    SeasonWeek, SeasonWeekTarget, SeasonWeekType, StrengthFocus,
+    SeasonDiscipline, SeasonEventOption, SeasonMeasure, SeasonOverview, SeasonPhase, SeasonPhaseType, SeasonPlan,
+    SeasonPlanningWeeks, SeasonUnit, SeasonWeek, SeasonWeekTarget, SeasonWeekType, StrengthFocus,
 } from '@/types/season'
 
 type Result<T> = { success: true; data: T } | { success: false; error: string }
@@ -72,12 +73,16 @@ function numberOrNull(value: unknown) {
 const TARGET_FIELDS = SEASON_STRENGTH_ENABLED
     ? 'discipline, target_minutes, target_km, target_sessions, target_sets, target_rir'
     : 'discipline, target_minutes, target_km, target_sessions'
-const PHASE_FIELDS = SEASON_STRENGTH_ENABLED ? 'name, start_date, end_date, sort_order, strength_focus' : 'name, start_date, end_date, sort_order'
+const PHASE_FIELDS = SEASON_STRENGTH_ENABLED
+    ? 'id, name, phase_type, start_date, end_date, focus, sort_order, strength_focus'
+    : 'name, start_date, end_date, sort_order'
+// Fase 2: series objetivo por grupo muscular de cada semana
+const MUSCLE_TARGETS = SEASON_STRENGTH_ENABLED ? ', season_week_muscle_targets ( muscle_group, target_sets )' : ''
 
 const SEASON_SELECT = `
     id, name, start_date, end_date, primary_unit, disciplines, status, notes,
     target_event:client_events ( id, title, event_date ),
-    season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${TARGET_FIELDS} ) ),
+    season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${TARGET_FIELDS} )${MUSCLE_TARGETS} ),
     season_phases ( ${PHASE_FIELDS} )
 `
 
@@ -119,7 +124,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
     // Lo hecho solo existe hasta hoy: las semanas futuras no leen series.
     const setsTo = clock.today < to ? clock.today : to
 
-    const [cardioResult, stravaResult, strengthDoneResult, programsResult, schedule] = await Promise.all([
+    const [cardioResult, stravaResult, strengthDoneResult, programsResult, groupsResult, schedule] = await Promise.all([
         supabase
             .from('cardio_sessions')
             .select('id, scheduled_date, activity_type, training_type, structure, planned_structure, target_distance_km, target_duration_min, is_completed, actual_distance_km, actual_duration_min, source_provider, strava_activity_id')
@@ -142,6 +147,10 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
         SEASON_STRENGTH_ENABLED
             ? supabase.from('training_programs').select('id').eq('client_id', clientId)
             : Promise.resolve({ data: [] as any[], error: null }),
+        // Grupo de cada ejercicio, como en Analítica (fase 2)
+        SEASON_STRENGTH_ENABLED
+            ? supabase.from('muscle_groups').select('name, legacy_key, counts_for_volume').order('sort_order')
+            : Promise.resolve({ data: [] as any[], error: null }),
         // Fuerza programada: incluye las sesiones que genera el programa activo, sin los días quitados
         getWeeklySchedule(clientId, parseLocalDate(from), parseLocalDate(to)),
     ])
@@ -150,6 +159,9 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
     if (stravaResult.error) throw new Error(stravaResult.error.message)
     if (strengthDoneResult.error) throw new Error(strengthDoneResult.error.message)
     if (programsResult.error) throw new Error(programsResult.error.message)
+    if (groupsResult.error) throw new Error(groupsResult.error.message)
+    const resolveGroup = groupResolver((groupsResult.data || []) as any[])
+    const groupOf = (exercise: any) => resolveGroup({ catalog_group: catalogGroupOf(exercise), muscle_group: exercise?.muscle_group })
     if (!schedule.success) throw new Error(schedule.error || 'No se pudo leer la planificación.')
 
     const strengthItems = (schedule.data?.items || []).filter((item) => item.type === 'strength')
@@ -161,7 +173,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
         // Series y RIR prescritos de los días programados
         fetchAllPagesIn<any>(dayIds, (ids, rangeFrom, rangeTo) => supabase
             .from('training_exercises')
-            .select('id, day_id, sets, rir')
+            .select('id, day_id, sets, rir, muscle_group, exercise_catalog ( primary_group )')
             .in('day_id', ids)
             .order('id')
             .range(rangeFrom, rangeTo)),
@@ -169,7 +181,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
         SEASON_STRENGTH_ENABLED && setsTo >= from
             ? fetchAllPagesIn<any>(programIds, (ids, rangeFrom, rangeTo) => supabase
                 .from('training_exercise_sets')
-                .select('id, rir, performed_at, performed_at_estimated, training_exercises!inner(day_id, program_id)')
+                .select('id, rir, performed_at, performed_at_estimated, training_exercises!inner(day_id, program_id, muscle_group, exercise_catalog ( primary_group ))')
                 .in('training_exercises.program_id', ids)
                 .gte('performed_at', `${addDays(from, -1)}T00:00:00Z`)
                 .lt('performed_at', `${addDays(setsTo, 2)}T00:00:00Z`)
@@ -226,7 +238,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
         date: item.date,
         dayId: item.training_day_id,
         programName: item.training_programs?.name ?? null,
-        exercises: exercisesByDay.get(item.training_day_id) || [],
+        exercises: (exercisesByDay.get(item.training_day_id) || []).map((exercise) => ({ sets: exercise.sets, rir: exercise.rir, group: groupOf(exercise) })),
     }))
 
     return aggregateSeasonVolume({
@@ -236,7 +248,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
         doneCardio,
         stravaActivities,
         doneStrength: ((strengthDoneResult.data || []) as any[]).map((row) => ({ date: row.scheduled_date, dayId: row.day_id })),
-        loggedStrengthSets: loggedSetsFromRows(setsResult.data || [], clock.toDay),
+        loggedStrengthSets: loggedSetsFromRows(setsResult.data || [], clock.toDay, groupOf),
     })
 }
 
@@ -255,6 +267,28 @@ function toTarget(row: any): SeasonWeekTarget {
         target_sets: numberOrNull(row?.target_sets),
         target_rir: numberOrNull(row?.target_rir),
     }
+}
+
+/** Bloques con sus semanas (1 = la primera) */
+function toPhases(row: any): SeasonPhase[] {
+    if (!SEASON_STRENGTH_ENABLED) return []
+    const weeks = [...(row.season_weeks || [])].map((week: any) => week.week_start as string).sort()
+    return [...(row.season_phases || [])]
+        .sort((a: any, b: any) => a.start_date.localeCompare(b.start_date))
+        .map((phase: any) => {
+            const covered = weeks.flatMap((weekStart, index) => (addDays(weekStart, 6) >= phase.start_date && weekStart <= phase.end_date ? [index + 1] : []))
+            return {
+                id: phase.id,
+                name: phase.name,
+                phaseType: phase.phase_type as SeasonPhaseType,
+                startDate: phase.start_date,
+                endDate: phase.end_date,
+                fromWeek: covered[0] ?? 1,
+                toWeek: covered[covered.length - 1] ?? 1,
+                focus: phase.focus ?? null,
+                strengthFocus: (phase.strength_focus ?? null) as StrengthFocus | null,
+            }
+        })
 }
 
 const EMPTY_AMOUNT = { minutes: 0, km: 0, sessions: 0 }
@@ -281,7 +315,9 @@ function buildWeeks(row: any, volume: Record<string, any>, today: string, only?:
                 planned: value?.planned ?? empty,
                 done: value?.done ?? empty,
                 doneMissingData: value?.doneMissingData ?? 0,
-                ...(discipline === 'strength' ? { doneEstimated: value?.doneEstimated ?? 0, programNames: value?.programNames ?? [] } : {}),
+                ...(discipline === 'strength'
+                    ? { doneEstimated: value?.doneEstimated ?? 0, programNames: value?.programNames ?? [], groups: value?.groups ?? {} }
+                    : {}),
             }]
         })) as SeasonWeek['disciplines']
         const phase = phaseForWeek(row.season_phases, week.week_start)
@@ -297,6 +333,8 @@ function buildWeeks(row: any, volume: Record<string, any>, today: string, only?:
             phaseName: phase?.name ?? null,
             phaseStrengthFocus: (phase?.strength_focus ?? null) as StrengthFocus | null,
             disciplines,
+            muscleTargets: Object.fromEntries(((week.season_week_muscle_targets || []) as any[])
+                .map((target) => [target.muscle_group as string, Number(target.target_sets)])),
             warnings: SEASON_STRENGTH_ENABLED && includesStrength && weekVolume
                 ? strengthWeekWarnings({
                     weekType: week.week_type,
@@ -353,7 +391,14 @@ export async function getSeasonOverview(
         return {
             success: true,
             data: {
-                overview: { season: toSeasonPlan(row), weeks: buildWeeks(row, volume, today), today, studioSetsExcluded: studio },
+                overview: {
+                    season: toSeasonPlan(row),
+                    weeks: buildWeeks(row, volume, today),
+                    today,
+                    studioSetsExcluded: studio,
+                    phases: toPhases(row),
+                    muscleGroups: SEASON_STRENGTH_ENABLED ? VOLUME_MUSCLE_GROUPS : [],
+                },
                 events: [],
             },
         }
@@ -396,6 +441,7 @@ export async function getSeasonPlanningWeeks(
                 weeks: buildWeeks(row, volume, clock.today, new Set(weekStarts)),
                 today: clock.today,
                 studioSetsExcluded: studio,
+                muscleGroups: SEASON_STRENGTH_ENABLED ? VOLUME_MUSCLE_GROUPS : [],
             },
         }
     } catch (error) {
@@ -512,18 +558,22 @@ export async function createSeasonPlan(input: CreateSeasonInput): Promise<Result
     }
 }
 
-const saveTargetsSchema = z.object({
-    coachId: z.string().uuid(),
-    changes: z.array(z.object({
-        seasonWeekId: z.string().uuid(),
-        discipline: disciplineSchema,
-        // Magnitud del valor. Sin ella, la de la disciplina (fuerza: sesiones). La fuerza admite también series y RIR.
-        measure: z.enum(['minutes', 'km', 'sessions', 'sets', 'rir']).optional(),
-        value: z.number().min(0).max(100000).nullable(),
-    })).min(1).max(300),
+const targetChangeSchema = z.object({
+    seasonWeekId: z.string().uuid(),
+    discipline: disciplineSchema,
+    // Magnitud del valor. Sin ella, la de la disciplina (fuerza: sesiones). La fuerza admite también series y RIR.
+    measure: z.enum(['minutes', 'km', 'sessions', 'sets', 'rir']).optional(),
+    // Fase 2: series objetivo de un grupo muscular (solo fuerza y measure sets)
+    muscleGroup: z.string().trim().min(1).max(60).optional(),
+    value: z.number().min(0).max(100000).nullable(),
 })
 
-export type SeasonTargetChange = z.infer<typeof saveTargetsSchema>['changes'][number]
+const saveTargetsSchema = z.object({
+    coachId: z.string().uuid(),
+    changes: z.array(targetChangeSchema).min(1).max(600),
+})
+
+export type SeasonTargetChange = z.infer<typeof targetChangeSchema>
 
 /** Magnitud de un cambio: la indicada (si vale para la disciplina) o la de la disciplina */
 function resolveMeasure(change: Pick<SeasonTargetChange, 'discipline' | 'measure'>, unit: SeasonUnit): SeasonMeasure {
@@ -534,67 +584,242 @@ function resolveMeasure(change: Pick<SeasonTargetChange, 'discipline' | 'measure
 }
 
 /**
- * Guarda objetivos de una o varias celdas (edición, copiar semana, reescalar).
+ * Escribe cambios de objetivos con la sesión del coach (RLS de la temporada).
  * Cada cambio va en una magnitud; null la borra. Las demás medidas de la fila
  * se conservan (la fuerza tiene sesiones, series y RIR); si no queda ninguna,
- * se borra el objetivo de la disciplina.
+ * se borra el objetivo de la disciplina. Los de grupo muscular van a su tabla.
  */
+async function writeTargetChanges(supabase: Supabase, changes: SeasonTargetChange[]) {
+    const muscleChanges = changes.filter((change) => change.muscleGroup)
+    const targetChanges = changes.filter((change) => !change.muscleGroup)
+    if (muscleChanges.length && !SEASON_STRENGTH_ENABLED) throw new Error('Las series por grupo aún no están disponibles.')
+    const weekIds = [...new Set(changes.map((change) => change.seasonWeekId))]
+
+    const [{ data: weeks, error: weeksError }, { data: existing, error: existingError }] = await Promise.all([
+        supabase.from('season_weeks').select('id, season_plans!inner ( primary_unit, disciplines )').in('id', weekIds),
+        targetChanges.length
+            ? supabase.from('season_week_targets').select(`season_week_id, ${TARGET_FIELDS}`).in('season_week_id', weekIds)
+            : Promise.resolve({ data: [] as any[], error: null }),
+    ])
+    if (weeksError) throw new Error(weeksError.message)
+    if (existingError) throw new Error(existingError.message)
+    if (!weeks || weeks.length !== weekIds.length) throw new Error('Semana no encontrada.')
+    const planByWeek = new Map((weeks as any[]).map((week) => [week.id, week.season_plans as { primary_unit: SeasonUnit; disciplines: string[] }]))
+
+    const key = (weekId: string, discipline: string) => `${weekId}:${discipline}`
+    const rowsByKey = new Map<string, { season_week_id: string; discipline: SeasonDiscipline } & TargetColumns>()
+    for (const row of (existing || []) as any[]) {
+        rowsByKey.set(key(row.season_week_id, row.discipline), { season_week_id: row.season_week_id, discipline: row.discipline, ...toTarget(row) })
+    }
+    const touched = new Set<string>()
+    for (const change of targetChanges) {
+        const measure = resolveMeasure(change, planByWeek.get(change.seasonWeekId)!.primary_unit)
+        const value = change.value === null ? null : normalizeTargetValue(change.value, measure)
+        if (change.value !== null && value === null) throw new Error(measure === 'rir' ? 'El RIR va de 0 a 10 en medios (1,5).' : 'Objetivo fuera de rango.')
+        const id = key(change.seasonWeekId, change.discipline)
+        const row = rowsByKey.get(id) ?? { season_week_id: change.seasonWeekId, discipline: change.discipline, ...EMPTY_COLUMNS }
+        row[targetColumn(measure) as keyof TargetColumns] = value
+        rowsByKey.set(id, row)
+        touched.add(id)
+    }
+
+    const changed = [...touched].map((id) => rowsByKey.get(id)!)
+    for (const row of changed.filter((item) => !hasAnyTarget(item))) {
+        const { error } = await supabase
+            .from('season_week_targets')
+            .delete()
+            .eq('season_week_id', row.season_week_id)
+            .eq('discipline', row.discipline)
+        if (error) throw new Error(error.message)
+    }
+    const upserts = changed.filter(hasAnyTarget).map(({ season_week_id, discipline, ...columns }) => ({
+        season_week_id, discipline, ...storedColumns(columns),
+    }))
+    if (upserts.length) {
+        const { error } = await supabase
+            .from('season_week_targets')
+            .upsert(upserts, { onConflict: 'season_week_id,discipline' })
+        if (error) throw new Error(error.message)
+    }
+
+    // Series por grupo (fase 2): un número por semana y grupo; null lo borra
+    const muscleUpserts: Array<{ season_week_id: string; muscle_group: string; target_sets: number }> = []
+    for (const change of muscleChanges) {
+        if (change.discipline !== 'strength' || (change.measure && change.measure !== 'sets')) throw new Error('Las series por grupo son de la fuerza.')
+        if (!planByWeek.get(change.seasonWeekId)!.disciplines.includes('strength')) throw new Error('Esta temporada no tiene fuerza.')
+        if (!VOLUME_MUSCLE_GROUPS.includes(change.muscleGroup!)) throw new Error(`El grupo ${change.muscleGroup} no admite objetivo.`)
+        if (change.value === null) {
+            const { error } = await supabase
+                .from('season_week_muscle_targets')
+                .delete()
+                .eq('season_week_id', change.seasonWeekId)
+                .eq('muscle_group', change.muscleGroup!)
+            if (error) throw new Error(error.message)
+        } else {
+            const sets = Math.round(change.value)
+            if (sets > MAX_GROUP_SETS) throw new Error(`Las series de un grupo van de 0 a ${MAX_GROUP_SETS}.`)
+            muscleUpserts.push({ season_week_id: change.seasonWeekId, muscle_group: change.muscleGroup!, target_sets: sets })
+        }
+    }
+    if (muscleUpserts.length) {
+        const { error } = await supabase
+            .from('season_week_muscle_targets')
+            .upsert(muscleUpserts, { onConflict: 'season_week_id,muscle_group' })
+        if (error) throw new Error(error.message)
+    }
+}
+
+/** Guarda objetivos de una o varias celdas (edición, copiar semana, reescalar, plantilla de bloque). */
 export async function saveSeasonWeekTargets(input: z.infer<typeof saveTargetsSchema>): Promise<Result<null>> {
     try {
         const data = saveTargetsSchema.parse(input)
         const { supabase } = await requireActiveCoachId(data.coachId)
-        const weekIds = [...new Set(data.changes.map((change) => change.seasonWeekId))]
+        await writeTargetChanges(supabase, data.changes)
+        return { success: true, data: null }
+    } catch (error) {
+        console.error('[saveSeasonWeekTargets] Error:', error)
+        return failure(error)
+    }
+}
 
-        const [{ data: weeks, error: weeksError }, { data: existing, error: existingError }] = await Promise.all([
-            supabase.from('season_weeks').select('id, season_plans!inner ( primary_unit )').in('id', weekIds),
-            supabase
-                .from('season_week_targets')
-                .select(`season_week_id, ${TARGET_FIELDS}`)
-                .in('season_week_id', weekIds),
+// ----------------------------------------------------------------------
+// BLOQUES (fase 2)
+// ----------------------------------------------------------------------
+
+const phaseTypeSchema = z.enum(['base', 'construccion', 'especifico', 'taper', 'competicion', 'transicion'])
+const strengthFocusSchema = z.enum(['hipertrofia', 'fuerza', 'potencia', 'pico', 'mantenimiento', 'recuperacion'])
+
+const savePhaseSchema = z.object({
+    coachId: z.string().uuid(),
+    seasonId: z.string().uuid(),
+    phase: z.object({
+        id: z.string().uuid().optional(),
+        name: z.string().trim().min(1, 'Ponle un nombre al bloque.').max(80),
+        phaseType: phaseTypeSchema,
+        fromWeek: z.number().int().min(1).max(60),
+        toWeek: z.number().int().min(1).max(60),
+        focus: z.string().trim().max(500).nullable().optional(),
+        strengthFocus: strengthFocusSchema.nullable().optional(),
+    }).refine((phase) => phase.toWeek >= phase.fromWeek, 'El bloque termina antes de empezar.'),
+})
+
+export type SeasonPhaseInput = z.infer<typeof savePhaseSchema>['phase']
+
+/** Ordena los bloques por fecha (sort_order es el orden en que se enseñan) */
+async function renumberPhases(supabase: Supabase, seasonId: string) {
+    const { data, error } = await supabase.from('season_phases').select('id, sort_order, start_date').eq('season_plan_id', seasonId).order('start_date')
+    if (error) throw new Error(error.message)
+    for (const [index, phase] of ((data || []) as any[]).entries()) {
+        if (phase.sort_order === index + 1) continue
+        const { error: updateError } = await supabase.from('season_phases').update({ sort_order: index + 1 }).eq('id', phase.id)
+        if (updateError) throw new Error(updateError.message)
+    }
+}
+
+/** Crea o cambia un bloque: semanas dentro de la temporada y sin pisar otro bloque. */
+export async function saveSeasonPhase(input: z.infer<typeof savePhaseSchema>): Promise<Result<{ id: string }>> {
+    try {
+        if (!SEASON_STRENGTH_ENABLED) throw new Error('Los bloques aún no están disponibles.')
+        const data = savePhaseSchema.parse(input)
+        const { supabase, coachId } = await requireActiveCoachId(data.coachId)
+        const { data: season, error } = await supabase
+            .from('season_plans')
+            .select('id, start_date, season_weeks ( week_start ), season_phases ( id, name, start_date, end_date )')
+            .eq('id', data.seasonId)
+            .eq('coach_id', coachId)
+            .maybeSingle()
+        if (error) throw new Error(error.message)
+        if (!season) throw new Error('Temporada no encontrada.')
+        const weekStarts = ((season as any).season_weeks || []).map((week: any) => week.week_start as string).sort()
+        if (data.phase.toWeek > weekStarts.length) throw new Error(`La temporada tiene ${weekStarts.length} semanas.`)
+        const startDate = weekStarts[data.phase.fromWeek - 1]
+        const endDate = addDays(weekStarts[data.phase.toWeek - 1], 6)
+        const overlap = ((season as any).season_phases || []).find((phase: any) => phase.id !== data.phase.id && phase.start_date <= endDate && phase.end_date >= startDate)
+        if (overlap) throw new Error(`Se solapa con el bloque «${overlap.name}».`)
+
+        const values = {
+            name: data.phase.name,
+            phase_type: data.phase.phaseType,
+            start_date: startDate,
+            end_date: endDate,
+            focus: data.phase.focus?.trim() || null,
+            strength_focus: data.phase.strengthFocus ?? null,
+        }
+        let id = data.phase.id
+        if (id) {
+            const { error: updateError } = await supabase.from('season_phases').update(values).eq('id', id).eq('season_plan_id', data.seasonId)
+            if (updateError) throw new Error(updateError.message)
+        } else {
+            const { data: inserted, error: insertError } = await supabase
+                .from('season_phases')
+                .insert({ ...values, season_plan_id: data.seasonId, sort_order: 0 })
+                .select('id')
+                .single()
+            if (insertError) throw new Error(insertError.message)
+            id = inserted.id as string
+        }
+        await renumberPhases(supabase, data.seasonId)
+        return { success: true, data: { id: id! } }
+    } catch (error) {
+        console.error('[saveSeasonPhase] Error:', error)
+        return failure(error)
+    }
+}
+
+const deletePhaseSchema = z.object({ coachId: z.string().uuid(), seasonId: z.string().uuid(), phaseId: z.string().uuid() })
+
+/** Quita un bloque. Los objetivos de sus semanas no cambian. */
+export async function deleteSeasonPhase(input: z.infer<typeof deletePhaseSchema>): Promise<Result<null>> {
+    try {
+        if (!SEASON_STRENGTH_ENABLED) throw new Error('Los bloques aún no están disponibles.')
+        const data = deletePhaseSchema.parse(input)
+        const { supabase } = await requireActiveCoachId(data.coachId)
+        const { error } = await supabase.from('season_phases').delete().eq('id', data.phaseId).eq('season_plan_id', data.seasonId)
+        if (error) throw new Error(error.message)
+        await renumberPhases(supabase, data.seasonId)
+        return { success: true, data: null }
+    } catch (error) {
+        console.error('[deleteSeasonPhase] Error:', error)
+        return failure(error)
+    }
+}
+
+const fillBlockSchema = z.object({
+    coachId: z.string().uuid(),
+    weeks: z.array(z.object({
+        seasonWeekId: z.string().uuid(),
+        weekType: weekTypeSchema,
+        sets: z.number().int().min(0).max(MAX_TARGET_SETS),
+        rir: z.number().nullable(),
+        groups: z.record(z.string(), z.number().int().min(0).max(MAX_GROUP_SETS)),
+    })).min(1).max(60),
+})
+
+/**
+ * Rellena las semanas de un bloque con la plantilla (block-template.js): series,
+ * RIR, series por grupo y tipo de semana. Las sesiones y las notas no cambian.
+ */
+export async function applySeasonBlockFill(input: z.infer<typeof fillBlockSchema>): Promise<Result<null>> {
+    try {
+        if (!SEASON_STRENGTH_ENABLED) throw new Error('La plantilla de bloques aún no está disponible.')
+        const data = fillBlockSchema.parse(input)
+        const { supabase } = await requireActiveCoachId(data.coachId)
+        const changes: SeasonTargetChange[] = data.weeks.flatMap((week) => [
+            { seasonWeekId: week.seasonWeekId, discipline: 'strength' as const, measure: 'sets' as const, value: week.sets },
+            // Sin RIR en la plantilla, el RIR de la semana se conserva
+            ...(week.rir !== null ? [{ seasonWeekId: week.seasonWeekId, discipline: 'strength' as const, measure: 'rir' as const, value: week.rir }] : []),
+            ...Object.entries(week.groups).map(([muscleGroup, sets]) => (
+                { seasonWeekId: week.seasonWeekId, discipline: 'strength' as const, measure: 'sets' as const, muscleGroup, value: sets }
+            )),
         ])
-        if (weeksError) throw new Error(weeksError.message)
-        if (existingError) throw new Error(existingError.message)
-        if (!weeks || weeks.length !== weekIds.length) throw new Error('Semana no encontrada.')
-        const unitByWeek = new Map((weeks as any[]).map((week) => [week.id, week.season_plans.primary_unit as SeasonUnit]))
-
-        const key = (weekId: string, discipline: string) => `${weekId}:${discipline}`
-        const rowsByKey = new Map<string, { season_week_id: string; discipline: SeasonDiscipline } & TargetColumns>()
-        for (const row of (existing || []) as any[]) {
-            rowsByKey.set(key(row.season_week_id, row.discipline), { season_week_id: row.season_week_id, discipline: row.discipline, ...toTarget(row) })
-        }
-        const touched = new Set<string>()
-        for (const change of data.changes) {
-            const measure = resolveMeasure(change, unitByWeek.get(change.seasonWeekId)!)
-            const value = change.value === null ? null : normalizeTargetValue(change.value, measure)
-            if (change.value !== null && value === null) throw new Error(measure === 'rir' ? 'El RIR va de 0 a 10 en medios (1,5).' : 'Objetivo fuera de rango.')
-            const id = key(change.seasonWeekId, change.discipline)
-            const row = rowsByKey.get(id) ?? { season_week_id: change.seasonWeekId, discipline: change.discipline, ...EMPTY_COLUMNS }
-            row[targetColumn(measure) as keyof TargetColumns] = value
-            rowsByKey.set(id, row)
-            touched.add(id)
-        }
-
-        const changed = [...touched].map((id) => rowsByKey.get(id)!)
-        for (const row of changed.filter((item) => !hasAnyTarget(item))) {
-            const { error } = await supabase
-                .from('season_week_targets')
-                .delete()
-                .eq('season_week_id', row.season_week_id)
-                .eq('discipline', row.discipline)
-            if (error) throw new Error(error.message)
-        }
-        const upserts = changed.filter(hasAnyTarget).map(({ season_week_id, discipline, ...columns }) => ({
-            season_week_id, discipline, ...storedColumns(columns),
-        }))
-        if (upserts.length) {
-            const { error } = await supabase
-                .from('season_week_targets')
-                .upsert(upserts, { onConflict: 'season_week_id,discipline' })
+        await writeTargetChanges(supabase, changes)
+        for (const week of data.weeks) {
+            const { error } = await supabase.from('season_weeks').update({ week_type: week.weekType }).eq('id', week.seasonWeekId)
             if (error) throw new Error(error.message)
         }
         return { success: true, data: null }
     } catch (error) {
-        console.error('[saveSeasonWeekTargets] Error:', error)
+        console.error('[applySeasonBlockFill] Error:', error)
         return failure(error)
     }
 }

@@ -14,6 +14,7 @@ import {
   weekTiming,
 } from '../../../src/lib/season/volume.js'
 import { loggedSetsFromRows, strengthWeekWarnings } from '../../../src/lib/season/strength.js'
+import { NO_GROUP, OTHER_GROUPS, VOLUME_MUSCLE_GROUPS, catalogGroupOf, groupResolver, isTargetGroup, sortGroups } from '../../../src/lib/season/muscle-groups.js'
 import { SEASON_STRENGTH_ENABLED } from '../../../src/lib/season/strength-flag.js'
 import { buildStrengthSchedule } from './schedule.ts'
 import { loadSkippedDays } from './strength-skips.ts'
@@ -86,6 +87,7 @@ function seasonSchemas(strength: boolean) {
     week_type: weekTypeEnum.optional(),
     notes: z.string().trim().max(2000).nullable().optional().describe('null vacía la nota.'),
     targets: targetsSchema.optional().describe(`Objetivos de la semana; omitir una disciplina la conserva y null la borra. ${measureHelp}`),
+    ...(strength ? { muscle_targets: muscleTargetsSchema.optional().describe(MUSCLE_HELP) } : {}),
   }).refine((week) => week.week_number !== undefined || week.week_start !== undefined, 'Indica week_number o week_start.')
 
   const phaseSchema = z.strictObject({
@@ -101,6 +103,9 @@ function seasonSchemas(strength: boolean) {
 
   return { measureHelp, targetsSchema, weekChange, phaseSchema }
 }
+
+const MUSCLE_HELP = 'Series objetivo de la semana por grupo muscular, un número por grupo: { "Cuádriceps": 14, "Pecho": 12 }. Solo el grupo principal de cada ejercicio; null borra el objetivo de ese grupo y omitirlo lo conserva. Grupos: Pecho, Espalda, Hombros, Bíceps, Tríceps, Cuádriceps, Isquiotibiales, Glúteos, Aductores, Gemelos, Tibial anterior y Abdomen.'
+const muscleTargetsSchema = z.partialRecord(z.enum(VOLUME_MUSCLE_GROUPS as [string, ...string[]]), z.number().int().min(0).max(300).nullable())
 
 // ---------------------------------------------------------------------------
 // Lógica pura (exportada para las pruebas)
@@ -158,8 +163,41 @@ export function normalizeWeekChanges(changes: Row[], startDate: string, weekCoun
     if (change.week_type !== undefined) normalized.week_type = change.week_type
     if (change.notes !== undefined) normalized.notes = change.notes
     if (change.targets !== undefined) normalized.targets = targets
+    if (change.muscle_targets !== undefined) {
+      if (!disciplines.includes('strength')) throw new Error('La temporada no tiene fuerza: no admite series por grupo.')
+      normalized.muscle_targets = muscleTargetList(change.muscle_targets)
+    }
     return normalized
   })
+}
+
+/** { Cuádriceps: 14, Pecho: null } → [{ group, sets }] para la función SQL */
+export function muscleTargetList(targets: Row | undefined) {
+  return Object.entries(targets ?? {})
+    .filter(([, sets]) => sets !== undefined)
+    .map(([group, sets]) => ({ group, sets }))
+}
+
+/**
+ * Series por grupo iguales en todas las semanas (base_muscle_targets) como
+ * cambios de semana; las de week_changes mandan sobre la base.
+ */
+export function withBaseMuscleTargets(weekChanges: Row[], base: Row | undefined, startDate: string, weekCount: number) {
+  const baseList = muscleTargetList(base).filter((target) => target.sets !== null)
+  if (!baseList.length) return weekChanges
+  const byWeek = new Map(weekChanges.map((change) => [change.week_start, change]))
+  const result = [...weekChanges]
+  for (let number = 1; number <= weekCount; number++) {
+    const weekStart = weekStartOf(startDate, number)
+    const change = byWeek.get(weekStart)
+    if (change) {
+      const own = new Set((change.muscle_targets ?? []).map((target: Row) => target.group))
+      change.muscle_targets = [...baseList.filter((target) => !own.has(target.group)), ...change.muscle_targets ?? []]
+    } else {
+      result.push({ week_start: weekStart, week_number: number, muscle_targets: baseList })
+    }
+  }
+  return result.sort((a, b) => a.week_start.localeCompare(b.week_start))
 }
 
 function phaseFor(phases: Row[], weekStart: string) {
@@ -175,7 +213,7 @@ function rounded(value: number | null | undefined, measure: string) {
 }
 
 /** Fuerza de una semana: sesiones (como siempre en target/planned/done), series y RIR */
-function strengthCell(targetRow: Row | undefined, value: Row | undefined, withVolume: boolean) {
+function strengthCell(targetRow: Row | undefined, value: Row | undefined, withVolume: boolean, muscleTargets?: Row[]) {
   const target = strengthTarget(targetRow)
   const measureCell = (measure: 'sessions' | 'sets' | 'rir') => {
     const cell: Row = { target: target[measure] }
@@ -191,7 +229,30 @@ function strengthCell(targetRow: Row | undefined, value: Row | undefined, withVo
     if (value?.programNames?.length) cell.programs = value.programNames
     if (value?.doneEstimated) cell.sets.done_with_estimated_date = value.doneEstimated
   }
+  const groups = muscleGroupCells(muscleTargets, value?.groups, withVolume)
+  if (groups) cell.muscle_groups = groups
   return cell
+}
+
+/**
+ * Series por grupo de una semana (fase 2): los grupos con objetivo o con series,
+ * y aparte «Sin grupo» y «Otros grupos» (cuentan en el total, no por grupo).
+ */
+function muscleGroupCells(muscleTargets: Row[] | undefined, groups: Row | undefined, withVolume: boolean) {
+  const targets = new Map<string, number>((muscleTargets ?? []).map((target: Row) => [target.muscle_group, Number(target.target_sets)]))
+  const keys = sortGroups([...new Set([
+    ...targets.keys(),
+    ...(withVolume ? Object.entries(groups ?? {}).filter(([, value]) => (value as Row).planned > 0 || (value as Row).done > 0).map(([key]) => key) : []),
+  ])])
+  if (!keys.length) return null
+  return Object.fromEntries(keys.map((key) => {
+    const entry: Row = isTargetGroup(key) ? { target: targets.get(key) ?? null } : {}
+    if (withVolume) {
+      const value = groups?.[key]
+      Object.assign(entry, { planned: value?.planned ?? 0, done: value?.done ?? 0, days: value?.days ?? 0 })
+    }
+    return [key === NO_GROUP ? 'sin_grupo' : key === OTHER_GROUPS ? 'otros_grupos' : key, entry]
+  }))
 }
 
 /**
@@ -221,7 +282,7 @@ export function buildSeasonView(
       const value = volume?.[week.week_start]?.[discipline]
       const total = totals[discipline]
       if (discipline === 'strength' && options.strength) {
-        const cell = strengthCell(targetsByDiscipline.get(discipline), value, Boolean(volume))
+        const cell = strengthCell(targetsByDiscipline.get(discipline), value, Boolean(volume), week.season_week_muscle_targets)
         for (const [bucket, item] of [[total, cell], [total.sets, cell.sets]] as Array<[Row, Row]>) {
           if (item.target !== null) {
             bucket.target_total += item.target
@@ -353,7 +414,7 @@ export async function loadSeasonVolume(
   const to = addDays(weekStarts[weekStarts.length - 1], 6)
   // Lo hecho solo existe hasta hoy: las semanas futuras no leen series.
   const setsTo = clock.today < to ? clock.today : to
-  const [cardio, strava, sessions, programsResult, clientPrograms, skips] = await Promise.all([
+  const [cardio, strava, sessions, programsResult, clientPrograms, skips, muscleGroups] = await Promise.all([
     allRows(() => db.from('cardio_sessions')
       .select('id, scheduled_date, activity_type, training_type, structure, planned_structure, target_distance_km, target_duration_min, is_completed, actual_distance_km, actual_duration_min, source_provider, strava_activity_id')
       .eq('coach_id', coachId).eq('client_id', clientId).gte('scheduled_date', from).lte('scheduled_date', to)
@@ -374,8 +435,14 @@ export async function loadSeasonVolume(
       ? allRows(() => db.from('training_programs').select('id').eq('coach_id', coachId).eq('client_id', clientId).order('id', { ascending: true }), 'los programas de fuerza')
       : Promise.resolve([] as Row[]),
     loadSkippedDays(db, coachId, clientId),
+    // Grupo de cada ejercicio, como en Analítica (fase 2)
+    options.strength
+      ? allRows(() => db.from('muscle_groups').select('name, legacy_key, counts_for_volume').order('name', { ascending: true }), 'los grupos musculares')
+      : Promise.resolve([] as Row[]),
   ])
   const activePrograms = rows(programsResult, 'los programas de fuerza')
+  const resolveGroup = groupResolver(muscleGroups as Array<{ name: string; legacy_key?: string | null; counts_for_volume?: boolean | null }>)
+  const groupOf = (exercise: Row | undefined) => resolveGroup({ catalog_group: catalogGroupOf(exercise), muscle_group: exercise?.muscle_group })
   const known = new Set(activePrograms.map((program) => program.id))
   const missingIds = [...new Set(sessions.map((session) => session.program_id))].filter((id) => id && !known.has(id))
   const otherPrograms = missingIds.length
@@ -384,11 +451,11 @@ export async function loadSeasonVolume(
 
   // Ejercicios de todos los programas del cliente: lo prescrito de los días programados y el día de cada serie registrada.
   const programIds = clientPrograms.map((program) => program.id)
-  const exercises = programIds.length ? await inBatches(db, 'training_exercises', 'id, day_id, program_id, sets, rir', 'program_id', programIds) : []
+  const exercises = programIds.length ? await inBatches(db, 'training_exercises', 'id, day_id, program_id, sets, rir, muscle_group, exercise_catalog ( primary_group )', 'program_id', programIds) : []
   const exercisesByDay = new Map<string, Row[]>()
-  const dayOfExercise = new Map<string, string>()
+  const exerciseById = new Map<string, Row>()
   for (const exercise of exercises) {
-    dayOfExercise.set(exercise.id, exercise.day_id)
+    exerciseById.set(exercise.id, exercise)
     exercisesByDay.set(exercise.day_id, [...exercisesByDay.get(exercise.day_id) ?? [], exercise])
   }
   const setRows = setsTo >= from && exercises.length
@@ -424,14 +491,18 @@ export async function loadSeasonVolume(
     activePrograms, programs: [...activePrograms, ...otherPrograms], sessions, startDate: from, endDate: to, skips,
   })
     .filter((item) => !item.skipped_by_coach)
-    .map((item) => ({ date: item.date, dayId: item.day_id, programName: item.program_name, exercises: exercisesByDay.get(item.day_id) ?? [] }))
+    .map((item) => ({
+      date: item.date, dayId: item.day_id, programName: item.program_name,
+      exercises: (exercisesByDay.get(item.day_id) ?? []).map((exercise) => ({ sets: exercise.sets, rir: exercise.rir, group: groupOf(exercise) })),
+    }))
 
   return aggregateSeasonVolume({
     weekStarts, plannedCardio, plannedStrength, doneCardio, stravaActivities,
     doneStrength: sessions.filter((session) => session.is_completed === true).map((session) => ({ date: session.scheduled_date, dayId: session.day_id })),
     loggedStrengthSets: loggedSetsFromRows(
-      setRows.map((row) => ({ ...row, training_exercises: { day_id: dayOfExercise.get(row.exercise_id) ?? null } })),
+      setRows.map((row) => ({ ...row, training_exercises: exerciseById.get(row.exercise_id) ?? null })),
       (date: Date) => toDay.format(date),
+      groupOf,
     ),
   })
 }
@@ -442,7 +513,8 @@ function seasonSelect(strength: boolean) {
     ? 'discipline, target_minutes, target_km, target_sessions, target_sets, target_rir'
     : 'discipline, target_minutes, target_km, target_sessions'
   const phases = strength ? 'name, phase_type, start_date, end_date, focus, strength_focus, sort_order' : 'name, phase_type, start_date, end_date, focus, sort_order'
-  return `id, name, start_date, end_date, primary_unit, disciplines, status, notes, updated_at, target_event_id, target_event:client_events ( id, title, event_date ), season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${targets} ) ), season_phases ( ${phases} )`
+  const muscle = strength ? ', season_week_muscle_targets ( muscle_group, target_sets )' : ''
+  return `id, name, start_date, end_date, primary_unit, disciplines, status, notes, updated_at, target_event_id, target_event:client_events ( id, title, event_date ), season_weeks ( id, week_start, week_type, notes, season_week_targets ( ${targets} )${muscle} ), season_phases ( ${phases} )`
 }
 
 // P0001 y 42501 son los mensajes propios de las funciones SQL; el resto se oculta.
@@ -484,7 +556,9 @@ export function previewTarget(discipline: string, unit: string, current: Row | u
 
 /** Aplica cambios de semanas sobre la temporada leída, para previsualizar sin guardar */
 export function applyWeekChangesPreview(season: Row, changes: Row[]) {
-  const weeks = (season.season_weeks ?? []).map((week: Row) => ({ ...week, season_week_targets: [...week.season_week_targets ?? []] }))
+  const weeks = (season.season_weeks ?? []).map((week: Row) => ({
+    ...week, season_week_targets: [...week.season_week_targets ?? []], season_week_muscle_targets: [...week.season_week_muscle_targets ?? []],
+  }))
   for (const change of changes) {
     const week = weeks.find((item: Row) => item.week_start === change.week_start)
     if (!week) continue
@@ -495,6 +569,10 @@ export function applyWeekChangesPreview(season: Row, changes: Row[]) {
       week.season_week_targets = week.season_week_targets.filter((item: Row) => item.discipline !== target.discipline)
       const next = previewTarget(target.discipline, season.primary_unit, current, target.value)
       if (next) week.season_week_targets.push(next)
+    }
+    for (const target of change.muscle_targets ?? []) {
+      week.season_week_muscle_targets = week.season_week_muscle_targets.filter((item: Row) => item.muscle_group !== target.group)
+      if (target.sets !== null) week.season_week_muscle_targets.push({ muscle_group: target.group, target_sets: target.sets })
     }
   }
   return { ...season, season_weeks: weeks }
@@ -508,7 +586,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
   const run = createToolRunner(db, helpers)
   const { measureHelp, targetsSchema, weekChange, phaseSchema } = seasonSchemas(options.strength)
   const strengthHelp = options.strength
-    ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. Para una sola semana, get_week_progress.'
+    ? ' En la fuerza, target/planned/done son sesiones y sets y rir llevan objetivo, programado (series prescritas de los días del calendario; RIR medio pesado por series) y hecho (series registradas en la app por su fecha real, como Analítica; sin Modo Sala). Una sesión de fuerza hecha es una marcada o un día con series registradas. strength.muscle_groups da por grupo muscular el objetivo, lo programado, lo hecho y los días de la semana con el grupo (solo el grupo principal de cada ejercicio; sin_grupo y otros_grupos cuentan en el total pero no por grupo). Para una sola semana, get_week_progress.'
     : ''
 
   server.registerTool('get_season_plan', {
@@ -593,6 +671,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
       replace_active: z.boolean().default(false).describe('Archivar la temporada activa actual del cliente.'),
       base_targets: targetsSchema.optional().describe(`Objetivo igual para todas las semanas. ${measureHelp}`),
       week_changes: z.array(weekChange).max(60).optional().describe('Ajustes por semana sobre el volumen base: progresión, descargas, tests y competición.'),
+      ...(options.strength ? { base_muscle_targets: muscleTargetsSchema.optional().describe(`Series por grupo iguales en todas las semanas; las de week_changes mandan. ${MUSCLE_HELP}`) } : {}),
       phases: z.array(phaseSchema).max(12).optional(),
       dry_run: z.boolean().default(false).describe('true: valida y devuelve la temporada resultante sin guardar.'),
     }),
@@ -604,7 +683,11 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
       const base = targetList(input.base_targets, { keepNull: false })
       const foreign = base.find((target) => !disciplines.includes(target.discipline))
       if (foreign) throw new Error(`La disciplina ${foreign.discipline} no está en la temporada (${disciplines.join(', ')}).`)
-      const weekChanges = normalizeWeekChanges(input.week_changes ?? [], input.start_date, input.weeks, disciplines)
+      if (input.base_muscle_targets && !disciplines.includes('strength')) throw new Error('La temporada no tiene fuerza: no admite series por grupo.')
+      const weekChanges = withBaseMuscleTargets(
+        normalizeWeekChanges(input.week_changes ?? [], input.start_date, input.weeks, disciplines),
+        input.base_muscle_targets, input.start_date, input.weeks,
+      )
       const phases = phasesToDates(input.phases ?? [], input.start_date, input.weeks)
       const payload = {
         name: input.name, start_date: input.start_date, weeks: input.weeks, primary_unit: input.primary_unit, disciplines,
@@ -619,7 +702,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
           primary_unit: input.primary_unit, disciplines, status: input.status, notes: input.notes ?? null, updated_at: null,
           season_phases: phases.map((phase, index) => ({ ...phase, sort_order: index + 1 })),
           season_weeks: Array.from({ length: input.weeks }, (_, index) => ({
-            week_start: weekStartOf(input.start_date, index + 1), week_type: 'carga', notes: null, season_week_targets: [],
+            week_start: weekStartOf(input.start_date, index + 1), week_type: 'carga', notes: null, season_week_targets: [], season_week_muscle_targets: [],
           })),
         }
         const withBase = applyWeekChangesPreview(preview, preview.season_weeks.map((week: Row) => ({ week_start: week.week_start, targets: base })))
@@ -710,7 +793,7 @@ export function registerSeasonTools(server: Server, db: Db, helpers: ToolHelpers
 
   server.registerTool('update_season_weeks', {
     title: 'Editar semanas de la temporada',
-    description: `Cambia objetivos, tipo (carga, descarga, test, competicion, transicion) y notas de una o varias semanas en una sola transacción: progresiones, descargas, semanas de test o de competición. ${measureHelp} En targets, omitir una disciplina la conserva y null borra su objetivo.${options.strength ? ' Por ejemplo, una descarga de fuerza: { strength: { sets: 32, rir: 3 } }.' : ''} Lee antes get_season_plan y envía expected_updated_at. Con dry_run devuelve las semanas resultantes (antes y después) sin guardar.`,
+    description: `Cambia objetivos, tipo (carga, descarga, test, competicion, transicion) y notas de una o varias semanas en una sola transacción: progresiones, descargas, semanas de test o de competición. ${measureHelp} En targets, omitir una disciplina la conserva y null borra su objetivo.${options.strength ? ' Por ejemplo, una descarga de fuerza: { strength: { sets: 32, rir: 3 } }. muscle_targets fija las series de la semana por grupo muscular.' : ''} Lee antes get_season_plan y envía expected_updated_at. Con dry_run devuelve las semanas resultantes (antes y después) sin guardar.`,
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -775,7 +858,7 @@ export function buildWeekProgress(season: Row | null, volume: Row, weekStart: st
   const cells = Object.fromEntries(disciplines.map((discipline) => {
     const cell = value[discipline] ?? {}
     if (discipline === 'strength') {
-      const strength = strengthCell(targets.get('strength'), cell, true)
+      const strength = strengthCell(targets.get('strength'), cell, true, seasonWeek?.season_week_muscle_targets)
       const { target, planned, done, ...rest } = strength
       return ['strength', {
         sessions: { target, planned, done },

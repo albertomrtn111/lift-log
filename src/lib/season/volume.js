@@ -136,7 +136,7 @@ function round(amount) {
  *   doneStrength: Array<import('./strength.js').CompletedStrengthSession>,
  *   loggedStrengthSets?: Array<import('./strength.js').LoggedStrengthSet>,
  * }} input
- * @returns {Record<string, Record<SeasonDiscipline, { planned: VolumeAmount, done: VolumeAmount, doneMissingData: number, doneEstimated?: number, programNames?: string[] }>>}
+ * @returns {Record<string, Record<SeasonDiscipline, { planned: VolumeAmount, done: VolumeAmount, doneMissingData: number, doneEstimated?: number, programNames?: string[], groups?: import('./strength.js').StrengthGroupVolume }>>}
  */
 export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStrength, doneCardio, stravaActivities, doneStrength, loggedStrengthSets = [] }) {
   /** @type {Record<string, Record<string, { planned: VolumeAmount, done: VolumeAmount, doneMissingData: number }>>} */
@@ -197,6 +197,7 @@ export function aggregateSeasonVolume({ weekStarts, plannedCardio, plannedStreng
       doneMissingData: 0,
       doneEstimated: week.doneEstimated,
       programNames: week.programNames,
+      groups: week.groups,
     }
   }
   return /** @type {any} */ (result)
