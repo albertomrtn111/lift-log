@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { resolveCheckinTemplateForClient } from '@/data/form-templates'
 import { getFormUrl } from '@/lib/app-url'
 import { toLocalDateStr } from '@/lib/date-utils'
+import { supersededPendingFilter } from '@/lib/reviews/superseded-checkins'
 import { decideReviewCreatedEmail, sendReviewCreatedNotification } from '@/lib/notifications/client'
 import {
     listSchedulesForClient,
@@ -129,9 +130,10 @@ export async function sendReviewAction(
         .eq('type', 'checkin')
         .eq('status', 'pending')
 
-    // Si hay schedule, solo archivar las de ESE schedule. Si no, archivar todas legacy.
+    // Con schedule: las de ESE schedule y las sueltas (sin schedule). Sin
+    // schedule: solo las sueltas. Las de otros schedules no se tocan.
     if (chosenSchedule) {
-        await archiveQuery.eq('review_schedule_id', chosenSchedule.id)
+        await archiveQuery.or(supersededPendingFilter(chosenSchedule.id))
     } else {
         await archiveQuery.is('review_schedule_id', null)
     }
