@@ -30,6 +30,7 @@ import {
     Footprints,
     CalendarClock,
     Flag,
+    Timer,
     Trophy,
     BarChart3,
 } from 'lucide-react'
@@ -329,6 +330,15 @@ function UpcomingEventsCard({
     const upcomingEvents = events
         .filter(event => event.status === 'planned' && getEventDaysUntil(event.event_date) >= 0)
         .slice(0, 3)
+    // NXT-198: carreras y tests de los últimos 60 días que nadie ha cerrado
+    const awaitingResult = events
+        .filter(event => {
+            const days = getEventDaysUntil(event.event_date)
+            return event.status === 'planned' && days < 0 && days >= -60
+                && (event.event_type === 'race' || event.event_type === 'test')
+        })
+        .slice(-2)
+        .reverse()
 
     return (
         <Card className="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -347,6 +357,33 @@ function UpcomingEventsCard({
                     <ArrowRight className="ml-1 h-4 w-4" />
                 </Button>
             </div>
+
+            {awaitingResult.length > 0 && (
+                <div className="divide-y divide-amber-500/15 border-b bg-amber-500/5">
+                    {awaitingResult.map(event => (
+                        <button
+                            key={event.id}
+                            type="button"
+                            onClick={onViewAll}
+                            className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-amber-500/10"
+                        >
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                                <Timer className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold">{event.title}</p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                    {formatEventDaysUntil(getEventDaysUntil(event.event_date))} · ¿Cómo fue? Apunta la marca.
+                                </p>
+                            </div>
+                            <span className="inline-flex shrink-0 items-center text-xs font-semibold text-amber-700 dark:text-amber-400">
+                                Registrar
+                                <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {upcomingEvents.length === 0 ? (
                 <div className="px-4 py-6 text-center">

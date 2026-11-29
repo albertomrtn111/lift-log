@@ -13,6 +13,7 @@ import {
   type ToolHelpers,
   writeAnnotations,
 } from './shared.ts'
+import { eventWithResult, parseResultTime } from '../../../src/lib/events/result.js'
 
 type Server = any
 
@@ -28,7 +29,26 @@ const eventStatus = z.enum(['planned', 'completed', 'cancelled'])
 const eventPriority = z.enum(['a', 'b', 'c']).describe('a=objetivo principal, b=secundario, c=preparatorio')
 
 const TASK_FIELDS = 'id, client_id, task_date, title, description, status, priority, completed_at, created_at, updated_at'
-const EVENT_FIELDS = 'id, client_id, title, event_date, event_type, status, priority, location, target, notes, created_at, updated_at'
+const EVENT_FIELDS = 'id, client_id, title, event_date, event_type, status, priority, location, target, notes, result_time_seconds, result_position, result_notes, created_at, updated_at'
+const RESULT_KEYS = ['result_time', 'result_position', 'result_notes']
+
+/** NXT-198: solo un evento completado tiene resultado; si deja de estarlo, se vacía. */
+function resultPayload(input: Row, status: string) {
+  const sent = RESULT_KEYS.some((key) => input[key] !== undefined && input[key] !== null && input[key] !== '')
+  if (status !== 'completed') {
+    if (sent) throw new Error('Solo un evento completado tiene resultado: envía status completed.')
+    return { result_time_seconds: null, result_position: null, result_notes: null }
+  }
+  const payload: Row = {}
+  if (input.result_time !== undefined) {
+    const seconds = parseResultTime(input.result_time)
+    if (seconds === undefined) throw new Error('Marca no válida: usa h:mm:ss o mm:ss, por ejemplo 3:28:15.')
+    payload.result_time_seconds = seconds
+  }
+  if (input.result_position !== undefined) payload.result_position = input.result_position
+  if (input.result_notes !== undefined) payload.result_notes = emptyToNull(input.result_notes)
+  return payload
+}
 
 function emptyToNull(value: string | null | undefined) {
   if (value === undefined) return undefined
@@ -142,11 +162,14 @@ export function registerAgendaTools(server: Server, db: Db, helpers: ToolHelpers
     location: optionalText(200),
     target: optionalText(300).describe('Meta, por ejemplo marca o distancia: «Sub 3:30 en 42 km».'),
     notes: optionalText(2000),
+    result_time: z.string().trim().max(20).nullable().optional().describe('Marca obtenida, solo con status completed: «3:28:15» (h:mm:ss) o «42:30» (mm:ss). null la borra.'),
+    result_position: z.number().int().min(1).max(1000000).nullable().optional().describe('Puesto en la clasificación, solo con status completed. null lo borra.'),
+    result_notes: optionalText(2000).describe('Comentario del resultado (sensaciones, marca no temporal, incidencias), solo con status completed.'),
   }
 
   server.registerTool('create_client_event', {
     title: 'Crear evento del cliente',
-    description: 'Añade una carrera, prueba, concentración u otro evento con fecha al calendario del cliente. Úsala tras una petición explícita del entrenador.',
+    description: 'Añade una carrera, prueba, concentración u otro evento con fecha al calendario del cliente. Úsala tras una petición explícita del entrenador. Para un evento ya disputado puedes crearlo completed con su resultado.',
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -158,19 +181,21 @@ export function registerAgendaTools(server: Server, db: Db, helpers: ToolHelpers
     annotations: writeAnnotations,
   }, (input: Row) => run('create_client_event', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido crear el evento.' },
     async ({ coachId, log }) => {
+      const result = resultPayload(input, input.status)
       const { data, error } = await db.from('client_events').insert({
         coach_id: coachId, client_id: input.client_id, title: input.title, event_date: input.event_date,
         event_type: input.event_type, status: input.status, priority: input.priority,
         location: emptyToNull(input.location) ?? null, target: emptyToNull(input.target) ?? null, notes: emptyToNull(input.notes) ?? null,
+        ...result,
       }).select(EVENT_FIELDS).single()
       if (error || !data) throw new Error('No se ha podido crear el evento.')
       log.record_id = data.id
-      return { created: true, event: data }
+      return { created: true, event: eventWithResult(data) }
     }))
 
   server.registerTool('update_client_event', {
     title: 'Editar evento del cliente',
-    description: 'Edita un evento existente: fecha, nombre, tipo, prioridad, meta, notas o estado (planned, completed, cancelled). Lee antes list_client_events y envía expected_updated_at. Los campos omitidos se conservan.',
+    description: 'Edita un evento existente: fecha, nombre, tipo, prioridad, meta, notas o estado (planned, completed, cancelled). Para marcar una carrera como hecha, envía status completed con result_time, result_position y result_notes. Volver a planned o cancelled borra el resultado. Lee antes list_client_events y envía expected_updated_at. Los campos omitidos se conservan.',
     inputSchema: z.strictObject({
       coach_id: optionalCoachId,
       client_id: z.string().uuid(),
@@ -184,6 +209,9 @@ export function registerAgendaTools(server: Server, db: Db, helpers: ToolHelpers
       location: eventFields.location,
       target: eventFields.target,
       notes: eventFields.notes,
+      result_time: eventFields.result_time,
+      result_position: eventFields.result_position,
+      result_notes: eventFields.result_notes,
     }),
     annotations: idempotentWriteAnnotations,
   }, (input: Row) => run('update_client_event', { coachId: input.coach_id, clientId: input.client_id, fallbackError: 'No se ha podido editar el evento.' },
@@ -201,12 +229,13 @@ export function registerAgendaTools(server: Server, db: Db, helpers: ToolHelpers
       for (const key of ['location', 'target', 'notes']) {
         if (input[key] !== undefined) payload[key] = emptyToNull(input[key])
       }
+      Object.assign(payload, resultPayload(input, input.status ?? current.status))
 
       const { data, error: updateError } = await db.from('client_events').update(payload)
         .eq('coach_id', coachId).eq('client_id', input.client_id).eq('id', input.event_id).eq('updated_at', current.updated_at)
         .select(EVENT_FIELDS).maybeSingle()
       if (updateError || !data) throw new Error('No se ha podido editar el evento o cambió durante el guardado. Vuelve a leer list_client_events.')
-      return { updated: true, event: data }
+      return { updated: true, event: eventWithResult(data) }
     }))
 
   server.registerTool('get_coach_inbox', {

@@ -3,6 +3,7 @@ import { buildWeekPlan, describeWeekChanges } from '../../../src/lib/training/we
 import { cardioDiscipline, speedKmh, speedFromPaceSeconds, usesSpeed } from '../../../src/lib/cardio/discipline.js'
 import { CARDIO_PLAN_SELECT } from '../../../src/lib/cardio/plan-model.js'
 import { cardioListItem } from './cardio-plan.js'
+import { eventWithResult } from '../../../src/lib/events/result.js'
 import { findStrengthSession, groupStrengthResults, programProgress, programTransitions, setEvidence } from './strength-progress.js'
 import { programDayDate } from '../../../src/lib/training/strength-week-skips.js'
 import { strengthBlocks, supersetOutput } from './strength-blocks.ts'
@@ -392,17 +393,17 @@ export function registerHistoryTools(server: Server, db: Db, helpers: ToolHelper
 
   server.registerTool('list_client_events', {
     title: 'Eventos y objetivos',
-    description: 'Carreras, pruebas y objetivos con fecha, tipo, prioridad, meta, notas y distancia cuando está escrita explícitamente. Devuelve updated_at para editarlos con update_client_event.',
+    description: 'Carreras, pruebas y objetivos con fecha, tipo, prioridad, meta, notas y distancia cuando está escrita explícitamente. Los completados traen su resultado: result_time (marca), result_pace_per_km, result_position y result_notes. Devuelve updated_at para editarlos con update_client_event.',
     inputSchema: z.object({ client_id: clientIdSchema, coach_id: coachIdSchema, ...historyDates, limit: z.number().int().min(1).max(100).default(50), offset: z.number().int().min(0).max(500).default(0) }),
     annotations,
   }, async ({ client_id, coach_id, from_date, to_date, limit, offset }: any) => scoped('list_client_events', client_id, coach_id, async (coachId, today) => {
     const range = dateRange(today, from_date ?? addDays(today, -365), to_date ?? addDays(today, 365), 730, 1460)
-    const result = rows(await db.from('client_events').select('id, title, event_date, event_type, status, priority, location, target, notes, updated_at')
+    const result = rows(await db.from('client_events').select('id, title, event_date, event_type, status, priority, location, target, notes, result_time_seconds, result_position, result_notes, updated_at')
       .eq('coach_id', coachId).eq('client_id', client_id).gte('event_date', range.from_date).lte('event_date', range.to_date)
       .order('event_date', { ascending: true }).range(offset, offset + limit), 'los eventos')
     return {
       client_id, ...range,
-      events: result.slice(0, limit).map((event) => ({ ...event, distance_km: eventDistance(event), distance_source: eventDistance(event) === null ? null : 'texto_del_evento' })),
+      events: result.slice(0, limit).map((event) => ({ ...eventWithResult(event), distance_km: eventDistance(event), distance_source: eventDistance(event) === null ? null : 'texto_del_evento' })),
       has_more: result.length > limit, next_offset: result.length > limit ? offset + limit : null,
     }
   }))

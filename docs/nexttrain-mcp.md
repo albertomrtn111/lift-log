@@ -37,7 +37,7 @@ La app explica cómo conectarla en **Ajustes › Asistente de IA** (`/coach/sett
 - `create_macro_plan` / `update_macro_plan`: fija o edita los objetivos nutricionales (kcal y macros), simples o diferentes en entreno y descanso, con fecha de inicio y notas. Al crear uno, el anterior se cierra el día previo y queda en el historial; `change_note` guarda el motivo del cambio.
 - `create_diet_plan` / `update_diet_plan`: crea o edita dietas por opciones, con ajuste a objetivos y conservación de identificadores. Al activar una nueva, la anterior se archiva; `change_note` guarda el motivo.
 - `get_recovery_history`: sueño y pasos diarios junto con señales subjetivas de los check-ins.
-- `list_client_events`: carreras, pruebas y objetivos, pasados o futuros.
+- `list_client_events`: carreras, pruebas y objetivos, pasados o futuros. Los completados traen su resultado (`result_time`, `result_pace_per_km`, `result_position`, `result_notes`).
 - `get_program_history`: lista de bloques con progreso temporal y de sesiones; con `program_id`, ejercicios, resultados y contexto de cambios de bloque.
 - `schedule_cardio_session`: añade una sesión de cardio por pasos (o con un esqueleto, como una simulación Hyrox) o en texto libre, y devuelve lo que verá el atleta.
 - `preview_cardio_session`: prepara la sesión sin guardar: vista del atleta, totales, avisos y plan editable.
@@ -52,7 +52,7 @@ La app explica cómo conectarla en **Ajustes › Asistente de IA** (`/coach/sett
 - `save_review_draft`: guarda en borrador el resumen interno y el mensaje para el cliente de la revisión de un check-in.
 - `create_coach_task`: añade una tarea de seguimiento.
 - `list_coach_tasks` / `update_coach_task`: lista las tareas (por defecto, pendientes), las edita, aplaza, completa o reabre.
-- `create_client_event` / `update_client_event`: crea y edita carreras, pruebas y otros eventos del cliente.
+- `create_client_event` / `update_client_event`: crea y edita carreras, pruebas y otros eventos del cliente. Con `status: "completed"` aceptan el resultado: `result_time` («3:28:15»), `result_position` y `result_notes`. Volver a `planned` o `cancelled` borra el resultado (0.31.0, NXT-198).
 - `get_coach_inbox`: check-ins por revisar, actividades de Strava sin enlazar y tareas pendientes de todos los clientes en una sola llamada.
 - `get_season_plan`: temporada del cliente con fases, tipo de semana y, por semana y disciplina, objetivo, programado y realizado.
 - `create_season_plan`: crea una temporada completa (volumen base, progresión por semana y fases) en una sola transacción; admite `dry_run`.
