@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { TrainingTemplate } from '@/types/templates'
@@ -23,11 +23,14 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { MoreHorizontal, Edit, Trash2, FileText, Loader2, Dumbbell, Heart } from 'lucide-react'
+import { MoreHorizontal, Edit, Trash2, FileText, Loader2, Dumbbell } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { deleteTemplate } from '../../../../app/(coach)/coach/templates/actions'
 import { cn } from '@/lib/utils'
 import { CardioTemplateDialog } from './CardioTemplateDialog'
+import { cardioTemplateInput } from './cardio-template'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
+import { cardioIcon, sportToneClass } from '@/components/cardio/cardio-icons'
 
 interface TemplatesTableProps {
     templates: TrainingTemplate[]
@@ -125,18 +128,28 @@ function TemplateRow({
 }) {
     const isCardio = template.type === 'cardio'
     const tags = template.tags ?? []
+    const [editingCardio, setEditingCardio] = useState(false)
+    // Plantilla de cardio: icono y color de su deporte y la línea de la vista común
+    const view = useMemo(() => (isCardio ? buildCardioSessionView(cardioTemplateInput(template)) : null), [isCardio, template])
+    const CardioIcon = view ? cardioIcon(view.category.icon) : null
+    const subtitle = view ? (view.metricsText ?? view.mainSetText ?? view.category.label) : null
 
     const body = (
         <>
-            <span className={cn(
-                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                isCardio ? 'bg-rose-500/10 text-rose-500' : 'bg-primary/10 text-primary'
-            )}>
-                {isCardio ? <Heart className="h-5 w-5" /> : <Dumbbell className="h-5 w-5" />}
-            </span>
+            {view && CardioIcon ? (
+                <span className={cn('nt-sport-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', sportToneClass(view.category.tone))}>
+                    <CardioIcon className="h-5 w-5" />
+                </span>
+            ) : (
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Dumbbell className="h-5 w-5" />
+                </span>
+            )}
             <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold text-foreground">{template.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">{template.description || 'Sin descripción'}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                    {view ? [view.category.label, subtitle !== view.category.label ? subtitle : null].filter(Boolean).join(' · ') : template.description || 'Sin descripción'}
+                </span>
                 {tags.length > 0 && (
                     <span className="mt-1.5 flex flex-wrap gap-1">
                         {tags.slice(0, 3).map((tag, index) => (
@@ -153,13 +166,9 @@ function TemplateRow({
 
     return (
         <li className="flex items-center gap-2 pr-2 transition-colors hover:bg-muted/40">
-            {isCardio ? (
-                <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">{body}</div>
-            ) : (
-                <Link href={`/coach/templates/${template.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 no-underline">
-                    {body}
-                </Link>
-            )}
+            <Link href={`/coach/templates/${template.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 no-underline">
+                {body}
+            </Link>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-full">
@@ -169,15 +178,10 @@ function TemplateRow({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     {isCardio ? (
-                        <CardioTemplateDialog
-                            template={template}
-                            trigger={
-                                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="cursor-pointer">
-                                    <Edit className="mr-2 h-4 w-4" />
-                                    Editar
-                                </DropdownMenuItem>
-                            }
-                        />
+                        <DropdownMenuItem onSelect={() => setEditingCardio(true)} className="cursor-pointer">
+                            <Edit className="mr-2 h-4 w-4" />
+                            Editar
+                        </DropdownMenuItem>
                     ) : (
                         <DropdownMenuItem asChild>
                             <Link href={`/coach/templates/${template.id}`} className="cursor-pointer">
@@ -196,6 +200,7 @@ function TemplateRow({
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
+            {isCardio && <CardioTemplateDialog template={template} open={editingCardio} onOpenChange={setEditingCardio} />}
         </li>
     )
 }

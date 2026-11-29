@@ -15,6 +15,7 @@ import { fetchAllPages, fetchAllPagesIn } from '@/lib/supabase/fetch-all-pages'
 import { sendPushToClient, sendPushToCoach } from '@/lib/push'
 import { claimDelivery } from '@/lib/notifications/delivery-log'
 import { programWeekRange } from '@/lib/training/strength-week-skips'
+import { CARDIO_PLAN_SELECT } from '@/lib/cardio/plan-model'
 import {
     sendPlanUpdatedNotification,
     sendStravaFeedbackReminder,
@@ -259,8 +260,9 @@ async function loadAthletePlan(clientId: string, from: string, to: string) {
             .eq('client_id', clientId)
             .gte('scheduled_date', from)
             .lte('scheduled_date', to),
+        // Las mismas columnas que la vista del atleta: el aviso dice lo mismo que su tarjeta
         admin.from('cardio_sessions')
-            .select('name, training_type, target_duration_min, target_distance_km, scheduled_date, is_completed')
+            .select(`${CARDIO_PLAN_SELECT}, is_completed`)
             .eq('client_id', clientId)
             .gte('scheduled_date', from)
             .lte('scheduled_date', to),
@@ -280,7 +282,7 @@ async function loadAthletePlan(clientId: string, from: string, to: string) {
         program,
         skips,
         scheduled: (scheduled.data ?? []) as Array<{ program_id: string; day_id: string; scheduled_date: string; is_completed: boolean | null }>,
-        cardio: (cardio.data ?? []) as Array<{ name: string | null; training_type: string | null; target_duration_min: number | null; target_distance_km: number | null; scheduled_date: string; is_completed: boolean | null }>,
+        cardio: (cardio.data ?? []) as unknown as Array<Record<string, any> & { name: string | null; training_type: string | null; target_duration_min: number | null; target_distance_km: number | null; scheduled_date: string; is_completed: boolean | null }>,
     }
 }
 

@@ -11,7 +11,6 @@ import {
     ArrowRight,
     Dumbbell,
     Activity,
-    Timer,
     AlertTriangle,
     RotateCcw,
 } from 'lucide-react'
@@ -34,6 +33,14 @@ import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { applyWeeklyPlanningAIAction, generateWeeklyPlanningAIAction } from '@/app/(coach)/coach/workspace/planning-actions'
 import type { PlanningAIPlannedSession, WeeklyPlanningAIProposal } from '@/types/planning'
+import { parseCardioAIType } from '@/lib/cardio/ai-types'
+import { cardioCategoryFor } from '@/lib/cardio/taxonomy'
+import { cardioIcon, sportToneClass } from '@/components/cardio/cardio-icons'
+
+function SessionIcon({ session }: { session: PlanningAIPlannedSession }) {
+    const Icon = cardioIcon(sessionCategory(session).icon)
+    return <Icon className="nt-sport-text h-4 w-4 shrink-0" />
+}
 
 type Step = 'input' | 'preview'
 
@@ -61,36 +68,11 @@ function formatDayLabel(date: string) {
     return format(parseLocalDate(date), "EEEE d MMM", { locale: es })
 }
 
-function getSessionTypeLabel(session: PlanningAIPlannedSession) {
-    if (session.kind === 'hybrid') return 'Híbrido'
-
-    const labels: Record<string, string> = {
-        rodaje: 'Rodaje',
-        series: 'Series',
-        tempo: 'Tempo',
-        fartlek: 'Fartlek',
-        progressive: 'Progresivos',
-        bike: 'Bicicleta',
-        swim: 'Natación',
-    }
-
-    return labels[session.trainingType] || session.trainingType
-}
-
-function getSessionAccent(session: PlanningAIPlannedSession) {
-    if (session.kind === 'hybrid') {
-        return 'border-purple-200 bg-purple-50 text-purple-900 dark:border-purple-900/50 dark:bg-purple-950/30 dark:text-purple-100'
-    }
-
-    if (session.trainingType === 'series') {
-        return 'border-yellow-200 bg-yellow-50 text-yellow-900 dark:border-yellow-900/50 dark:bg-yellow-950/30 dark:text-yellow-100'
-    }
-
-    if (session.trainingType === 'tempo') {
-        return 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100'
-    }
-
-    return 'border-green-200 bg-green-50 text-green-900 dark:border-green-900/50 dark:bg-green-950/30 dark:text-green-100'
+/** Etiqueta, icono y color de la sesión propuesta, con la taxonomía común (diseño §2.3). */
+function sessionCategory(session: PlanningAIPlannedSession) {
+    const key = session.kind === 'hybrid' ? `hybrid${session.sessionType ? `/${session.sessionType}` : ''}` : session.trainingType
+    const { sport, sessionType } = parseCardioAIType(key)
+    return cardioCategoryFor(sport, sessionType, { name: session.title })
 }
 
 export function PlanningAIWeeklyDialog({
@@ -428,32 +410,29 @@ export function PlanningAIWeeklyDialog({
                                                             {day.newSessions.map((session, index) => (
                                                                 <div
                                                                     key={`${day.date}-${session.kind}-${session.title}-${index}`}
-                                                                    className={cn('rounded-xl border px-3 py-3', getSessionAccent(session))}
+                                                                    className={cn('relative overflow-hidden rounded-xl border border-border/70 bg-card px-3 py-3 pl-4', sportToneClass(sessionCategory(session).tone))}
                                                                 >
+                                                                    <span className="nt-sport-fill absolute inset-y-0 left-0 w-1" aria-hidden />
                                                                     <div className="flex items-center justify-between gap-2">
                                                                         <div className="flex items-center gap-2 min-w-0">
-                                                                            {session.kind === 'hybrid' ? (
-                                                                                <Timer className="h-4 w-4 shrink-0" />
-                                                                            ) : (
-                                                                                <Activity className="h-4 w-4 shrink-0" />
-                                                                            )}
+                                                                            <SessionIcon session={session} />
                                                                             <div className="min-w-0">
                                                                                 <p className="font-semibold text-sm leading-snug">{session.title}</p>
-                                                                                <p className="text-xs opacity-80">{getSessionTypeLabel(session)}</p>
+                                                                                <p className="text-xs text-muted-foreground">{sessionCategory(session).label}</p>
                                                                             </div>
                                                                         </div>
-                                                                        <Badge variant="outline" className="border-current/20 bg-background/70 text-current dark:bg-black/10">
+                                                                        <Badge variant="outline" className="shrink-0 border-border bg-background text-foreground">
                                                                             {session.kind === 'hybrid' ? 'Nuevo híbrido' : 'Nuevo cardio'}
                                                                         </Badge>
                                                                     </div>
                                                                     <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
                                                                         {session.kind === 'cardio' && session.distanceKm ? (
-                                                                            <span className="rounded-full bg-background/70 px-2 py-1 dark:bg-black/10">
+                                                                            <span className="rounded-full bg-muted px-2 py-1">
                                                                                 {session.distanceKm} km
                                                                             </span>
                                                                         ) : null}
                                                                         {session.durationMin ? (
-                                                                            <span className="rounded-full bg-background/70 px-2 py-1 dark:bg-black/10">
+                                                                            <span className="rounded-full bg-muted px-2 py-1">
                                                                                 {session.durationMin} min
                                                                             </span>
                                                                         ) : null}
@@ -491,7 +470,7 @@ export function PlanningAIWeeklyDialog({
                         ) : null}
                     </div>
 
-                    <DialogFooter className="border-t bg-background/95 px-5 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-6">
+                    <DialogFooter className="border-t bg-background px-5 py-4 sm:px-6">
                         {step === 'input' ? (
                             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <p className="text-xs text-muted-foreground">

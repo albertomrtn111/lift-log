@@ -44,7 +44,8 @@ import {
     ZONE_COLORS,
     zonesFromHistogram,
 } from '@/lib/training/zones'
-import { getCardioStructureLines, summarizeCardioStructure } from '@/lib/cardio/structure'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
+import { CardioPlanView } from '@/components/cardio/CardioPlanView'
 import type {
     CardioProgressData,
     CardioSessionProgress,
@@ -120,21 +121,6 @@ const DISCIPLINE_META: Record<Exclude<DisciplineFilter, 'all'>, {
 // Formatters
 // ---------------------------------------------------------------------------
 
-const cardioTypeLabels: Record<string, string> = {
-    rodaje: 'Rodaje',
-    series: 'Series',
-    tempo: 'Tempo',
-    fartlek: 'Fartlek',
-    progressive: 'Progresivo',
-    progresivo: 'Progresivo',
-    hybrid: 'Híbrido',
-    hibrido: 'Híbrido',
-    bike: 'Bicicleta',
-    bicicleta: 'Bicicleta',
-    swim: 'Natación',
-    natacion: 'Natación',
-    natación: 'Natación',
-}
 
 function formatHours(min: number) {
     const h = Math.floor(min / 60)
@@ -217,10 +203,6 @@ function clampProgress(value: number | null) {
     return Math.max(0, Math.min(100, value))
 }
 
-function getTrainingTypeLabel(trainingType: string | null) {
-    if (!trainingType) return null
-    return cardioTypeLabels[trainingType.toLowerCase()] || `${trainingType.charAt(0).toUpperCase()}${trainingType.slice(1)}`
-}
 
 function averageNumber(values: (number | null)[]) {
     const numbers = values.filter((value): value is number => value !== null && Number.isFinite(value))
@@ -289,7 +271,7 @@ function WeekTooltip({ active, payload, label, mode }: any) {
         : formatHours(week?.plannedDurationMin ?? 0)
 
     return (
-        <div className="rounded-xl border border-border bg-popover/95 p-3 shadow-lg backdrop-blur-sm">
+        <div className="rounded-xl border border-border bg-popover p-3 shadow-lg">
             <p className="text-sm font-semibold text-foreground">{week?.tooltipLabel || label}</p>
             <div className="mt-2 space-y-1 text-sm">
                 <div className="flex items-center justify-between gap-4">
@@ -323,7 +305,7 @@ function getSessionStatusMeta(session: CardioSessionProgress) {
 
     if (session.completionStatus === 'partial') {
         return {
-            label: 'Parcial',
+            label: 'Hecha en parte',
             className: 'border-amber-500/20 bg-amber-500/10 text-amber-700',
             icon: AlertTriangle,
         }
@@ -777,10 +759,12 @@ function SessionCard({ session, thresholds }: { session: CardioSessionProgress; 
     const statusMeta = getSessionStatusMeta(session)
     const StatusIcon = statusMeta.icon
     const displayMetric = getDisplayMetric(session)
-    const compactStructure = useMemo(() => summarizeCardioStructure(session.plannedStructure), [session.plannedStructure])
+    // Lo programado, con la misma vista que ve el atleta (diseño §7)
+    const planView = useMemo(() => buildCardioSessionView(session.planInput), [session.planInput])
+    const hasPlan = planView.source !== 'empty' || Boolean(planView.metricsText)
     const progressPct = displayMetric.progressPct
     const overTarget = progressPct !== null && progressPct > 100
-    const subtypeLabel = getTrainingTypeLabel(session.trainingType)
+    const subtypeLabel = planView.category.label
     const discipline = getDiscipline(session.trainingType, session.activityType)
     const disciplineMeta = DISCIPLINE_META[discipline]
 
@@ -924,10 +908,10 @@ function SessionCard({ session, thresholds }: { session: CardioSessionProgress; 
                         </div>
                     </div>
 
-                    {compactStructure ? (
-                        <div className="mt-4 rounded-xl border border-primary/15 bg-primary/[0.05] px-3 py-2 text-sm leading-6 text-muted-foreground">
-                            <p className="font-medium text-primary">Entreno programado</p>
-                            <p className="mt-0.5 whitespace-pre-wrap break-words">{compactStructure}</p>
+                    {hasPlan ? (
+                        <div className="mt-4 space-y-2">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entreno programado</p>
+                            <CardioPlanView view={planView} variant="compact" showTitle={false} />
                         </div>
                     ) : null}
 

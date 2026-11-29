@@ -8,7 +8,10 @@ import { callGemini } from '@/lib/ai/gemini'
 import { getCoachAIProfileContext } from '@/lib/ai/coach-profile-context'
 import { getAthleteProfileContextForCoach } from '@/lib/ai/athlete-profile-context'
 import { getWeeklySchedule } from './planning-actions'
-import { cardioActivityType } from '@/lib/cardio/structure'
+import { cardioSessionMetrics } from '@/lib/cardio/structure'
+import { cardioPlanInput } from '@/lib/cardio/plan-model'
+import { resolveCardioCategory } from '@/lib/cardio/taxonomy'
+import { cardioAIStorage } from '@/lib/cardio/ai-types'
 import {
     addDateDays, blockRequestSchema, blockSessionSchema, blockWeekSessionsSchema, buildBlockWeeks,
     getSessionVolume, validateBlockWeek,
@@ -69,14 +72,27 @@ async function calendarSnapshot(clientId: string, start: string, end: string, bl
     return { items, fingerprint: createHash('sha256').update(JSON.stringify(serialized)).digest('hex') }
 }
 
+const BLOCK_SPORT: Record<BlockRequest['sport'], string> = { running: 'run', bike: 'bike', swim: 'swim', hybrid: 'hybrid' }
+
+/** Deporte y totales de una sesión del calendario: la taxonomía y nunca una suma a medias. */
+function sessionVolume(item: Extract<Awaited<ReturnType<typeof calendarSnapshot>>['items'][number], { type: 'cardio' }>) {
+    const input = item.plan_input ?? cardioPlanInput(item)
+    return { sport: resolveCardioCategory(input).sport, metrics: cardioSessionMetrics(input) }
+}
+
+function isEventSession(item: Awaited<ReturnType<typeof calendarSnapshot>>['items'][number], request: BlockRequest) {
+    if (item.type !== 'cardio' || item.date !== request.eventDate || !request.eventDistanceKm) return false
+    return Math.abs((sessionVolume(item).metrics.distanceKm ?? 0) - request.eventDistanceKm) < 0.01
+}
+
 function matchingVolume(snapshot: Awaited<ReturnType<typeof calendarSnapshot>>, request: BlockRequest) {
     return snapshot.items.reduce((sum, item) => {
         if (item.type !== 'cardio') return sum
-        const type = item.structure?.trainingType ?? 'rodaje'
-        const matches = request.sport === 'running' ? !['bike', 'swim', 'hybrid'].includes(type) : type === request.sport
+        const { sport, metrics } = sessionVolume(item)
+        const matches = sport === BLOCK_SPORT[request.sport]
         // The competition itself is reported separately from taper training volume.
-        const event = item.date === request.eventDate && request.eventDistanceKm && Math.abs((item.target_distance_km ?? 0) - request.eventDistanceKm) < 0.01
-        return sum + (matches && !event ? request.unit === 'km' ? item.target_distance_km ?? 0 : item.target_duration_min ?? 0 : 0)
+        const event = isEventSession(item, request)
+        return sum + (matches && !event ? request.unit === 'km' ? metrics.distanceKm ?? 0 : metrics.durationMin ?? 0 : 0)
     }, 0)
 }
 
@@ -90,7 +106,7 @@ function validateVolume(outline: BlockOutline, index: number, detail: BlockWeekS
         throw new Error(`Semana ${index}: el volumen de las sesiones (${(existing + generated).toFixed(1)} ${outline.request.unit}) no cuadra con el objetivo (${week.targetVolume}). Vuelve a generar esta semana.`)
     }
     if (week.end === outline.request.eventDate && outline.request.eventDistanceKm) {
-        const eventAlreadyExists = snapshot.items.some(item => item.type === 'cardio' && item.date === outline.request.eventDate && Math.abs((item.target_distance_km ?? 0) - outline.request.eventDistanceKm!) < 0.01)
+        const eventAlreadyExists = snapshot.items.some(item => isEventSession(item, outline.request))
         const newEvents = detail.sessions.filter(session => session.purpose === 'event').length
         if (newEvents !== (eventAlreadyExists ? 0 : 1)) throw new Error('La competición debe aparecer exactamente una vez en la fecha objetivo.')
     }
@@ -185,16 +201,20 @@ export async function applyPlanningBlockAction(input: { clientId: string; coachI
         }
         const rows = weeks.flatMap(detail => {
             const week = outline.weeks[detail.index - 1]
-            return detail.sessions.map(session => ({
+            return detail.sessions.map(session => {
+                // Deporte y tipo de la taxonomía (sin esto la bici o la natación salían como carrera)
+                const storage = cardioAIStorage(session.trainingType)
+                const notes = [`${outline.request.title} · Semana ${detail.index} · ${week.objective}`, session.notes].filter(Boolean).join('\n')
+                return {
                 id: session.id, client_id: input.clientId, coach_id: coachId,
                 scheduled_date: session.date, name: session.title, description: session.details,
-                // Sin esto la columna toma su valor por defecto («Running») y la bici o la natación salen como carrera
-                activity_type: cardioActivityType(session.trainingType), training_type: session.trainingType,
-                notes: [`${outline.request.title} · Semana ${detail.index} · ${week.objective}`, session.notes].filter(Boolean).join('\n'),
-                structure: { mode: 'free_text', trainingType: session.trainingType, description: session.details, blocks: [],
+                activity_type: storage.activity_type, training_type: storage.training_type,
+                notes, coach_notes: notes,
+                structure: { mode: 'free_text', ...storage.structure, description: session.details, notes, blocks: [],
                     aiPlan: { id: outline.id, title: outline.request.title, eventDate: outline.request.eventDate, start: outline.weeks[0].start, weeks: outline.weeks.length, weekIndex: detail.index, phase: week.phase, targetVolume: week.targetVolume, unit: outline.request.unit, purpose: session.purpose } },
                 is_completed: false, target_distance_km: session.distanceKm, target_duration_min: session.durationMin, target_pace: null,
-            }))
+                }
+            })
         })
         // Stable proposal IDs make retrying after a lost response safe; never update existing sessions.
         const { error } = await supabase.from('cardio_sessions').upsert(rows, { onConflict: 'id', ignoreDuplicates: true })

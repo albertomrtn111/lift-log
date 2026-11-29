@@ -7,6 +7,7 @@ import { AIActionButton } from '@/components/ui/ai-action-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { cardioAITypeLabel } from '@/lib/cardio/ai-types'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { generatePlanningBlockOutlineAction, generatePlanningBlockWeekAction, applyPlanningBlockAction } from '@/app/(coach)/coach/workspace/planning-block-actions'
@@ -128,7 +129,7 @@ export function PlanningAIBlockDialog({ clientId, coachId, onApplied }: { client
                             <p className="mt-1 text-xs text-muted-foreground">{dateLabel(week.start)} – {dateLabel(week.end)}{detail ? ` · ${detail.sessions.length} sesiones nuevas` : ''}</p>
                             <p className="mt-2 text-sm leading-relaxed">{week.objective}</p>
                             {detail && <details className="mt-3"><summary className="cursor-pointer py-2 text-sm font-medium">Revisar sesiones y criterio de la semana</summary><p className="mb-3 text-sm text-muted-foreground">{detail.rationale}</p>{detail.warnings.length > 0 && <Notice title="Observaciones" lines={detail.warnings} warning />}
-                                <div className="mt-3 space-y-3">{detail.sessions.map(session => <div key={session.id} className="rounded-lg border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">{dateLabel(session.date)}{session.purpose === 'event' ? ' · Competición' : ''}</p><p className="break-words text-sm font-semibold">{session.title}</p><p className="mt-1 text-xs">{session.distanceKm != null ? `${session.distanceKm} km` : ''}{session.durationMin != null ? ` · ${session.durationMin} min` : ''}</p><p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{session.details}</p>{session.notes && <p className="mt-2 text-xs text-muted-foreground">{session.notes}</p>}</div>)}</div>
+                                <div className="mt-3 space-y-3">{detail.sessions.map(session => <div key={session.id} className="rounded-lg border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">{dateLabel(session.date)} · {cardioAITypeLabel(session.trainingType, { name: session.title })}{session.purpose === 'event' ? ' · Competición' : ''}</p><p className="break-words text-sm font-semibold">{session.title}</p><p className="mt-1 text-xs">{session.distanceKm != null ? `${session.distanceKm} km` : ''}{session.durationMin != null ? ` · ${session.durationMin} min` : ''}</p><p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{session.details}</p>{session.notes && <p className="mt-2 text-xs text-muted-foreground">{session.notes}</p>}</div>)}</div>
                             </details>}
                         </div>
                     })}</div>

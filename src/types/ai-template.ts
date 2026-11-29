@@ -21,7 +21,8 @@ export interface AICardioTemplate {
     name: string
     description: string
     tags: string[]
-    trainingType: 'rodaje' | 'series' | 'tempo' | 'hybrid' | 'progressive' | 'fartlek'
+    /** Deporte y tipo de la taxonomía: «run/series», «bike/rodaje», «hybrid/circuito», «other» (cardioAITypeKeys). */
+    trainingType: string
     details: string
     clientNotes: string
 }

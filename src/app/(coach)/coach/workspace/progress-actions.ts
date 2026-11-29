@@ -4,6 +4,9 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireActiveCoachId } from '@/lib/auth/require-coach'
 import { analyzeCardioSessionExecution } from '@/lib/cardio/analysis'
+import { cardioPlanInput } from '@/lib/cardio/plan-model'
+import { cardioSessionMetrics } from '@/lib/cardio/structure'
+import type { CardioPlanInput } from '@/types/cardio-plan'
 import { buildHrHistogramFromStreamSet } from '@/lib/strava/hr-histogram'
 import { buildDietProgressData } from '@/lib/nutrition/progress'
 import { fetchAllPages } from '@/lib/supabase/fetch-all-pages'
@@ -435,6 +438,8 @@ export interface CardioSessionProgress {
     coachNotes: string | null
     feedbackNotes: string | null
     plannedStructure: unknown | null
+    /** La fila tal cual la lee la vista común (la misma que ve el atleta). */
+    planInput: CardioPlanInput
     targetDistanceKm: number | null
     targetDurationMin: number | null
     targetPace: string | null
@@ -546,7 +551,9 @@ export async function getCardioProgressData(
                 feedback_notes,
                 avg_heart_rate,
                 max_heart_rate,
-                strava_activity_id
+                strava_activity_id,
+                source_provider,
+                updated_at
             `)
             .eq('client_id', clientId)
             .gte('scheduled_date', dateFrom)
@@ -640,8 +647,11 @@ export async function getCardioProgressData(
             d.setDate(d.getDate() - dow)
             const key = d.toISOString().split('T')[0]
 
-            const targetDistanceKm = toNullableNumber(s.target_distance_km)
-            const targetDurationMin = toNullableNumber(s.target_duration_min)
+            // Totales del plan sin sumas a medias, igual que el resto de lectores (cardioSessionMetrics)
+            const planInput = cardioPlanInput(s, { audience: 'coach' })
+            const planMetrics = cardioSessionMetrics(planInput)
+            const targetDistanceKm = planMetrics.distanceKm
+            const targetDurationMin = planMetrics.durationMin
             const actualDistanceKm = toNullableNumber(s.actual_distance_km)
             const actualDurationMin = toNullableNumber(s.actual_duration_min)
             const avgHeartRate = toNullableNumber((s as any).avg_heart_rate)
@@ -717,6 +727,7 @@ export async function getCardioProgressData(
                 coachNotes: s.coach_notes || s.notes || null,
                 feedbackNotes: s.feedback_notes || null,
                 plannedStructure,
+                planInput,
                 targetDistanceKm,
                 targetDurationMin,
                 targetPace: s.target_pace || null,

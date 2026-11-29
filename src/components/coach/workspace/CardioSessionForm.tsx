@@ -7,20 +7,12 @@ import * as z from 'zod'
 import {
     ArrowDown,
     ArrowUp,
-    Bike,
-    CircleEllipsis,
     Clock,
-    Dumbbell,
     Footprints,
-    Gauge,
     GripVertical,
     Plus,
     Repeat,
-    Shuffle,
     Trash2,
-    TrendingUp,
-    Waves,
-    Zap,
 } from 'lucide-react'
 import {
     DndContext,
@@ -46,9 +38,31 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 
-import { CardioBlock, CardioBlockType, CardioStructure } from '@/types/templates'
-import { analyzeCardioStructure, cardioRecoveryCount, hasRenderableCardioBlocks, prepareCardioSessionPlan, summarizeCardioStructure } from '@/lib/cardio/structure'
+import { CardioPlanView } from '@/components/cardio/CardioPlanView'
+import { cardioIcon, sportToneClass } from '@/components/cardio/cardio-icons'
+import type { CardioBlock, CardioBlockType } from '@/types/templates'
+import type { CardioPlanInput } from '@/types/cardio-plan'
+import type { CardioPlanDraft } from '@/lib/cardio/plan-write'
+import { analyzeCardioStructure, cardioRecoveryCount } from '@/lib/cardio/structure'
+import { cardioPlanInput } from '@/lib/cardio/plan-model'
+import { prepareCardioPlan } from '@/lib/cardio/plan-write'
+import { buildCardioSessionView } from '@/lib/cardio/session-view'
+import {
+    LEGACY_CARDIO_TYPES,
+    legacyCardioType,
+    legacyFormDraft,
+    legacyFormInitial,
+    legacyQuickText,
+    legacySessionName,
+} from './legacy-cardio-form'
 import { cn } from '@/lib/utils'
+
+// Editor anterior de cardio por bloques (diseño §6.2 y §6.5). Queda como
+// respaldo del editor por pasos («Usar el editor anterior»):
+// - la indicación del entrenador no se sustituye nunca por el resumen;
+// - la vista del atleta («Así lo verá cuando guardes») sustituye al resumen;
+// - las sesiones hechas con el editor por pasos se abren en solo lectura.
+// La lógica pura está en legacy-cardio-form.js.
 
 const numericOptional = z.preprocess(
     (val) => (val === '' || val === undefined || val === null ? undefined : Number(val)),
@@ -57,13 +71,13 @@ const numericOptional = z.preprocess(
 
 const formSchema = z.object({
     mode: z.enum(['free_text', 'structured']),
-    trainingType: z.string().optional(),
-    customName: z.string().optional(),
+    trainingType: z.string(),
+    customName: z.string(),
     targetDistanceKm: numericOptional,
     targetDurationMin: numericOptional,
     targetPace: z.string().optional(),
-    description: z.string().optional(),
-    notes: z.string().optional(),
+    description: z.string(),
+    notes: z.string(),
 }).superRefine((values, ctx) => {
     if (values.trainingType === 'other' && !values.customName?.trim()) {
         ctx.addIssue({
@@ -77,83 +91,34 @@ const formSchema = z.object({
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['description'],
-            message: 'El detalle del entrenamiento es obligatorio',
+            message: 'Escribe el entrenamiento',
         })
     }
 })
 
 type FormValues = z.infer<typeof formSchema>
 
+export interface CardioLegacySubmit {
+    name: string
+    /** Listo para `prepareCardioPlan(draft, { previous })` (ruta v1). */
+    draft: CardioPlanDraft
+    expectedUpdatedAt: string | null
+}
+
 interface CardioSessionFormProps {
-    initialData?: {
-        name?: string;
-        description?: string;
-        structure?: CardioStructure;
-        targetDistanceKm?: number;
-        targetDurationMin?: number;
-        targetPace?: string;
-    };
-    onSubmit: (data: {
-        name: string;
-        description?: string;
-        structure: CardioStructure;
-        targetDistanceKm?: number;
-        targetDurationMin?: number;
-        targetPace?: string;
-    }) => Promise<void>;
-    isSubmitting?: boolean;
-    onCancel?: () => void;
-    hideTypeSelector?: boolean;
-    visibleSections?: string[];
+    /** Fila guardada (`cardioPlanInput`), una plantilla o null para crear. */
+    initial?: CardioPlanInput | null
+    /** Tipo de una sesión nueva (por ejemplo, 'hybrid'). */
+    defaultTrainingType?: string
+    onSubmit: (data: CardioLegacySubmit) => Promise<void>
+    isSubmitting?: boolean
+    onCancel?: () => void
+    hideTypeSelector?: boolean
+    /** «Volver al editor por pasos». */
+    onUseNewEditor?: () => void
 }
 
-const SESSION_SECTIONS = [
-    {
-        label: 'Running',
-        types: [
-            { id: 'rodaje', label: 'Rodaje', icon: Footprints, color: 'text-green-500', bg: 'bg-green-500/10' },
-            { id: 'series', label: 'Series', icon: Zap, color: 'text-yellow-500', bg: 'bg-yellow-500/10' },
-            { id: 'tempo', label: 'Tempo', icon: Gauge, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-            { id: 'fartlek', label: 'Fartlek', icon: Shuffle, color: 'text-pink-500', bg: 'bg-pink-500/10' },
-            { id: 'progressive', label: 'Progresivos', icon: TrendingUp, color: 'text-indigo-500', bg: 'bg-indigo-500/10' },
-        ],
-    },
-    {
-        label: 'Bicicleta',
-        types: [
-            { id: 'bike', label: 'Bicicleta', icon: Bike, color: 'text-cyan-500', bg: 'bg-cyan-500/10' },
-        ],
-    },
-    {
-        label: 'Natación',
-        types: [
-            { id: 'swim', label: 'Natación', icon: Waves, color: 'text-teal-500', bg: 'bg-teal-500/10' },
-        ],
-    },
-    {
-        label: 'Otro',
-        types: [
-            { id: 'other', label: 'Otro', icon: CircleEllipsis, color: 'text-slate-500', bg: 'bg-slate-500/10' },
-        ],
-    },
-    {
-        label: 'Híbrido',
-        types: [
-            { id: 'hybrid', label: 'Híbrido', icon: Dumbbell, color: 'text-purple-500', bg: 'bg-purple-500/10' },
-        ],
-    },
-]
-
-const SESSION_TYPES = SESSION_SECTIONS.flatMap(s => s.types)
-
-function normalizeTrainingType(value?: string) {
-    const normalized = (value || 'rodaje').trim().toLowerCase()
-    if (SESSION_TYPES.some(type => type.id === normalized)) return normalized
-    if (/swim|nataci[oó]n/.test(normalized)) return 'swim'
-    if (/bike|bici|ciclismo|cycling/.test(normalized)) return 'bike'
-    if (/run|carrera/.test(normalized)) return 'rodaje'
-    return normalized
-}
+const READ_ONLY_NOTICE = 'Esta sesión está hecha con el editor nuevo por pasos. No se puede cambiar con el editor anterior: ábrela con el editor por pasos o pídeselo a la IA.'
 
 function makeId() {
     return `cardio-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -168,22 +133,8 @@ function defaultBlock(type: CardioBlockType): CardioBlock {
     }
 }
 
-function isLegacyWarmupBlock(block: CardioBlock) {
-    if (block.type !== 'continuous') return false
-    const label = `${block.label || block.notes || ''}`.toLowerCase()
-    return label.includes('calent')
-}
-
-function normalizeInitialBlocks(initialData?: CardioSessionFormProps['initialData']) {
-    if (initialData?.structure?.mode === 'free_text') return []
-    const blocks = initialData?.structure?.blocks
-    if (!Array.isArray(blocks) || !hasRenderableCardioBlocks({ blocks })) return []
-    return blocks.map((block) => ({
-        ...block,
-        type: isLegacyWarmupBlock(block) ? 'warmup' : block.type,
-        id: block.id || makeId(),
-        label: block.label || block.notes || (block.type === 'intervals' ? 'Bloque principal' : block.type === 'cooldown' ? 'Vuelta a la calma' : isLegacyWarmupBlock(block) ? 'Calentamiento' : 'Continuo'),
-    }))
+function withIds(blocks: CardioBlock[]): CardioBlock[] {
+    return blocks.map(block => ({ ...block, id: block.id || makeId() }))
 }
 
 function toInputValue(value: string | number | null | undefined): string | number {
@@ -200,20 +151,12 @@ function blockTypeLabel(type: CardioBlockType) {
     if (type === 'warmup') return 'Calentamiento'
     if (type === 'intervals') return 'Series'
     if (type === 'cooldown') return 'Vuelta a la calma'
-    if (type === 'station') return 'Estacion'
+    if (type === 'station') return 'Estación'
     return 'Continuo'
 }
 
 function blockTone(type: CardioBlockType) {
-    if (type === 'warmup') {
-        return {
-            icon: Zap,
-            card: 'border-red-200 bg-red-50/60 dark:border-red-900/50 dark:bg-red-950/20',
-            handle: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300',
-            badge: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300',
-        }
-    }
-    if (type === 'cooldown') {
+    if (type === 'warmup' || type === 'cooldown') {
         return {
             icon: Clock,
             card: 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/50 dark:bg-emerald-950/20',
@@ -239,15 +182,10 @@ function reorderBlocks(blocks: CardioBlock[], activeId: string, overId: string) 
     return next
 }
 
-export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCancel, hideTypeSelector, visibleSections }: CardioSessionFormProps) {
+export function CardioSessionForm({ initial = null, defaultTrainingType, onSubmit, isSubmitting, onCancel, hideTypeSelector, onUseNewEditor }: CardioSessionFormProps) {
     const radioId = useId()
-    const initialTrainingType = normalizeTrainingType(initialData?.structure?.trainingType)
-    const isKnownInitialType = SESSION_TYPES.some(type => type.id === initialTrainingType)
-    const initialBlocks = normalizeInitialBlocks(initialData)
-    const initialMode = initialData?.structure?.mode === 'free_text' ? 'free_text'
-        : initialBlocks.length > 0 || (initialData?.structure?.mode === 'structured' && !initialData.structure.blocks?.length) ? 'structured' : 'free_text'
-    const initialTotals = analyzeCardioStructure({ blocks: initialBlocks, trainingType: initialTrainingType })
-    const [blocks, setBlocks] = useState<CardioBlock[]>(initialBlocks)
+    const start = useMemo(() => legacyFormInitial(initial, { trainingType: defaultTrainingType }), [initial, defaultTrainingType])
+    const [blocks, setBlocks] = useState<CardioBlock[]>(() => withIds(start.blocks as CardioBlock[]))
     const sensors = useSensors(
         useSensor(PointerSensor, {
             activationConstraint: { distance: 8 },
@@ -257,27 +195,60 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
     const form = useForm<FormValues>({
         resolver: zodResolver(formSchema),
         defaultValues: {
-            mode: initialMode,
-            trainingType: isKnownInitialType ? initialTrainingType : 'other',
-            customName: initialData?.name || '',
-            targetDistanceKm: initialMode === 'structured' && initialTotals.distanceComplete ? undefined : initialData?.targetDistanceKm ?? undefined,
-            targetDurationMin: initialMode === 'structured' && initialTotals.durationComplete ? undefined : initialData?.targetDurationMin ?? undefined,
-            targetPace: initialData?.targetPace || '',
-            description: initialData?.description || initialData?.structure?.description || '',
-            notes: initialData?.structure?.notes || '',
+            ...start.values,
+            targetPace: start.values.targetPace ?? '',
         },
     })
 
-    const selectedMode = form.watch('mode')
-    const selectedTrainingType = form.watch('trainingType')
-    const isSwim = selectedTrainingType === 'swim'
-    const isBike = selectedTrainingType === 'bike'
-    const calculatedTotals = useMemo(() => analyzeCardioStructure({ blocks, trainingType: selectedTrainingType }), [blocks, selectedTrainingType])
-    const structuredSummary = useMemo(() => summarizeCardioStructure({ mode: 'structured', blocks }), [blocks])
+    const values = form.watch()
+    const selectedMode = values.mode
+    const selectedType = legacyCardioType(values.trainingType)
+    const isSwim = selectedType?.sport === 'swim'
+    const isBike = selectedType?.sport === 'bike'
+    const calculatedTotals = useMemo(() => analyzeCardioStructure({ blocks, trainingType: values.trainingType }), [blocks, values.trainingType])
 
-    const displayedSections = visibleSections
-        ? SESSION_SECTIONS.filter(s => visibleSections.includes(s.label))
-        : SESSION_SECTIONS
+    // «Así lo verá cuando guardes»: la fila que saldría al guardar, preparada
+    // con la misma función que el servidor
+    const previewKey = JSON.stringify([values, blocks])
+    const preview = useMemo(() => {
+        if (start.readOnly) return null
+        const draft = legacyFormDraft(values, blocks, { sport: start.sport, sessionType: start.sessionType, totals: calculatedTotals })
+        if (!draft) return null
+        try {
+            const prepared = prepareCardioPlan(draft, { previous: initial })
+            const notes = draft.coachNotes || null
+            return buildCardioSessionView(cardioPlanInput({
+                ...(initial ?? {}), name: legacySessionName(values), ...prepared.columns, coach_notes: notes, notes,
+            }, { audience: 'athlete' }))
+        } catch {
+            return null
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- previewKey resume values y blocks
+    }, [previewKey, calculatedTotals, initial, start])
+
+    const storedView = useMemo(
+        () => (start.readOnly && initial ? buildCardioSessionView(cardioPlanInput(initial, { audience: 'athlete' })) : null),
+        [start.readOnly, initial]
+    )
+
+    if (start.readOnly && storedView) {
+        return (
+            <div className="space-y-4">
+                <p role="note" className="rounded-xl border border-border bg-muted/40 p-3 text-sm leading-relaxed text-foreground">
+                    {READ_ONLY_NOTICE}
+                </p>
+                <CardioPlanView view={storedView} variant="compact" />
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    {onCancel && (
+                        <Button type="button" variant="ghost" onClick={onCancel} className="w-full sm:w-auto">Cerrar</Button>
+                    )}
+                    {onUseNewEditor && (
+                        <Button type="button" onClick={onUseNewEditor} className="w-full sm:w-auto">Abrir con el editor por pasos</Button>
+                    )}
+                </div>
+            </div>
+        )
+    }
 
     function updateBlock(id: string, patch: Partial<CardioBlock>) {
         form.clearErrors('mode')
@@ -311,59 +282,41 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
         setBlocks((current) => reorderBlocks(current, activeId, overId))
     }
 
-    const handleSubmit = async (values: FormValues) => {
-        const selectedType = SESSION_TYPES.find(t => t.id === values.trainingType)
-        const isOther = values.trainingType === 'other'
-        const customName = values.customName?.trim()
-        const notes = values.notes?.trim() || undefined
-        const isStructured = values.mode === 'structured'
-        if (isStructured && calculatedTotals.errors.length) {
+    const handleSubmit = async (submitted: FormValues) => {
+        if (submitted.mode === 'structured' && calculatedTotals.errors.length) {
             form.setError('mode', { message: calculatedTotals.errors[0] })
             return
         }
-        const enteredDistanceKm = typeof values.targetDistanceKm === 'number' ? values.targetDistanceKm : undefined
-        const enteredDurationMin = typeof values.targetDurationMin === 'number' ? values.targetDurationMin : undefined
-        const description = isStructured ? structuredSummary : values.description?.trim()
-        const structure: CardioStructure = isStructured
-            ? {
-                mode: 'structured',
-                trainingType: isOther ? 'other' : values.trainingType,
-                description,
-                notes,
-                blocks,
-            }
-            : {
-                mode: 'free_text',
-                trainingType: isOther ? 'other' : values.trainingType,
-                description,
-                notes,
-                blocks: [],
-            }
-
-        let normalized
+        const draft = legacyFormDraft(submitted, blocks, { sport: start.sport, sessionType: start.sessionType, totals: calculatedTotals })
+        if (!draft) return
         try {
-            normalized = prepareCardioSessionPlan({ structure, description,
-                targetDistanceKm: isStructured && calculatedTotals.distanceComplete ? undefined : enteredDistanceKm,
-                targetDurationMin: isStructured && calculatedTotals.durationComplete ? undefined : enteredDurationMin,
-                targetPace: values.targetPace,
-            })
+            // Se comprueba aquí con la misma función que el servidor para enseñar el error en el formulario
+            prepareCardioPlan(draft, { previous: initial })
         } catch (error) {
-            form.setError('mode', { message: error instanceof Error ? error.message : 'Revisa la estructura del entrenamiento.' })
+            form.setError('mode', { message: error instanceof Error ? error.message : 'Revisa los bloques del entrenamiento.' })
             return
         }
-        await onSubmit({
-            name: customName || (isOther ? 'Otro' : selectedType?.label || 'Cardio'),
-            description: normalized.description,
-            targetDistanceKm: normalized.target_distance_km ?? undefined,
-            targetDurationMin: normalized.target_duration_min ?? undefined,
-            targetPace: normalized.target_pace ?? undefined,
-            structure: normalized.structure as CardioStructure,
-        })
+        try {
+            await onSubmit({ name: legacySessionName(submitted), draft, expectedUpdatedAt: start.expectedUpdatedAt })
+        } catch (error) {
+            form.setError('mode', { message: error instanceof Error && error.message ? error.message : 'No se ha podido guardar.' })
+        }
     }
+
+    const busy = isSubmitting || form.formState.isSubmitting
 
     return (
         <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-5">
+                {onUseNewEditor && (
+                    <p className="text-sm text-muted-foreground">
+                        Estás en el editor anterior.{' '}
+                        <button type="button" onClick={onUseNewEditor} className="font-medium text-primary underline-offset-4 hover:underline">
+                            Volver al editor por pasos
+                        </button>
+                    </p>
+                )}
+
                 {!hideTypeSelector && (
                     <FormField
                         control={form.control}
@@ -374,23 +327,22 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                                 <FormControl>
                                     <RadioGroup
                                         onValueChange={field.onChange}
-                                        defaultValue={field.value}
-                                        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                                        value={field.value}
+                                        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
                                     >
-                                        {displayedSections.flatMap(section => section.types).map((type) => {
-                                            const Icon = type.icon
+                                        {LEGACY_CARDIO_TYPES.map((type) => {
+                                            const Icon = cardioIcon(type.icon)
                                             return (
                                                 <div key={type.id} className="min-w-0">
                                                     <RadioGroupItem value={type.id} id={`${radioId}-${type.id}`} className="peer sr-only" />
                                                     <FormLabel
                                                         htmlFor={`${radioId}-${type.id}`}
-                                                        className={cn(
-                                                            'flex h-11 cursor-pointer items-center gap-2 rounded-xl border-2 border-transparent px-3 transition-all hover:opacity-90 peer-data-[state=checked]:border-primary',
-                                                            type.bg
-                                                        )}
+                                                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border-2 border-border/60 bg-card px-3 py-2 transition-colors hover:bg-muted/50 peer-data-[state=checked]:border-primary"
                                                     >
-                                                        <Icon className={cn('h-4 w-4 shrink-0', type.color)} />
-                                                        <span className="truncate text-sm font-semibold">{type.label}</span>
+                                                        <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg nt-sport-tile', sportToneClass(type.tone))}>
+                                                            <Icon className="h-4 w-4" />
+                                                        </span>
+                                                        <span className="min-w-0 text-sm font-semibold leading-tight">{type.label}</span>
                                                     </FormLabel>
                                                 </div>
                                             )
@@ -403,37 +355,38 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                     />
                 )}
 
-                {(
-                    <FormField
-                        control={form.control}
-                        name="customName"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel className="text-sm font-medium">Nombre de la sesión</FormLabel>
-                                <FormControl>
-                                    <Input
-                                        placeholder="Ej: pádel, senderismo, elíptica…"
-                                        {...field}
-                                        value={field.value ?? ''}
-                                    />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )}
-                    />
-                )}
+                <FormField
+                    control={form.control}
+                    name="customName"
+                    render={({ field }) => (
+                        <FormItem>
+                            <FormLabel className="text-sm font-medium">Nombre de la sesión</FormLabel>
+                            <FormControl>
+                                <Input
+                                    placeholder={values.trainingType === 'other' ? 'Ej: pádel, senderismo, elíptica…' : selectedType?.label ?? 'Cardio'}
+                                    {...field}
+                                    value={field.value ?? ''}
+                                />
+                            </FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )}
+                />
 
                 <FormField
                     control={form.control}
                     name="mode"
                     render={({ field }) => (
                         <FormItem className="space-y-3">
-                            <FormLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Cómo quieres planificarla</FormLabel>
+                            <FormLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">¿Cómo la escribes?</FormLabel>
                             <FormControl>
                                 <RadioGroup
                                     value={field.value}
                                     onValueChange={(value) => {
-                                        if (value === 'free_text' && !form.getValues('description')?.trim() && structuredSummary) form.setValue('description', structuredSummary)
+                                        if (value === 'free_text' && field.value === 'structured') {
+                                            const quick = legacyQuickText(blocks, form.getValues('description'))
+                                            if (quick) form.setValue('description', quick)
+                                        }
                                         form.clearErrors()
                                         field.onChange(value)
                                     }}
@@ -445,7 +398,7 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                                     >
                                         <RadioGroupItem id={`${radioId}-cardio-mode-free`} value="free_text" className="mt-1" />
                                         <span>
-                                            <span className="block font-semibold">Configuración rápida</span>
+                                            <span className="block font-semibold">Texto libre</span>
                                             <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
                                                 Describe el entreno con tus palabras.
                                             </span>
@@ -457,7 +410,7 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                                     >
                                         <RadioGroupItem id={`${radioId}-cardio-mode-structured`} value="structured" className="mt-1" />
                                         <span>
-                                            <span className="block font-semibold">Configuración estructurada</span>
+                                            <span className="block font-semibold">Por bloques</span>
                                             <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
                                                 Calentamiento, series y vuelta a la calma, tipo Garmin.
                                             </span>
@@ -482,7 +435,7 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                                         type="number"
                                         step={isSwim ? '1' : '0.001'}
                                         min="0"
-                                        placeholder={selectedMode === 'structured' && calculatedTotals.distanceKm ? String(isSwim ? Math.round(calculatedTotals.distanceKm * 1000) : calculatedTotals.distanceKm) : isSwim ? 'Ej: 1500' : 'Ej: 8'}
+                                        placeholder={isSwim ? 'Ej: 1500' : 'Ej: 8'}
                                         {...field}
                                         readOnly={selectedMode === 'structured' && calculatedTotals.distanceComplete}
                                         value={selectedMode === 'structured' && calculatedTotals.distanceComplete
@@ -506,7 +459,7 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                                         type="number"
                                         step="any"
                                         min="0"
-                                        placeholder={selectedMode === 'structured' && calculatedTotals.durationMin ? String(calculatedTotals.durationMin) : 'Ej: 45'}
+                                        placeholder="Ej: 45"
                                         {...field}
                                         readOnly={selectedMode === 'structured' && calculatedTotals.durationComplete}
                                         value={selectedMode === 'structured' && calculatedTotals.durationComplete ? calculatedTotals.durationMin ?? '' : field.value ?? ''}
@@ -522,7 +475,7 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                             name="targetPace"
                             render={({ field }) => (
                                 <FormItem className="col-span-2 sm:col-span-1">
-                                    <FormLabel className="text-sm font-medium">{isSwim ? 'Ritmo objetivo (/100 m)' : isBike ? 'Objetivo (potencia, velocidad o FC)' : 'Ritmo objetivo (min/km)'}</FormLabel>
+                                    <FormLabel className="text-sm font-medium">{isSwim ? 'Ritmo objetivo (/100 m)' : isBike ? 'Objetivo (potencia, velocidad o pulso)' : 'Ritmo objetivo (min/km)'}</FormLabel>
                                     <FormControl>
                                         <Input type="text" placeholder={isSwim ? 'Ej: 2:10/100 m' : isBike ? 'Ej: 180 W' : 'Ej: 5:30'} {...field} value={field.value ?? ''} />
                                     </FormControl>
@@ -535,49 +488,22 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
 
                 {selectedMode === 'structured' ? (
                     <div className="space-y-4">
-                        <div className="rounded-lg border border-border bg-muted/30 p-4">
-                            <div aria-live="polite" className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div className="min-w-0">
-                                    <p className="text-sm font-semibold">Resumen estructurado</p>
-                                    <p className="mt-1 break-words text-sm leading-6 text-muted-foreground">
-                                        {structuredSummary || 'Añade bloques para construir la sesión.'}
-                                    </p>
-                                </div>
-                                <div className="flex shrink-0 flex-wrap gap-2 text-xs text-muted-foreground">
-                                    <span className="rounded-full bg-background px-2 py-1">
-                                        {(calculatedTotals.distanceKm ?? calculatedTotals.knownDistanceKm) != null
-                                            ? `${isSwim ? `${Math.round((calculatedTotals.distanceKm ?? calculatedTotals.knownDistanceKm ?? 0) * 1000)} m` : `${calculatedTotals.distanceKm ?? calculatedTotals.knownDistanceKm} km`}${!calculatedTotals.distanceComplete ? ' contabilizados · parcial' : calculatedTotals.distanceEstimated ? ' estimados' : ' totales'}`
-                                            : 'Distancia por determinar'}
-                                    </span>
-                                    <span className="rounded-full bg-background px-2 py-1">
-                                        {(calculatedTotals.durationMin ?? calculatedTotals.knownDurationMin) != null
-                                            ? `${calculatedTotals.durationMin ?? calculatedTotals.knownDurationMin} min${!calculatedTotals.durationComplete ? ' contabilizados · parcial' : calculatedTotals.durationEstimated ? ' estimados' : ' totales'}` : 'Duración por determinar'}
-                                    </span>
-                                </div>
-                            </div>
-                            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                                {calculatedTotals.recoveryCount} recuperaciones. Las pausas paradas suman tiempo; las activas también suman distancia cuando se conoce.
-                                {' '}La recuperación tras la última repetición solo se incluye si la marcas. Los totales completos se actualizan automáticamente.
-                            </p>
-                            {(!calculatedTotals.distanceComplete || !calculatedTotals.durationComplete) && <p className="mt-2 text-xs leading-relaxed text-amber-700 dark:text-amber-400">Hay bloques o recuperaciones sin distancia o tiempo calculable. Completa esos datos o indica un objetivo global; la suma parcial no se guardará como total.</p>}
-                        </div>
-
                         <div className="flex flex-wrap gap-2">
-                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('warmup')} className="gap-2 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
-                                <Zap className="h-4 w-4" />
+                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('warmup')} className="gap-2">
+                                <Clock className="h-4 w-4" />
                                 Calentamiento
                             </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('continuous')} className="gap-2 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-300">
+                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('continuous')} className="gap-2">
                                 <Plus className="h-4 w-4" />
                                 Continuo
                             </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('intervals')} className="gap-2 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-300">
+                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('intervals')} className="gap-2">
                                 <Repeat className="h-4 w-4" />
                                 Series
                             </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('cooldown')} className="gap-2 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300">
+                            <Button type="button" variant="outline" size="sm" onClick={() => addBlock('cooldown')} className="gap-2">
                                 <Clock className="h-4 w-4" />
-                                Enfriamiento
+                                Vuelta a la calma
                             </Button>
                         </div>
 
@@ -597,6 +523,25 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                                 ))}
                             </div>
                         </DndContext>
+
+                        <FormField
+                            control={form.control}
+                            name="description"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel className="text-sm font-medium">Indicaciones para el atleta (opcional)</FormLabel>
+                                    <FormControl>
+                                        <Textarea
+                                            placeholder="Lo que no cabe en los bloques: el objetivo de la sesión, qué hacer si algo no sale…"
+                                            className="min-h-20 resize-y"
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <p className="text-xs text-muted-foreground">Se le muestran encima de los bloques. No hace falta repetir los bloques aquí.</p>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
                     </div>
                 ) : (
                     <FormField
@@ -604,7 +549,7 @@ export function CardioSessionForm({ initialData, onSubmit, isSubmitting, onCance
                         name="description"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel className="text-base font-semibold">Detalles del entrenamiento</FormLabel>
+                                <FormLabel className="text-base font-semibold">Entrenamiento</FormLabel>
                                 <FormControl>
                                     <Textarea
                                         placeholder={`Ej:
@@ -619,7 +564,7 @@ Recuperación:
 
 Vuelta a la calma:
 - 10 min suaves`}
-                                        className="min-h-[150px] resize-none text-base leading-relaxed"
+                                        className="min-h-[150px] resize-y text-base leading-relaxed"
                                         {...field}
                                     />
                                 </FormControl>
@@ -634,7 +579,7 @@ Vuelta a la calma:
                     name="notes"
                     render={({ field }) => (
                         <FormItem>
-                            <FormLabel className="text-sm font-medium text-muted-foreground">Notas para el cliente (opcional)</FormLabel>
+                            <FormLabel className="text-sm font-medium text-muted-foreground">Notas para el atleta (opcional)</FormLabel>
                             <FormControl>
                                 <Textarea
                                     placeholder="Ej: Recuerda hidratarte bien antes de salir."
@@ -647,14 +592,25 @@ Vuelta a la calma:
                     )}
                 />
 
+                <section aria-label="Así lo verá cuando guardes" className="space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Así lo verá cuando guardes</p>
+                    {preview ? (
+                        <CardioPlanView view={preview} variant="compact" />
+                    ) : (
+                        <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">
+                            {selectedMode === 'structured' ? 'Añade bloques o completa los que hay para ver cómo le llegará.' : 'Escribe el entrenamiento para ver cómo le llegará.'}
+                        </p>
+                    )}
+                </section>
+
                 <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     {onCancel && (
-                        <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting || form.formState.isSubmitting} className="w-full sm:w-auto">
+                        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy} className="w-full sm:w-auto">
                             Cancelar
                         </Button>
                     )}
-                    <Button type="submit" disabled={isSubmitting || form.formState.isSubmitting} className="w-full sm:w-auto">
-                        {isSubmitting || form.formState.isSubmitting ? 'Guardando...' : 'Guardar sesión'}
+                    <Button type="submit" disabled={busy} className="w-full sm:w-auto">
+                        {busy ? 'Guardando...' : 'Guardar sesión'}
                     </Button>
                 </div>
                 {form.formState.errors.mode?.message && <p role="alert" className="text-sm text-destructive">{form.formState.errors.mode.message}</p>}

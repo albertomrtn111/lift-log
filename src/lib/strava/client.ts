@@ -11,6 +11,7 @@ import { buildStravaCardioPrivacyReset } from '@/lib/strava/cardio-cleanup'
 import { mapStravaSportToDiscipline, shouldImportStravaActivity } from '@/lib/strava/sport-mapping'
 import { cardioDiscipline, formatCardioIntensity, usesSpeed } from '@/lib/cardio/discipline'
 import { CARDIO_PLAN_SELECT, cardioPlanInput } from '@/lib/cardio/plan-model'
+import { pickPlannedSessionMatch } from '@/lib/strava/plan-match'
 import type { CardioPlanInput } from '@/types/cardio-plan'
 import {
     hasRequiredStravaActivityScope,
@@ -741,69 +742,20 @@ function getPlannedSessionWindow(date: string) {
 
 export class StravaFeedbackError extends Error {}
 
-function compatibleActivity(session: any, activity: StravaActivityPayload) {
-    const discipline = mapStravaSportToDiscipline(activity)?.toLowerCase()
-    if (!discipline) return false
-
-    const haystack = [
-        session.activity_type,
-        session.training_type,
-        session.name,
-        session.structure?.trainingType,
-    ].filter(Boolean).join(' ').toLowerCase()
-
-    if (!haystack) return true
-    if (discipline.includes('running')) return /run|running|carrera|rodaje|series|tempo|fartlek/.test(haystack)
-    if (discipline.includes('bicicleta')) return /bike|bici|bicicleta|cycling|ciclismo/.test(haystack)
-    if (discipline.includes('natación')) return /swim|nataci|natación/.test(haystack)
-    return false
-}
-
 async function findPlannedCardioSessionMatch(clientId: string, activity: StravaActivityPayload) {
     const supabase = createAdminClient()
     const localDate = getLocalDate(activity)
+    // Las mismas columnas que la vista común: deporte con la taxonomía y totales sin sumas a medias
     const { data, error } = await supabase
         .from('cardio_sessions')
-        .select('id, scheduled_date, activity_type, training_type, name, structure, target_distance_km, target_duration_min, is_completed, source_provider')
+        .select(`${CARDIO_PLAN_SELECT}, is_completed`)
         .eq('client_id', clientId)
         .eq('is_completed', false)
         .gte('scheduled_date', addDays(localDate, -1))
         .lte('scheduled_date', addDays(localDate, 1))
 
     if (error) throw new Error(error.message)
-    const candidates = (data || []).filter((session: any) => !session.source_provider && compatibleActivity(session, activity))
-    if (candidates.length === 0) return null
-
-    const distanceKm = Number(activity.distance ?? 0) / 1000
-    const durationMin = Number(activity.moving_time ?? 0) / 60
-
-    const scored = candidates.map((session: any) => {
-        let score = session.scheduled_date === localDate ? 4 : 2
-        const targetDistance = session.target_distance_km ? Number(session.target_distance_km) : null
-        const targetDuration = session.target_duration_min ? Number(session.target_duration_min) : null
-
-        if (targetDistance && distanceKm > 0) {
-            const ratio = Math.abs(distanceKm - targetDistance) / targetDistance
-            if (ratio <= 0.2) score += 3
-            else if (ratio <= 0.35) score += 1
-            else score -= 2
-        }
-
-        if (targetDuration && durationMin > 0) {
-            const ratio = Math.abs(durationMin - targetDuration) / targetDuration
-            if (ratio <= 0.2) score += 3
-            else if (ratio <= 0.35) score += 1
-            else score -= 2
-        }
-
-        return { session, score }
-    }).sort((a, b) => b.score - a.score)
-
-    if (scored[0]?.score >= 4 && (!scored[1] || scored[0].score - scored[1].score >= 2)) {
-        return scored[0].session.id as string
-    }
-
-    return null
+    return pickPlannedSessionMatch((data || []) as unknown as Array<Record<string, any>>, activity, localDate)
 }
 
 async function upsertImportedActivity(clientId: string, coachId: string, activity: StravaActivityPayload): Promise<ImportedStravaActivityResult | null> {

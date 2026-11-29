@@ -11,11 +11,8 @@ import {
     FileText,
     PenLine,
     Search,
-    Heart,
     Check,
     ArrowLeft,
-    Bike,
-    Waves
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -43,44 +40,40 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 
 import { getActiveProgram, scheduleStrengthSession, scheduleCardioSession } from "@/app/(coach)/coach/workspace/planning-actions"
 import { getTemplates } from "../../../../app/(coach)/coach/templates/actions"
-import { CardioSessionForm } from "./CardioSessionForm"
-import { CardioStructure, CardioBlock, TrainingTemplate } from "@/types/templates"
+import { CardioSessionForm, type CardioLegacySubmit } from "./CardioSessionForm"
+import { CardioSessionEditorDialog, type CardioEditorPayload } from "./CardioSessionEditorDialog"
+import { forgetLegacyCardioEditor, prefersLegacyCardioEditor } from "@/components/coach/cardio-editor/CardioSessionEditor"
+import { useCardioEditorContext } from "./use-cardio-editor-context"
+import { cardioIcon, sportToneClass } from "@/components/cardio/cardio-icons"
+import { resolveCardioCategory, STRENGTH_CATEGORY } from "@/lib/cardio/taxonomy"
+import { cardioTemplateInput, toEditorTemplates } from "@/components/coach/templates/cardio-template"
+import type { CardioCategory, CardioPlanInput } from "@/types/cardio-plan"
+import type { TrainingTemplate } from "@/types/templates"
 import { cn } from "@/lib/utils"
 
-// ---------------------------------------------------------------------------
-// Legacy helper (same as in CardioTemplateDialog)
-// ---------------------------------------------------------------------------
-function blocksToText(blocks: CardioBlock[]): string {
-    if (!blocks || blocks.length === 0) return ''
-    return blocks.map((block, i) => {
-        const prefix = `Bloque ${i + 1}`
-        if (block.type === 'warmup' || block.type === 'continuous' || block.type === 'cooldown') {
-            const d: string[] = []
-            if (block.distance) d.push(`${block.distance}km`)
-            if (block.duration) d.push(`${block.duration} min`)
-            const pace = block.targetPace || block.intensity
-            if (pace) d.push(`@ ${pace}`)
-            if (block.targetHR) d.push(`[${block.targetHR}]`)
-            const label = block.type === 'warmup' ? 'Calentamiento' : block.type === 'cooldown' ? 'Enfriamiento' : 'Continuo'
-            return `${prefix} – ${label}: ${d.join(' – ') || 'Sin detalles'}`
-        }
-        if (block.type === 'intervals') {
-            const sets = block.sets || '?'
-            const effort = block.workDistance ? `${block.workDistance}km` : block.workDuration ? `${block.workDuration}min` : '?'
-            const d = [`${sets}x${effort}`]
-            const pace = block.workTargetPace || block.workIntensity
-            if (pace) d.push(`@ ${pace}`)
-            if (block.restDuration) d.push(`– Recu: ${block.restDuration}' ${block.restType === 'active' ? 'activo' : 'pasivo'}`)
-            return `${prefix} – Series: ${d.join(' ')}`
-        }
-        if (block.type === 'station') {
-            const d: string[] = []
-            if (block.duration) d.push(`${block.duration} min`)
-            if (block.notes) d.push(block.notes)
-            return `${prefix} – Estación: ${d.join(' – ') || 'Sin detalles'}`
-        }
-        return `${prefix}: ${block.notes || 'Sin detalles'}`
-    }).join('\n')
+// Añadir una sesión al calendario del coach (diseño §1.1): Fuerza o Cardio.
+// Cardio abre el editor por pasos, con las plantillas en «Empezar desde…» y
+// Híbrido / Hyrox como un deporte más. Con «Usar el editor anterior», el
+// formulario antiguo (con la lista de plantillas solo si hay alguna).
+
+function templateInput(template: TrainingTemplate): CardioPlanInput {
+    return cardioTemplateInput(template)
+}
+
+function templateCategory(template: TrainingTemplate) {
+    return resolveCardioCategory(cardioTemplateInput(template))
+}
+
+function TemplateIcon({ category, selected }: { category: CardioCategory; selected: boolean }) {
+    const Icon = cardioIcon(category.icon)
+    return (
+        <div className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+            selected ? "bg-primary text-primary-foreground" : cn("nt-sport-tile", sportToneClass(category.tone))
+        )}>
+            {selected ? <Check className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
+        </div>
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -108,17 +101,16 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
     const [selectedDayId, setSelectedDayId] = useState<string>("");
     const [loadingProgram, setLoadingProgram] = useState(false);
 
-    // Cardio wizard state
+    // Cardio: editor por pasos y, como respaldo, el anterior
+    const [stepEditorOpen, setStepEditorOpen] = useState(false);
     const [cardioMode, setCardioMode] = useState<CardioMode>('choose');
     const [templates, setTemplates] = useState<TrainingTemplate[]>([]);
+    const [templatesLoaded, setTemplatesLoaded] = useState(false);
     const [loadingTemplates, setLoadingTemplates] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTemplate, setSelectedTemplate] = useState<TrainingTemplate | null>(null);
-    const [cardioInitialData, setCardioInitialData] = useState<{
-        name?: string;
-        description?: string;
-        structure?: CardioStructure;
-    } | undefined>(undefined);
+    const [legacyInitial, setLegacyInitial] = useState<CardioPlanInput | null>(null);
+    const editorContext = useCardioEditorContext(clientId, 'run', stepEditorOpen);
 
     // Fetch Active Program when dialog opens or session type changes to strength
     useEffect(() => {
@@ -140,16 +132,16 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
         }
     }, [open, sessionType, clientId, activeProgram, toast]);
 
-    // Fetch templates when user picks cardio
+    // Plantillas de cardio (una vez): para «Empezar desde…» y para el editor anterior
     useEffect(() => {
-        if (open && sessionType === 'cardio' && templates.length === 0 && !loadingTemplates) {
+        if ((open || stepEditorOpen) && !templatesLoaded && !loadingTemplates) {
             setLoadingTemplates(true);
             getTemplates('cardio')
                 .then(data => setTemplates(data))
-                .catch((_err: unknown) => { /* fail silently, user can still create from scratch */ })
-                .finally(() => setLoadingTemplates(false));
+                .catch((_err: unknown) => { /* sin plantillas se puede crear igual */ })
+                .finally(() => { setLoadingTemplates(false); setTemplatesLoaded(true) });
         }
-    }, [open, sessionType, templates.length, loadingTemplates]);
+    }, [open, stepEditorOpen, templatesLoaded, loadingTemplates]);
 
     const filteredTemplates = useMemo(() => {
         if (!searchQuery.trim()) return templates;
@@ -161,6 +153,8 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
         );
     }, [templates, searchQuery]);
 
+    const editorTemplates = useMemo(() => toEditorTemplates(templates), [templates]);
+
     const handleReset = () => {
         setStep(1);
         setSessionType(null);
@@ -168,33 +162,42 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
         setCardioMode('choose');
         setSearchQuery('');
         setSelectedTemplate(null);
-        setCardioInitialData(undefined);
+        setLegacyInitial(null);
+    };
+
+    // Editor anterior: lista de plantillas solo si hay alguna
+    const openLegacyCardio = () => {
+        setSessionType('cardio');
+        setLegacyInitial(null);
+        if (templates.length > 0) {
+            setCardioMode('choose');
+            setStep(1);
+        } else {
+            setCardioMode('editor');
+            setStep(2);
+        }
+        setOpen(true);
     };
 
     const handleSelectType = (type: 'strength' | 'cardio') => {
-        setSessionType(type);
         if (type === 'strength') {
+            setSessionType(type);
             setStep(2);
+            return;
         }
-        // For cardio, stay on step 1 but show cardio sub-step (choose mode)
-    };
-
-    const handleSelectHybrid = () => {
-        setSessionType('cardio');
-        setCardioInitialData({
-            structure: {
-                trainingType: 'hybrid',
-                notes: '',
-                blocks: [],
-            },
-        });
-        setCardioMode('editor');
-        setStep(2);
+        if (prefersLegacyCardioEditor()) {
+            openLegacyCardio();
+            return;
+        }
+        // El editor por pasos va en su propio contenedor (pantalla completa en el móvil)
+        setOpen(false);
+        handleReset();
+        setStepEditorOpen(true);
     };
 
     // When user picks "Crear desde cero"
     const handleCardioFromScratch = () => {
-        setCardioInitialData(undefined);
+        setLegacyInitial(null);
         setCardioMode('editor');
         setStep(2);
     };
@@ -207,27 +210,7 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
     // When user selects a template and confirms
     const handleConfirmTemplate = () => {
         if (!selectedTemplate) return;
-
-        const structure = (selectedTemplate.structure as CardioStructure) || {};
-        const legacyBlocks = structure.blocks || [];
-        const hasLegacyBlocks = legacyBlocks.length > 0 && !structure.description;
-        const description = structure.description
-            || (hasLegacyBlocks ? blocksToText(legacyBlocks) : '')
-            || selectedTemplate.description
-            || '';
-
-        setCardioInitialData({
-            name: selectedTemplate.name,
-            description: description,
-            structure: {
-                ...structure,
-                mode: structure.mode || (legacyBlocks.length > 0 ? 'structured' : 'free_text'),
-                trainingType: structure.trainingType || 'rodaje',
-                description,
-                notes: structure.notes || '',
-                blocks: legacyBlocks,
-            },
-        });
+        setLegacyInitial(templateInput(selectedTemplate));
         setCardioMode('editor');
         setStep(2);
     };
@@ -238,12 +221,15 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
             setCardioMode('choose');
             setSearchQuery('');
             setSelectedTemplate(null);
-        } else if (cardioMode === 'editor') {
+        } else if (cardioMode === 'editor' && templates.length > 0) {
             setCardioMode('choose');
-            setCardioInitialData(undefined);
+            setLegacyInitial(null);
             setStep(1);
         } else {
             // Back to type selection
+            setCardioMode('choose');
+            setLegacyInitial(null);
+            setStep(1);
             setSessionType(null);
         }
     };
@@ -279,46 +265,43 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
         });
     };
 
-    // SUBMIT CARDIO
-    const handleCardioSubmit = async (data: { name: string; description?: string; structure: CardioStructure; targetDistanceKm?: number; targetDurationMin?: number; targetPace?: string }) => {
-        startTransition(async () => {
-            const result = await scheduleCardioSession({
-                clientId,
-                coachId,
-                date,
-                name: data.name,
-                description: data.description,
-                structure: data.structure,
-                targetDistanceKm: data.targetDistanceKm,
-                targetDurationMin: data.targetDurationMin,
-                targetPace: data.targetPace,
-            });
+    // SUBMIT CARDIO: los dos editores guardan con la misma acción (prepareCardioPlan en el servidor)
+    const saveCardio = async (name: string, draft: CardioEditorPayload['draft']) => {
+        const result = await scheduleCardioSession({ clientId, coachId, date, name, draft });
+        if (!result.success) throw new Error(result.error || "No se pudo agendar la sesión.");
+        toast({
+            title: "Sesión agendada",
+            description: "La sesión de cardio se ha añadido al calendario.",
+        });
+        onSessionAdded();
+    };
 
-            if (result.success) {
-                toast({
-                    title: "Sesión agendada",
-                    description: "La sesión de cardio se ha añadido al calendario.",
-                    className: "bg-green-500 text-white border-none",
-                });
-                onSessionAdded();
-                setOpen(false);
-                handleReset();
-            } else {
-                toast({
-                    title: "Error",
-                    description: result.error || "No se pudo agendar la sesión.",
-                    variant: "destructive"
-                });
-            }
+    const handleEditorSave = async (payload: CardioEditorPayload) => {
+        await saveCardio(payload.name, payload.draft);
+        setStepEditorOpen(false);
+    };
+
+    const handleLegacySubmit = async (data: CardioLegacySubmit) => {
+        await new Promise<void>((resolve, reject) => {
+            startTransition(async () => {
+                try {
+                    await saveCardio(data.name, data.draft);
+                    setOpen(false);
+                    handleReset();
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
         });
     };
 
     // Compute dialog title
     const dialogTitle = (() => {
         if (step === 2 && sessionType === 'cardio') {
-            return `Sesión de Cardio - ${format(parseISO(date), "d 'de' MMMM", { locale: es })}`;
+            return `Sesión de cardio · ${format(parseISO(date), "d 'de' MMMM", { locale: es })}`;
         }
-        return `Añadir Sesión - ${format(parseISO(date), "EEEE d 'de' MMMM", { locale: es })}`;
+        return `Añadir sesión · ${format(parseISO(date), "EEEE d 'de' MMMM", { locale: es })}`;
     })();
 
     const dialogDescription = (() => {
@@ -330,13 +313,16 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
         }
         if (step === 2 && sessionType === 'cardio') {
             return selectedTemplate
-                ? `Basada en: "${selectedTemplate.name}". Puedes modificar todo antes de guardar.`
-                : 'Configura los detalles de tu sesión.';
+                ? `Basada en «${selectedTemplate.name}». Puedes cambiar todo antes de guardar.`
+                : 'Configura los detalles de la sesión.';
         }
         return 'Agenda un entrenamiento para este día.';
     })();
 
+    const StrengthIcon = cardioIcon(STRENGTH_CATEGORY.icon);
+
     return (
+        <>
         <Dialog open={open} onOpenChange={(val) => {
             setOpen(val);
             if (!val) handleReset();
@@ -346,67 +332,46 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
                     <CalendarPlus className="h-4 w-4" />
                 </Button>
             </DialogTrigger>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-[600px]">
+            <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-[640px]">
                 <DialogHeader className="pr-8 text-left">
                     <DialogTitle className="leading-snug">{dialogTitle}</DialogTitle>
                     <DialogDescription>{dialogDescription}</DialogDescription>
                 </DialogHeader>
 
-                {/* ═══════════════════════════════════════════════ */}
-                {/* STEP 1: SELECT TYPE (Strength / Cardio)        */}
-                {/* ═══════════════════════════════════════════════ */}
+                {/* Paso 1: Fuerza o Cardio (Híbrido / Hyrox es un deporte dentro de Cardio) */}
                 {step === 1 && !sessionType && (
-                    <div className="grid grid-cols-3 gap-3 py-4">
-                        <Card
-                            className="cursor-pointer hover:border-primary hover:bg-primary/5 transition-all"
+                    <div className="grid grid-cols-1 gap-3 py-4 min-[420px]:grid-cols-2">
+                        <button
+                            type="button"
+                            className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-4 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => handleSelectType('strength')}
                         >
-                            <CardContent className="flex flex-col items-center justify-center p-5 gap-3">
-                                <div className="p-3 rounded-full bg-primary/10">
-                                    <Dumbbell className="h-7 w-7 text-primary" />
-                                </div>
-                                <div className="text-center">
-                                    <h3 className="font-semibold">Fuerza</h3>
-                                    <p className="text-xs text-muted-foreground">Sesión del programa activo</p>
-                                </div>
-                            </CardContent>
-                        </Card>
+                            <span className={cn("nt-sport-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", sportToneClass(STRENGTH_CATEGORY.tone))}>
+                                <StrengthIcon className="h-6 w-6" />
+                            </span>
+                            <span className="min-w-0">
+                                <span className="block font-semibold">Fuerza</span>
+                                <span className="block text-xs text-muted-foreground">Un día del programa activo</span>
+                            </span>
+                        </button>
 
-                        <Card
-                            className="cursor-pointer hover:border-primary hover:bg-primary/5 transition-all"
+                        <button
+                            type="button"
+                            className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-4 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => handleSelectType('cardio')}
                         >
-                            <CardContent className="flex flex-col items-center justify-center p-5 gap-3">
-                                <div className="p-3 rounded-full bg-orange-100 dark:bg-orange-900/40">
-                                    <Footprints className="h-7 w-7 text-orange-600 dark:text-orange-400" />
-                                </div>
-                                <div className="text-center">
-                                    <h3 className="font-semibold">Cardio</h3>
-                                    <p className="text-xs text-muted-foreground">Running, Bici, Natación...</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card
-                            className="cursor-pointer hover:border-primary hover:bg-primary/5 transition-all"
-                            onClick={handleSelectHybrid}
-                        >
-                            <CardContent className="flex flex-col items-center justify-center p-5 gap-3">
-                                <div className="p-3 rounded-full bg-purple-100 dark:bg-purple-900/40">
-                                    <Dumbbell className="h-7 w-7 text-purple-600 dark:text-purple-400" />
-                                </div>
-                                <div className="text-center">
-                                    <h3 className="font-semibold">Híbrido</h3>
-                                    <p className="text-xs text-muted-foreground">Fuerza + Cardio combinado</p>
-                                </div>
-                            </CardContent>
-                        </Card>
+                            <span className={cn("nt-sport-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", sportToneClass('run'))}>
+                                <Footprints className="h-6 w-6" />
+                            </span>
+                            <span className="min-w-0">
+                                <span className="block font-semibold">Cardio</span>
+                                <span className="block text-xs text-muted-foreground">Carrera, bici, natación, Hyrox…</span>
+                            </span>
+                        </button>
                     </div>
                 )}
 
-                {/* ═══════════════════════════════════════════════ */}
-                {/* CARDIO SUB-STEP: Choose mode                   */}
-                {/* ═══════════════════════════════════════════════ */}
+                {/* Editor anterior: usar plantilla o crear desde cero (solo si hay plantillas) */}
                 {step === 1 && sessionType === 'cardio' && cardioMode === 'choose' && (
                     <div className="space-y-4 py-4">
                         <Button
@@ -418,18 +383,18 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
                             <ArrowLeft className="mr-1 h-4 w-4" /> Volver
                         </Button>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                             <Card
                                 className="cursor-pointer hover:border-primary hover:bg-primary/5 transition-all"
                                 onClick={handleShowTemplateList}
                             >
-                                <CardContent className="flex flex-col items-center justify-center p-6 gap-4">
-                                    <div className="p-4 rounded-full bg-violet-100 dark:bg-violet-900/40">
-                                        <FileText className="h-8 w-8 text-violet-600 dark:text-violet-400" />
+                                <CardContent className="flex items-center gap-3 p-4">
+                                    <div className="rounded-xl bg-primary/10 p-3">
+                                        <FileText className="h-6 w-6 text-primary" />
                                     </div>
-                                    <div className="text-center">
-                                        <h3 className="font-semibold text-lg">Usar plantilla</h3>
-                                        <p className="text-sm text-muted-foreground">Rellena con una plantilla existente</p>
+                                    <div>
+                                        <h3 className="font-semibold">Usar plantilla</h3>
+                                        <p className="text-xs text-muted-foreground">Rellena con una plantilla existente</p>
                                     </div>
                                 </CardContent>
                             </Card>
@@ -438,13 +403,13 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
                                 className="cursor-pointer hover:border-primary hover:bg-primary/5 transition-all"
                                 onClick={handleCardioFromScratch}
                             >
-                                <CardContent className="flex flex-col items-center justify-center p-6 gap-4">
-                                    <div className="p-4 rounded-full bg-primary/10">
-                                        <PenLine className="h-8 w-8 text-primary" />
+                                <CardContent className="flex items-center gap-3 p-4">
+                                    <div className="rounded-xl bg-primary/10 p-3">
+                                        <PenLine className="h-6 w-6 text-primary" />
                                     </div>
-                                    <div className="text-center">
-                                        <h3 className="font-semibold text-lg">Crear desde cero</h3>
-                                        <p className="text-sm text-muted-foreground">Formulario vacío</p>
+                                    <div>
+                                        <h3 className="font-semibold">Crear desde cero</h3>
+                                        <p className="text-xs text-muted-foreground">Formulario vacío</p>
                                     </div>
                                 </CardContent>
                             </Card>
@@ -495,7 +460,7 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
                             <ScrollArea className="max-h-[280px]">
                                 <div className="space-y-2 pr-2">
                                     {filteredTemplates.map((template) => {
-                                        const structure = (template.structure as CardioStructure) || {};
+                                        const category = templateCategory(template);
                                         const isSelected = selectedTemplate?.id === template.id;
                                         return (
                                             <Card
@@ -507,21 +472,11 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
                                                 onClick={() => setSelectedTemplate(template)}
                                             >
                                                 <CardContent className="p-3 flex items-center gap-3">
-                                                    <div className={cn(
-                                                        "w-9 h-9 rounded-lg flex items-center justify-center shrink-0",
-                                                        isSelected ? "bg-primary text-primary-foreground" : "bg-red-500/10 text-red-500"
-                                                    )}>
-                                                        {isSelected
-                                                            ? <Check className="h-5 w-5" />
-                                                            : <Heart className="h-5 w-5" />
-                                                        }
-                                                    </div>
+                                                    <TemplateIcon category={category} selected={isSelected} />
                                                     <div className="flex-1 min-w-0">
                                                         <p className="font-medium text-sm truncate">{template.name}</p>
                                                         <p className="text-xs text-muted-foreground truncate">
-                                                            {structure.trainingType && (
-                                                                <span className="capitalize">{structure.trainingType}</span>
-                                                            )}
+                                                            <span>{category.label}</span>
                                                             {template.description && (
                                                                 <span> · {template.description}</span>
                                                             )}
@@ -605,7 +560,7 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
                 )}
 
                 {/* ═══════════════════════════════════════════════ */}
-                {/* STEP 2: CARDIO FORM                            */}
+                {/* STEP 2: CARDIO (editor anterior)               */}
                 {/* ═══════════════════════════════════════════════ */}
                 {step === 2 && sessionType === 'cardio' && (
                     <div className="space-y-4">
@@ -622,21 +577,36 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
 
                         <CardioSessionForm
                             key={selectedTemplate?.id || 'blank'}
-                            initialData={cardioInitialData}
-                            onSubmit={handleCardioSubmit}
+                            initial={legacyInitial}
+                            onSubmit={handleLegacySubmit}
                             isSubmitting={isPending}
                             onCancel={handleCardioBack}
-                            hideTypeSelector={cardioInitialData?.structure?.trainingType === 'hybrid'}
-                            visibleSections={
-                                cardioInitialData?.structure?.trainingType === 'hybrid'
-                                    ? undefined
-                                    : ['Running', 'Bicicleta', 'Natación', 'Otro']
-                            }
+                            onUseNewEditor={() => {
+                                forgetLegacyCardioEditor();
+                                setOpen(false);
+                                handleReset();
+                                setStepEditorOpen(true);
+                            }}
                         />
                     </div>
                 )}
 
             </DialogContent>
         </Dialog>
+
+        <CardioSessionEditorDialog
+            open={stepEditorOpen && editorContext.ready}
+            initial={null}
+            date={date}
+            context={editorContext.context}
+            templates={editorTemplates}
+            onSave={handleEditorSave}
+            onClose={() => setStepEditorOpen(false)}
+            onUseLegacyEditor={() => {
+                setStepEditorOpen(false);
+                openLegacyCardio();
+            }}
+        />
+        </>
     )
 }

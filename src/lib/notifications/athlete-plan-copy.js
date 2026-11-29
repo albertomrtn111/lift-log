@@ -3,6 +3,9 @@
 // atleta: los días del programa activo caen en su día de la semana y una
 // sesión programada a mano sustituye a la del mismo día del programa.
 
+import { cardioPlanInput } from '../cardio/plan-model.js'
+import { buildCardioSessionView, cardioNotificationLabel } from '../cardio/session-view.js'
+
 /** @param {string} key */
 function toUtc(key) {
   const [y, m, d] = key.split('-').map(Number)
@@ -85,15 +88,18 @@ export function strengthSessionsOn({ program, scheduled, dateKey, skips = [] }) 
 }
 
 /**
- * @typedef {{ name?: string | null; training_type?: string | null; target_duration_min?: number | null; target_distance_km?: number | null }} CardioSession
+ * Fila de `cardio_sessions` con CARDIO_PLAN_COLUMNS (o parte de ellas).
+ * @typedef {Record<string, any> & { name?: string | null; training_type?: string | null; target_duration_min?: number | null; target_distance_km?: number | null }} CardioSession
  */
 
-/** «Rodaje · 45 min», «Series · 8 km» @param {CardioSession} session */
+/**
+ * Etiqueta del aviso «Hoy toca» (diseño §5.6), con la misma vista que ve el
+ * atleta: «Umbral 3 × 3 km · ≈ 1 h 10 min», «Rodaje · 45 min», «Simulación
+ * Hyrox». Un total a medias nunca sale.
+ * @param {CardioSession} session
+ */
 export function describeCardio(session) {
-  const name = session.name?.trim() || session.training_type?.trim() || 'Cardio'
-  if (session.target_duration_min) return `${name} · ${Math.round(session.target_duration_min)} min`
-  if (session.target_distance_km) return `${name} · ${String(Math.round(session.target_distance_km * 10) / 10).replace('.', ',')} km`
-  return name
+  return cardioNotificationLabel(buildCardioSessionView(cardioPlanInput(session, { audience: 'athlete' })))
 }
 
 /**

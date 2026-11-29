@@ -3,6 +3,8 @@ import 'server-only'
 import { z } from 'zod'
 import { callGemini } from '@/lib/ai/gemini'
 import { getCoachAIProfileContext } from '@/lib/ai/coach-profile-context'
+import { cardioAITypeKey, cardioAITypeLines, parseCardioAIType } from '@/lib/cardio/ai-types'
+import { CARDIO_SPORTS, resolveCardioSportAndType } from '@/lib/cardio/taxonomy'
 import type {
     PlanningAICardioType,
     PlanningAIPlannedSession,
@@ -11,15 +13,8 @@ import type {
     WeeklyPlanningAIProposal,
 } from '@/types/planning'
 
-const PLANNING_AI_CARDIO_TYPES = [
-    'rodaje',
-    'series',
-    'tempo',
-    'fartlek',
-    'progressive',
-    'bike',
-    'swim',
-] as const satisfies readonly PlanningAICardioType[]
+// Tipos de híbrido de la taxonomía común (los híbridos van en hybridSessions)
+const HYBRID_SESSION_TYPES = (CARDIO_SPORTS.find(sport => sport.key === 'hybrid')?.sessionTypes ?? []).map(type => type.key)
 
 interface WeeklyPlanningAIInput {
     coachId: string
@@ -68,7 +63,7 @@ const numericOptional = z.preprocess(
 )
 
 const RawCardioSessionSchema = z.object({
-    trainingType: z.enum(PLANNING_AI_CARDIO_TYPES),
+    trainingType: z.string().min(1).transform(cardioAITypeKey),
     title: z.string().min(1),
     distanceKm: numericOptional.nullable().optional(),
     durationMin: numericOptional.nullable().optional(),
@@ -77,6 +72,10 @@ const RawCardioSessionSchema = z.object({
 })
 
 const RawHybridSessionSchema = z.object({
+    sessionType: z.string().nullable().optional().transform(value => {
+        const type = String(value ?? '').replace(/^hybrid\//, '').trim()
+        return HYBRID_SESSION_TYPES.includes(type) ? type : null
+    }),
     title: z.string().min(1),
     durationMin: numericOptional.nullable().optional(),
     details: z.string().min(1),
@@ -149,28 +148,15 @@ function getStrengthTitle(item: Extract<UnifiedCalendarItem, { type: 'strength' 
     return item.training_days?.name || item.training_programs?.name || 'Sesión de fuerza'
 }
 
-function getCardioTypeLabel(type?: string) {
-    const labels: Record<string, string> = {
-        rodaje: 'Rodaje',
-        series: 'Series',
-        tempo: 'Tempo',
-        fartlek: 'Fartlek',
-        progressive: 'Progresivos',
-        bike: 'Bicicleta',
-        swim: 'Natación',
-        hybrid: 'Híbrido',
-    }
-
-    if (!type) return 'Cardio'
-    return labels[type] || type
+/** Clave de deporte y tipo de una sesión ya guardada («run/series»). */
+function getCardioTypeKey(item: Extract<UnifiedCalendarItem, { type: 'cardio' }>) {
+    const { sport, sessionType } = resolveCardioSportAndType(item.plan_input ?? { structure: item.structure })
+    return sessionType ? `${sport}/${sessionType}` : sport
 }
 
+/** Lo mismo que ve el atleta en su tarjeta: totales y bloque principal. */
 function getCardioSummary(item: Extract<UnifiedCalendarItem, { type: 'cardio' }>) {
-    const parts: string[] = []
-    if (item.target_distance_km) parts.push(`${item.target_distance_km} km`)
-    if (item.target_duration_min) parts.push(`${item.target_duration_min} min`)
-    if (item.target_pace) parts.push(item.target_pace)
-    return parts.join(' · ')
+    return item.summary_line || ''
 }
 
 function cleanDetailLine(value: string) {
@@ -252,9 +238,10 @@ function normalizeStructuredSessionDetails(
         return sections.length > 0 ? sections.join('\n\n') : normalizedNewlines
     }
 
-    const structuredTypes = new Set<PlanningAICardioType>(['series', 'tempo', 'fartlek', 'progressive'])
+    const structuredTypes = new Set<string>(['series', 'tempo', 'fartlek', 'progressive', 'cuestas'])
+    const sessionType = trainingType ? parseCardioAIType(trainingType).sessionType : null
 
-    if (trainingType && structuredTypes.has(trainingType)) {
+    if (sessionType && structuredTypes.has(sessionType)) {
         const sections = [
             formatSection('Calentamiento', warmup),
             formatSection('Bloque principal', main),
@@ -299,7 +286,7 @@ function buildPrompt(
                 .filter((item): item is Extract<UnifiedCalendarItem, { type: 'cardio' }> => item.type === 'cardio')
                 .map((item) => ({
                     title: item.name || 'Cardio',
-                    trainingType: item.structure?.trainingType || 'rodaje',
+                    trainingType: getCardioTypeKey(item),
                     summary: getCardioSummary(item),
                     description: item.description || '',
                     notes: item.notes || '',
@@ -340,8 +327,9 @@ Tu trabajo es organizar SOLO la semana visible actual del cliente y devolver una
 - Si quieres mantener una fuerza en su mismo día, incluye igualmente su ref en ese día.
 - No reescribas el contenido interno de fuerza; solo decide en qué día cae esa sesión ya existente.
 - Las sesiones de cardio e híbrido existentes en la semana son contexto: esta propuesta no las borra ni las edita, solo añade nuevas si lo consideras útil.
-- Para cardio usa SOLO estos valores exactos en "trainingType": rodaje, series, tempo, fartlek, progressive, bike, swim.
-- Para híbridos usa "hybridSessions", nunca "cardioSessions".
+- Para cardio usa SOLO una de estas claves exactas (deporte/tipo) en "trainingType":
+${cardioAITypeLines({ hybrid: false }).map((line) => `  - ${line}`).join('\n')}
+- Para híbridos (Hyrox, circuitos con estaciones) usa "hybridSessions", nunca "cardioSessions". Su "sessionType" es uno de: ${HYBRID_SESSION_TYPES.join(', ')}.
 - En cardio e híbridos, "details" NO debe ser un párrafo corrido. Debe ir en texto plano estructurado con bloques y saltos de línea.
 - Usa etiquetas simples y legibles como "Calentamiento:", "Bloque principal:", "Recuperación:", "Vuelta a la calma:" y "Notas:" cuando tenga sentido.
 - Debajo de cada bloque usa líneas cortas con prefijo "- ".
@@ -392,7 +380,7 @@ Responde ÚNICAMENTE con JSON válido con esta estructura exacta:
       "strengthRefs": ["scheduled:abc", "virtual:def"],
       "cardioSessions": [
         {
-          "trainingType": "series",
+          "trainingType": "run/series",
           "title": "Series 8x400",
           "distanceKm": 8,
           "durationMin": 45,
@@ -402,6 +390,7 @@ Responde ÚNICAMENTE con JSON válido con esta estructura exacta:
       ],
       "hybridSessions": [
         {
+          "sessionType": "carrera_estaciones",
           "title": "Híbrido tipo Hyrox",
           "durationMin": 40,
           "details": "Calentamiento:\n- 10 min de activación general\n\nBloque principal:\n- 4 bloques combinando carrera, empujes y trabajo funcional\n\nVuelta a la calma:\n- 5-8 min suaves",
@@ -442,6 +431,7 @@ function normalizePlanningDay(
             })),
             ...(rawDay?.hybridSessions ?? []).map((session) => ({
                 kind: 'hybrid' as const,
+                sessionType: session.sessionType ?? null,
                 title: session.title.trim(),
                 durationMin: session.durationMin ?? null,
                 details: normalizeStructuredSessionDetails(session.details, 'hybrid'),
