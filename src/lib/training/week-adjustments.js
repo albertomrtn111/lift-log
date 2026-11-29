@@ -97,6 +97,16 @@ export function adjustmentIndex(rows) {
   return index
 }
 
+/**
+ * ¿Hay que avisar al atleta de un ajuste? Solo si la semana es la actual o una
+ * futura: cambiar una semana pasada no cambia nada de lo que va a entrenar.
+ * @param {string} weekEnd domingo de la semana del programa ("YYYY-MM-DD")
+ * @param {string} today hoy ("YYYY-MM-DD")
+ */
+export function shouldNotifyAdjustment(weekEnd, today) {
+  return Boolean(weekEnd) && String(weekEnd).slice(0, 10) >= String(today).slice(0, 10)
+}
+
 /** Ajuste de un programa en una semana (o null) */
 export function adjustmentFor(index, programId, week) {
   if (!index || !programId || !week) return null

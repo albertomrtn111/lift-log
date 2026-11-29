@@ -208,6 +208,9 @@ const PLAN_CHANGE_TOOLS: Record<string, 'training' | 'diet' | 'macros' | 'cardio
   update_strength_program_days: 'training',
   skip_strength_day_week: 'training',
   restore_strength_day_week: 'training',
+  // Fase 3 de la temporada con fuerza: solo si la semana es la actual o una futura (notifies_athlete)
+  adjust_strength_week: 'training',
+  remove_strength_week_adjustment: 'training',
   create_diet_plan: 'diet',
   update_diet_plan: 'diet',
   create_macro_plan: 'macros',
@@ -226,6 +229,8 @@ function changedPlanId(log: Record<string, unknown>, result: unknown): string | 
 export async function queuePlanChangeNotice(db: Db, tool: string, coachId: string, clientId: string | null | undefined, log: Record<string, unknown>, result: unknown) {
   const kind = PLAN_CHANGE_TOOLS[tool]
   if (!kind || !clientId) return
+  // La herramienta puede decir que este cambio no se avisa (una vista previa, una semana pasada)
+  if ((result as Row | null)?.notifies_athlete === false) return
   try {
     const { error } = await db.from('notification_outbox').insert({
       coach_id: coachId, client_id: clientId, kind, plan_id: changedPlanId(log, result), source: 'mcp',
