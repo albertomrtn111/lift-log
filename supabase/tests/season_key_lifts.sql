@@ -1,4 +1,4 @@
--- Prueba de 20261129220000_season_key_lifts.sql (NXT-193) con un cliente
+-- Prueba de 20261129230000_season_key_lifts.sql (NXT-193) con un cliente
 -- temporal y el rol authenticated. Termina con ROLLBACK explícito.
 begin;
 do $tests$
