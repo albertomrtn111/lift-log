@@ -29,7 +29,7 @@ export function TotalsBar({ line, declarable, declared, sport, explanation, prob
     const canDeclare = Boolean(declarable && (declarable.distance || declarable.duration))
     const toggle = (next: 'declared' | 'how') => setPanel(current => (current === next ? null : next))
     return (
-        <div className="shrink-0 border-t border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-3 lg:px-6">
+        <div className="shrink-0 border-t border-border/70 bg-background px-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-3 lg:px-6 lg:py-3.5">
             {panel === 'declared' && declarable && <DeclaredFields declarable={declarable} declared={declared} sport={sport} />}
             {panel === 'how' && (
                 <div className="mb-3 max-h-40 space-y-1 overflow-y-auto rounded-xl bg-secondary/60 px-3 py-2">
@@ -46,10 +46,11 @@ export function TotalsBar({ line, declarable, declared, sport, explanation, prob
             )}
             <div className={cn('flex gap-3', desktop ? 'items-center' : 'items-end')}>
                 <div className="min-w-0 flex-1">
-                    <p aria-live="polite" className="truncate text-[15px] font-semibold tabular-nums" data-totals-line>
-                        {line ?? <span className="font-normal text-muted-foreground">Sin totales todavía</span>}
+                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">Total de la sesión</p>
+                    <p aria-live="polite" className="line-clamp-2 text-[17px] font-bold leading-snug tracking-[-0.01em] tabular-nums lg:truncate lg:text-lg" data-totals-line>
+                        {line ?? <span className="text-[15px] font-medium text-muted-foreground">Añade pasos para ver el total</span>}
                     </p>
-                    <div className="flex flex-wrap gap-x-3">
+                    <div className="flex flex-wrap gap-x-3 [&>button]:min-h-7 [&>button]:text-[12.5px] [&>button]:font-medium">
                         {canDeclare && (
                             <button type="button" className={linkButtonClass} aria-expanded={panel === 'declared'} onClick={() => toggle('declared')}>
                                 Total previsto
@@ -63,7 +64,7 @@ export function TotalsBar({ line, declarable, declared, sport, explanation, prob
                     </div>
                 </div>
                 {desktop && (
-                    <button type="button" onClick={onCancel} className="inline-flex h-11 items-center rounded-xl border border-border px-4 text-sm font-semibold hover:bg-secondary">
+                    <button type="button" onClick={onCancel} className="inline-flex h-11 items-center rounded-xl border border-border bg-background px-5 text-sm font-semibold hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         Cancelar
                     </button>
                 )}
@@ -71,7 +72,7 @@ export function TotalsBar({ line, declarable, declared, sport, explanation, prob
                     type="button"
                     onClick={onSave}
                     disabled={saving}
-                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[hsl(var(--primary-fill,var(--primary)))] px-5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[hsl(var(--primary-fill,var(--primary)))] px-6 text-sm font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                     {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                     {saveLabel}

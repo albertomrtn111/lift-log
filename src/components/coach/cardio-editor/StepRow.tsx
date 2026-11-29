@@ -62,42 +62,48 @@ function StepRowBase({ step, sectionKind, inRepeat, index, length, canWrap, expa
     }
 
     return (
-        <li className={cn('rounded-xl', expanded && 'border border-border bg-card', hasError && !expanded && 'bg-destructive/5')}>
-            <div className="flex items-stretch gap-2.5">
-                <span aria-hidden className={cn('my-1.5 w-[3px] shrink-0 rounded-full', intensityClass(intensity.level, intensity.tone))} />
-                <button
-                    type="button"
-                    id={nodeId}
-                    onClick={() => openStep(expanded ? null : step.id)}
-                    onKeyDown={onKeyDown}
-                    aria-expanded={desktop ? expanded : undefined}
-                    aria-haspopup={desktop ? undefined : 'dialog'}
-                    data-invalid={hasError || undefined}
-                    aria-describedby={hasError ? errorId : undefined}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    title={desktop ? 'Alt + flechas para subir o bajar' : undefined}
-                >
-                    <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium tabular-nums">
-                            {prefix && <span className="mr-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{prefix}</span>}
-                            {texts.label && <span className="font-semibold">{texts.label}: </span>}
-                            {main}
-                        </span>
-                        {texts.targets.map((target, position) => (
-                            <span key={position} className="block text-[13px] tabular-nums text-foreground/80">{target}</span>
-                        ))}
-                        {step.notes && <span className="block whitespace-pre-line text-[13px] text-muted-foreground">{step.notes}</span>}
-                        {hasError && !expanded && (
-                            <span id={errorId} className="mt-0.5 block text-[13px] font-medium text-destructive">{errors!.join(' ')}</span>
-                        )}
+        <li
+            className={cn(
+                'relative overflow-hidden rounded-xl border bg-background transition-[border-color,box-shadow]',
+                expanded
+                    ? 'border-[hsl(var(--primary-fill,var(--primary))/0.45)] shadow-sm ring-1 ring-[hsl(var(--primary-fill,var(--primary))/0.18)]'
+                    : 'border-border/70 hover:border-border hover:shadow-[0_1px_3px_rgba(15,23,42,0.06)]',
+                hasError && !expanded && 'border-destructive/50 bg-destructive/5',
+            )}
+        >
+            <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', intensityClass(intensity.level, intensity.tone))} />
+            <button
+                type="button"
+                id={nodeId}
+                onClick={() => openStep(expanded ? null : step.id)}
+                onKeyDown={onKeyDown}
+                aria-expanded={desktop ? expanded : undefined}
+                aria-haspopup={desktop ? undefined : 'dialog'}
+                data-invalid={hasError || undefined}
+                aria-describedby={hasError ? errorId : undefined}
+                className="flex min-h-12 w-full min-w-0 items-center gap-3 rounded-xl py-2.5 pl-4 pr-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                title={desktop ? 'Alt + flechas para subir o bajar' : undefined}
+            >
+                <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-semibold leading-snug tabular-nums text-foreground">
+                        {prefix && <span className="mr-2 rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.04em] text-muted-foreground">{prefix}</span>}
+                        {texts.label && <span>{texts.label}: </span>}
+                        {main}
                     </span>
-                    {desktop
-                        ? <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} aria-hidden />
-                        : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
-                </button>
-            </div>
+                    {texts.targets.length > 0 && (
+                        <span className="mt-0.5 block text-[13px] leading-snug tabular-nums text-muted-foreground">{texts.targets.join(' · ')}</span>
+                    )}
+                    {step.notes && <span className="mt-0.5 block whitespace-pre-line text-[12.5px] italic text-muted-foreground/90">{step.notes}</span>}
+                    {hasError && !expanded && (
+                        <span id={errorId} className="mt-1 block text-[13px] font-medium text-destructive">{errors!.join(' ')}</span>
+                    )}
+                </span>
+                {desktop
+                    ? <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground/70 transition-transform', expanded && 'rotate-180 text-foreground')} aria-hidden />
+                    : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70" aria-hidden />}
+            </button>
             {desktop && expanded && (
-                <div className="border-t border-border/70 px-3 pb-3 pt-3">
+                <div className="border-t border-border/70 bg-secondary/25 px-4 pb-4 pt-3.5">
                     <StepFields step={step} place={place} errors={errors} errorId={errorId} onDone={() => openStep(null)} />
                 </div>
             )}

@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { MoreHorizontal, Plus, X } from 'lucide-react'
+import { MoreHorizontal, X } from 'lucide-react'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -48,8 +48,10 @@ import {
     type CardioEditorTemplate,
 } from './editor-state'
 import {
+    AddPill,
     EditorEnvContext,
     EditorIntensityBar,
+    EditorPanel,
     FieldErrors,
     SmallLabel,
     inputClass,
@@ -59,7 +61,7 @@ import {
     type EditorAction,
     type EditorEnv,
 } from './editor-ui'
-import { SportTypePicker } from './SportTypePicker'
+import { ModeSwitch, SportTypePicker } from './SportTypePicker'
 import { StartFromMenu } from './StartFromMenu'
 import { StepList } from './StepList'
 import { StepSheet, type StepPlace } from './StepSheet'
@@ -319,103 +321,121 @@ export function CardioSessionEditor({
     const mustConfirmReplace = state.sections.some(section => section.items.length) && !isPristinePreset(state)
     const showRepeatNote = state.mode === 'steps' && descriptionRepeatsSteps(state.description)
 
-    const editorColumn = (
-        <div className="space-y-6">
-            <SportTypePicker
-                sport={state.sport}
-                sessionType={state.sessionType}
-                poolLength={state.poolLength}
-                name={state.name}
-                suggested={suggestedName(state)}
-                nameTouched={state.nameTouched}
-                mode={state.mode}
-                nameErrors={fieldErrors('name')}
-                onMode={changeMode}
+    const descriptionField = (
+        <div className="space-y-1.5">
+            <SmallLabel htmlFor={`${uid}-field-description`}>Indicaciones para el atleta</SmallLabel>
+            <textarea
+                id={`${uid}-field-description`}
+                className={textareaClass}
+                value={state.description}
+                placeholder="Lo que no cabe en los pasos: para qué es la sesión, qué priorizar…"
+                onChange={event => dispatch({ type: 'field', field: 'description', value: event.target.value })}
             />
+            <p className="text-[12px] text-muted-foreground">
+                {showRepeatNote ? 'El atleta ya ve los pasos debajo. Aquí basta con lo que no cabe en ellos.' : 'Se le muestran encima de los pasos.'}
+            </p>
+        </div>
+    )
+
+    const notesField = showNotes ? (
+        <div className="space-y-1.5">
+            <SmallLabel htmlFor={`${uid}-notes`}>Notas del entrenador</SmallLabel>
+            <textarea
+                id={`${uid}-notes`}
+                className={textareaClass}
+                value={state.coachNotes}
+                placeholder="Se ven al final de la sesión."
+                onChange={event => dispatch({ type: 'field', field: 'coachNotes', value: event.target.value })}
+            />
+        </div>
+    ) : (
+        <div>
+            <AddPill onClick={() => setShowNotes(true)}>Añadir nota</AddPill>
+        </div>
+    )
+
+    const editorColumn = (
+        <div className="space-y-4 lg:space-y-5">
+            <EditorPanel title="Sesión">
+                <SportTypePicker
+                    sport={state.sport}
+                    sessionType={state.sessionType}
+                    poolLength={state.poolLength}
+                    name={state.name}
+                    suggested={suggestedName(state)}
+                    nameTouched={state.nameTouched}
+                    mode={state.mode}
+                    nameErrors={fieldErrors('name')}
+                    onMode={changeMode}
+                    showMode={!desktop}
+                />
+            </EditorPanel>
 
             {state.mode === 'steps' ? (
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <SmallLabel>Pasos</SmallLabel>
-                        <StartFromMenu sport={state.sport} templates={templates} mustConfirm={mustConfirmReplace} />
-                    </div>
-                    {state.hyrox && state.presetKey && state.sport === 'hybrid' && (
-                        <HyroxOptions hyrox={state.hyrox} presetKey={state.presetKey} pristine={isPristinePreset(state)} />
-                    )}
-                    {state.previousText && (
-                        <details className="rounded-xl border border-border bg-secondary/40 px-3 py-2">
-                            <summary className="cursor-pointer text-[13px] font-medium">Texto que tenías (no se guarda)</summary>
-                            <p className="mt-2 whitespace-pre-line text-[13px] text-muted-foreground">{state.previousText}</p>
-                            <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'dismissPreviousText' })}>Quitar</button>
-                        </details>
-                    )}
-                    <EditorIntensityBar chart={view.chart} />
-                    <StepList sections={state.sections} view={view} expandedId={desktop ? expandedId : null} errorsById={errorsById} />
-                    <div className="space-y-1.5">
-                        <SmallLabel htmlFor={`${uid}-field-description`}>Indicaciones para el atleta</SmallLabel>
-                        <textarea
-                            id={`${uid}-field-description`}
-                            className={textareaClass}
-                            value={state.description}
-                            placeholder="Lo que no cabe en los pasos: para qué es la sesión, qué priorizar…"
-                            onChange={event => dispatch({ type: 'field', field: 'description', value: event.target.value })}
-                        />
-                        <p className="text-[12px] text-muted-foreground">
-                            {showRepeatNote ? 'El atleta ya ve los pasos debajo. Aquí basta con lo que no cabe en ellos.' : 'Se le muestran encima de los pasos.'}
-                        </p>
-                    </div>
-                </div>
+                <>
+                    <EditorPanel
+                        title="Estructura"
+                        action={<StartFromMenu sport={state.sport} templates={templates} mustConfirm={mustConfirmReplace} />}
+                    >
+                        <div className="space-y-5">
+                            {state.hyrox && state.presetKey && state.sport === 'hybrid' && (
+                                <HyroxOptions hyrox={state.hyrox} presetKey={state.presetKey} pristine={isPristinePreset(state)} />
+                            )}
+                            {state.previousText && (
+                                <details className="rounded-xl border border-border bg-secondary/40 px-3 py-2">
+                                    <summary className="cursor-pointer text-[13px] font-medium">Texto que tenías (no se guarda)</summary>
+                                    <p className="mt-2 whitespace-pre-line text-[13px] text-muted-foreground">{state.previousText}</p>
+                                    <button type="button" className={linkButtonClass} onClick={() => dispatch({ type: 'dismissPreviousText' })}>Quitar</button>
+                                </details>
+                            )}
+                            <EditorIntensityBar chart={view.chart} />
+                            <StepList sections={state.sections} view={view} expandedId={desktop ? expandedId : null} errorsById={errorsById} />
+                        </div>
+                    </EditorPanel>
+                    <EditorPanel title="Para el atleta">
+                        <div className="space-y-4">
+                            {descriptionField}
+                            {notesField}
+                        </div>
+                    </EditorPanel>
+                </>
             ) : (
-                <div className="space-y-4">
-                    <div className="space-y-1.5">
-                        <SmallLabel htmlFor={`${uid}-field-description`}>Entrenamiento</SmallLabel>
-                        <textarea
-                            id={`${uid}-field-description`}
-                            className={cn(textareaClass, 'min-h-[180px]')}
-                            value={state.freeText}
-                            placeholder="45 min suaves + 6 rectas de 20 s"
-                            aria-invalid={fieldErrors('description').length ? true : undefined}
-                            aria-describedby={fieldErrors('description').length ? `${uid}-description-error` : undefined}
-                            onChange={event => dispatch({ type: 'field', field: 'freeText', value: event.target.value })}
-                        />
-                        <FieldErrors id={`${uid}-description-error`} messages={fieldErrors('description')} />
+                <EditorPanel title="Entrenamiento">
+                    <div className="space-y-4">
+                        <div className="space-y-1.5">
+                            <SmallLabel htmlFor={`${uid}-field-description`} className="sr-only">Entrenamiento</SmallLabel>
+                            <textarea
+                                id={`${uid}-field-description`}
+                                className={cn(textareaClass, 'min-h-[180px]')}
+                                value={state.freeText}
+                                placeholder="45 min suaves + 6 rectas de 20 s"
+                                aria-invalid={fieldErrors('description').length ? true : undefined}
+                                aria-describedby={fieldErrors('description').length ? `${uid}-description-error` : undefined}
+                                onChange={event => dispatch({ type: 'field', field: 'freeText', value: event.target.value })}
+                            />
+                            <FieldErrors id={`${uid}-description-error`} messages={fieldErrors('description')} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                            {([['textDistance', 'Distancia (km)', '10,5'], ['textDuration', 'Duración (min)', '50']] as const).map(([field, label, placeholder]) => (
+                                <div key={field} className="space-y-1.5">
+                                    <SmallLabel htmlFor={`${uid}-field-${field}`}>{label}</SmallLabel>
+                                    <input
+                                        id={`${uid}-field-${field}`}
+                                        inputMode="decimal"
+                                        autoComplete="off"
+                                        className={inputClass}
+                                        value={state[field]}
+                                        placeholder={placeholder}
+                                        aria-invalid={fieldErrors(field).length ? true : undefined}
+                                        onChange={event => dispatch({ type: 'field', field, value: event.target.value })}
+                                    />
+                                    <FieldErrors id={`${uid}-${field}-error`} messages={fieldErrors(field)} />
+                                </div>
+                            ))}
+                        </div>
+                        {notesField}
                     </div>
-                    <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-                        {([['textDistance', 'Distancia (km)', '10,5'], ['textDuration', 'Duración (min)', '50']] as const).map(([field, label, placeholder]) => (
-                            <div key={field} className="space-y-1.5">
-                                <SmallLabel htmlFor={`${uid}-field-${field}`}>{label}</SmallLabel>
-                                <input
-                                    id={`${uid}-field-${field}`}
-                                    inputMode="decimal"
-                                    autoComplete="off"
-                                    className={inputClass}
-                                    value={state[field]}
-                                    placeholder={placeholder}
-                                    aria-invalid={fieldErrors(field).length ? true : undefined}
-                                    onChange={event => dispatch({ type: 'field', field, value: event.target.value })}
-                                />
-                                <FieldErrors id={`${uid}-${field}-error`} messages={fieldErrors(field)} />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {showNotes ? (
-                <div className="space-y-1.5">
-                    <SmallLabel htmlFor={`${uid}-notes`}>Notas del entrenador</SmallLabel>
-                    <textarea
-                        id={`${uid}-notes`}
-                        className={textareaClass}
-                        value={state.coachNotes}
-                        placeholder="Se ven al final de la sesión."
-                        onChange={event => dispatch({ type: 'field', field: 'coachNotes', value: event.target.value })}
-                    />
-                </div>
-            ) : (
-                <button type="button" className={linkButtonClass} onClick={() => setShowNotes(true)}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden />Añadir nota
-                </button>
+                </EditorPanel>
             )}
 
             {!desktop && <AthletePreviewButton view={view} />}
@@ -426,8 +446,9 @@ export function CardioSessionEditor({
         <EditorEnvContext.Provider value={env}>
             {exercises === undefined && needsCatalog && <SharedCatalogLoader onLoad={onSharedCatalog} />}
             <div className="flex h-full min-h-0 flex-col">
-                <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:px-6 lg:pt-4">
-                    <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-base font-semibold lg:text-lg">{title}</DialogPrimitive.Title>
+                <div className="flex shrink-0 items-center gap-2 border-b border-border/70 bg-background px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:gap-3 lg:px-6 lg:py-3.5">
+                    <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.01em] lg:text-[19px]">{title}</DialogPrimitive.Title>
+                    {desktop && <ModeSwitch mode={state.mode} onMode={changeMode} />}
                     {onUseLegacyEditor && (
                         <DropdownMenu>
                             <DropdownMenuTrigger
@@ -453,13 +474,13 @@ export function CardioSessionEditor({
 
                 {desktop ? (
                     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto]">
-                        <div className="min-h-0 overflow-y-auto px-6 py-5" data-editor-column>{editorColumn}</div>
-                        <aside className="min-h-0 overflow-y-auto border-l border-border bg-secondary/30 px-5 py-5">
+                        <div className="min-h-0 overflow-y-auto bg-secondary/35 px-6 py-5 dark:bg-background" data-editor-column>{editorColumn}</div>
+                        <aside className="min-h-0 overflow-y-auto border-l border-border/70 bg-background px-6 py-5 dark:bg-secondary/25">
                             <AthletePreviewPanel view={view} />
                         </aside>
                     </div>
                 ) : (
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4" data-editor-column>{editorColumn}</div>
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-secondary/35 px-3 py-3 dark:bg-background" data-editor-column>{editorColumn}</div>
                 )}
 
                 <TotalsBar

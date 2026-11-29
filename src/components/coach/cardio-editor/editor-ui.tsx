@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import type { CardioPlanContext } from '@/types/cardio-plan'
 import { cn } from '@/lib/utils'
 import type { StationCatalog } from './stations'
@@ -101,11 +102,11 @@ export function Chip({ selected, onClick, children, className, disabled, ariaLab
             disabled={disabled}
             onClick={onClick}
             className={cn(
-                'inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors lg:min-h-9',
+                'inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium transition-colors lg:min-h-8',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:opacity-50',
                 selected
-                    ? 'border-transparent bg-[hsl(var(--primary-fill,var(--primary)))] text-white'
-                    : 'border-border bg-background text-foreground hover:bg-secondary',
+                    ? 'border-transparent bg-[hsl(var(--primary-fill,var(--primary)))] text-white shadow-sm'
+                    : 'border-border/80 bg-background text-foreground/80 hover:border-border hover:bg-secondary hover:text-foreground',
                 className,
             )}
         >
@@ -114,24 +115,63 @@ export function Chip({ selected, onClick, children, className, disabled, ariaLab
     )
 }
 
-/** Etiqueta pequeña en mayúsculas, como las de la web. */
+/** Etiqueta de un campo: corta, en gris y sin mayúsculas, para que el formulario respire. */
 export function SmallLabel({ children, htmlFor, className, id }: { children: ReactNode; htmlFor?: string; className?: string; id?: string }) {
     const Tag = htmlFor ? 'label' : 'p'
     return (
         <Tag
             id={id}
             htmlFor={htmlFor}
-            className={cn('block font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground', className)}
+            className={cn('block text-[12.5px] font-semibold text-muted-foreground', className)}
         >
             {children}
         </Tag>
     )
 }
 
-export const inputClass = 'h-11 lg:h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm tabular-nums outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive'
+/** Grupo del editor (Sesión, Estructura, Para el atleta): tarjeta con su título. */
+export function EditorPanel({ title, action, children, className, ...rest }: {
+    title?: string
+    action?: ReactNode
+    children: ReactNode
+    className?: string
+} & Record<`data-${string}`, string | boolean | undefined>) {
+    return (
+        <section className={cn('rounded-2xl border border-border/70 bg-card p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:p-5', className)} {...rest}>
+            {(title || action) && (
+                <div className="mb-4 flex min-h-8 items-center justify-between gap-3">
+                    {title && <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">{title}</h3>}
+                    {action}
+                </div>
+            )}
+            {children}
+        </section>
+    )
+}
+
+/** Botón de añadir en forma de pastilla (Paso, Repetición, Estación…). */
+export function AddPill({ children, onClick, ariaLabel }: { children: ReactNode; onClick: () => void; ariaLabel?: string }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-label={ariaLabel}
+            className={cn(
+                'inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-border px-3 text-[13px] font-medium text-foreground/75 transition-colors lg:min-h-8',
+                'hover:border-[hsl(var(--primary-fill,var(--primary))/0.6)] hover:bg-[hsl(var(--primary-fill,var(--primary))/0.06)] hover:text-foreground',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            )}
+        >
+            <Plus className="h-3.5 w-3.5 text-[hsl(var(--primary-fill,var(--primary)))]" aria-hidden />
+            {children}
+        </button>
+    )
+}
+
+export const inputClass = 'h-11 lg:h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm tabular-nums outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/20 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive'
 export const selectClass = 'h-11 lg:h-10 min-w-0 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
-export const textareaClass = 'min-h-[84px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
-export const linkButtonClass = 'inline-flex min-h-11 lg:min-h-9 items-center gap-1 rounded-md px-1 text-[13px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:no-underline'
+export const textareaClass = 'min-h-[84px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70 hover:border-foreground/20 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
+export const linkButtonClass = 'inline-flex min-h-11 lg:min-h-8 items-center gap-1 rounded-md px-1 text-[13px] font-semibold text-[hsl(var(--primary-fill,var(--primary)))] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:no-underline dark:text-primary'
 
 // Colores de intensidad: los de `.nt-cv` (nt-premium.css) en claro y oscuro.
 const LEVEL_BG: Record<number, string> = {
@@ -168,7 +208,7 @@ const BAR_HEIGHT: Record<number, string> = { 0: 'h-[22%]', 1: 'h-[34%]', 2: 'h-[
 export function EditorIntensityBar({ chart }: { chart: Array<{ weight: number; level: number; tone: string }> }) {
     if (!chart.length) return null
     return (
-        <div className="flex h-8 items-end gap-[2px]" aria-hidden>
+        <div className="flex h-12 items-end gap-[3px] rounded-xl bg-secondary/50 px-2.5 pb-2 pt-2.5 dark:bg-secondary/40" aria-hidden data-editor-chart>
             {chart.map((segment, index) => (
                 <span
                     key={index}

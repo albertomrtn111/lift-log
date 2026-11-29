@@ -56,6 +56,22 @@ function Week() {
                     ))}
                 </div>
             </section>
+            {/* Semana de 7 columnas real: con la barra lateral, cada tarjeta mide unos 96 px
+                y lleva el menú «⋯» y la marca de completada, como en PlanningTab. */}
+            <section aria-label="Semana estrecha" className="coach-shell">
+                <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Semana estrecha (96 px)</h2>
+                <div className="flex flex-wrap gap-3">
+                    {FIXTURES.map(({ id, row }) => (
+                        <div key={id} data-narrow={id} className="w-24 shrink-0">
+                            <CoachCardioCardBody
+                                view={coachView(row)}
+                                completed
+                                menu={<button type="button" className="h-7 w-7 rounded-full" aria-label="Opciones">⋯</button>}
+                            />
+                        </div>
+                    ))}
+                </div>
+            </section>
             <section aria-label="Plan del atleta" className="app-mobile-shell max-w-md">
                 <div className="app-mobile-main space-y-2">
                 <h2 className="text-sm font-semibold text-muted-foreground">Plan del atleta</h2>

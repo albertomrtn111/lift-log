@@ -10,7 +10,29 @@ import { Chip, FieldErrors, SmallLabel, inputClass, useEditorEnv } from './edito
 // Selector de dos niveles (deporte y tipo de sesión), piscina en natación,
 // nombre automático y modo de escribir la sesión (diseño §1.1).
 
-export function SportTypePicker({ sport, sessionType, poolLength, name, suggested, nameTouched, mode, nameErrors, onMode }: {
+/** «Por pasos» o «Texto libre»: en el ordenador va en la cabecera del editor. */
+export function ModeSwitch({ mode, onMode, className }: { mode: 'steps' | 'text'; onMode: (mode: 'steps' | 'text') => void; className?: string }) {
+    return (
+        <div className={cn('inline-flex rounded-xl bg-secondary/70 p-1', className)} role="group" aria-label="Cómo escribes la sesión">
+            {([['steps', 'Por pasos'], ['text', 'Texto libre']] as const).map(([key, label]) => (
+                <button
+                    key={key}
+                    type="button"
+                    aria-pressed={mode === key}
+                    onClick={() => onMode(key)}
+                    className={cn(
+                        'min-h-9 flex-1 whitespace-nowrap rounded-lg px-3.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8',
+                        mode === key ? 'bg-background text-foreground shadow-sm ring-1 ring-border/70' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                >
+                    {label}
+                </button>
+            ))}
+        </div>
+    )
+}
+
+export function SportTypePicker({ sport, sessionType, poolLength, name, suggested, nameTouched, mode, nameErrors, onMode, showMode }: {
     sport: string
     sessionType: string | null
     poolLength: 25 | 50 | null
@@ -20,6 +42,8 @@ export function SportTypePicker({ sport, sessionType, poolLength, name, suggeste
     mode: 'steps' | 'text'
     nameErrors?: string[]
     onMode: (mode: 'steps' | 'text') => void
+    /** En el móvil el modo va aquí; en el ordenador, en la cabecera. */
+    showMode: boolean
 }) {
     const { dispatch } = useEditorEnv()
     const id = useId()
@@ -30,10 +54,14 @@ export function SportTypePicker({ sport, sessionType, poolLength, name, suggeste
     const nameError = nameErrors?.length ? `${id}-name-error` : undefined
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-5">
             <div className="space-y-2">
                 <SmallLabel id={`${id}-sport`}>Deporte</SmallLabel>
-                <div className={cn('grid gap-2 sm:flex sm:flex-wrap', sports.length === 4 ? 'grid-cols-4' : 'grid-cols-3')} role="group" aria-labelledby={`${id}-sport`}>
+                <div
+                    className={cn('grid gap-1 rounded-2xl bg-secondary/60 p-1 sm:flex sm:flex-wrap', sports.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}
+                    role="group"
+                    aria-labelledby={`${id}-sport`}
+                >
                     {sports.map(key => {
                         const item = cardioSportDef(key)!
                         const Icon = cardioIcon(item.icon)
@@ -45,13 +73,16 @@ export function SportTypePicker({ sport, sessionType, poolLength, name, suggeste
                                 aria-pressed={selected}
                                 onClick={() => dispatch({ type: 'sport', sport: key })}
                                 className={cn(
-                                    'flex min-h-[68px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[13px] font-medium transition-colors sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3',
+                                    'flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[13px] font-semibold transition-all sm:min-h-10 sm:flex-row sm:gap-2 sm:py-1.5 sm:pl-1.5 sm:pr-3.5',
                                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    sportToneClass(item.tone),
                                     key === 'hybrid' && sports.length !== 4 && 'col-span-2',
-                                    selected ? 'border-[hsl(var(--primary-fill,var(--primary)))] bg-[hsl(var(--primary-fill,var(--primary))/0.08)] ring-1 ring-[hsl(var(--primary-fill,var(--primary)))]' : 'border-border bg-background hover:bg-secondary',
+                                    selected
+                                        ? 'bg-background text-foreground shadow-sm ring-1 ring-border/80'
+                                        : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
                                 )}
                             >
-                                <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-lg nt-sport-tile', sportToneClass(item.tone))} aria-hidden>
+                                <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-lg transition-opacity', selected ? 'nt-sport-tile' : 'opacity-70')} aria-hidden>
                                     <Icon className="h-4 w-4" />
                                 </span>
                                 {item.label}
@@ -75,8 +106,8 @@ export function SportTypePicker({ sport, sessionType, poolLength, name, suggeste
             )}
 
             {sport === 'swim' && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <SmallLabel id={`${id}-pool`} className="mr-1">Piscina</SmallLabel>
+                <div className="flex flex-wrap items-center gap-3">
+                    <SmallLabel id={`${id}-pool`}>Piscina</SmallLabel>
                     <div className="flex gap-1.5" role="group" aria-labelledby={`${id}-pool`}>
                         {([25, 50] as const).map(length => (
                             <Chip key={length} selected={poolLength === length} onClick={() => dispatch({ type: 'pool', poolLength: length })}>{length} m</Chip>
@@ -85,51 +116,37 @@ export function SportTypePicker({ sport, sessionType, poolLength, name, suggeste
                 </div>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-                <div className="min-w-0 space-y-1.5">
-                    <SmallLabel htmlFor={`${id}-name`}>Nombre</SmallLabel>
-                    <input
-                        id={`${id}-name`}
-                        className={inputClass}
-                        value={shownName}
-                        placeholder={sport === 'other' ? 'Pádel, elíptica, senderismo…' : suggested}
-                        aria-invalid={nameError ? true : undefined}
-                        aria-describedby={nameError ?? `${id}-name-hint`}
-                        onFocus={event => {
-                            // Al entrar, el nombre automático pasa a ser editable y queda seleccionado
-                            if (!nameTouched && suggested) {
-                                dispatch({ type: 'name', name: suggested })
-                                const input = event.currentTarget
-                                requestAnimationFrame(() => input.select())
-                            }
-                        }}
-                        onBlur={() => { if (name.trim() === suggested) dispatch({ type: 'name', name: '' }) }}
-                        onChange={event => dispatch({ type: 'name', name: event.target.value })}
-                    />
-                    {nameError
-                        ? <FieldErrors id={nameError} messages={nameErrors} />
-                        : <p id={`${id}-name-hint`} className="text-[12px] text-muted-foreground">{sport === 'other' ? 'Escribe qué es: es el nombre que verá el atleta.' : 'Se rellena solo; puedes cambiarlo.'}</p>}
-                </div>
-                <div className="space-y-1.5">
-                    <SmallLabel id={`${id}-mode`}>¿Cómo la escribes?</SmallLabel>
-                    <div className="inline-flex rounded-xl border border-border bg-secondary/50 p-0.5" role="group" aria-labelledby={`${id}-mode`}>
-                        {([['steps', 'Por pasos (tipo Garmin)'], ['text', 'Texto libre']] as const).map(([key, label]) => (
-                            <button
-                                key={key}
-                                type="button"
-                                aria-pressed={mode === key}
-                                onClick={() => onMode(key)}
-                                className={cn(
-                                    'min-h-9 rounded-[10px] px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                    mode === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                                )}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+            <div className="space-y-1.5">
+                <SmallLabel htmlFor={`${id}-name`}>Nombre</SmallLabel>
+                <input
+                    id={`${id}-name`}
+                    className={cn(inputClass, 'text-[15px] font-medium')}
+                    value={shownName}
+                    placeholder={sport === 'other' ? 'Pádel, elíptica, senderismo…' : suggested}
+                    aria-invalid={nameError ? true : undefined}
+                    aria-describedby={nameError ?? (sport === 'other' ? `${id}-name-hint` : undefined)}
+                    onFocus={event => {
+                        // Al entrar, el nombre automático pasa a ser editable y queda seleccionado
+                        if (!nameTouched && suggested) {
+                            dispatch({ type: 'name', name: suggested })
+                            const input = event.currentTarget
+                            requestAnimationFrame(() => input.select())
+                        }
+                    }}
+                    onBlur={() => { if (name.trim() === suggested) dispatch({ type: 'name', name: '' }) }}
+                    onChange={event => dispatch({ type: 'name', name: event.target.value })}
+                />
+                {nameError
+                    ? <FieldErrors id={nameError} messages={nameErrors} />
+                    : sport === 'other' && <p id={`${id}-name-hint`} className="text-[12px] text-muted-foreground">Escribe qué es: es el nombre que verá el atleta.</p>}
             </div>
+
+            {showMode && (
+                <div className="space-y-2">
+                    <SmallLabel>Cómo la escribes</SmallLabel>
+                    <ModeSwitch mode={mode} onMode={onMode} className="flex w-full" />
+                </div>
+            )}
         </div>
     )
 }

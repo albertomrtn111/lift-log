@@ -6,7 +6,6 @@ import { Eye, X } from 'lucide-react'
 import { CardioPlanView } from '@/components/cardio/CardioPlanView'
 import type { CardioSessionView } from '@/types/cardio-plan'
 import { cn } from '@/lib/utils'
-import { SmallLabel } from './editor-ui'
 
 // «Así lo verá cuando guardes»: el componente de la ficha del atleta
 // (CardioPlanView) con la fila que se va a guardar, a 375 px como un móvil.
@@ -45,17 +44,31 @@ export function PhoneFrame({ view, theme }: { view: CardioSessionView; theme: Th
             className={cn('w-[375px] max-w-full rounded-[28px] px-4 pb-5 pt-4 ring-1 ring-inset', theme === 'dark' ? 'bg-[#0a0f1c] text-[#e7ecf4] ring-[#263047]' : 'bg-[#f6f6f3] text-[#0c0f17] ring-[#e5e4de]')}
         >
             <p className="mb-3 truncate text-[17px] font-semibold tracking-[-0.015em]">{view.title}</p>
-            <CardioPlanView view={view} theme={theme} showTitle={false} />
+            {isEmptyView(view) ? (
+                <p className={cn('rounded-2xl border border-dashed px-4 py-5 text-center text-[13px] leading-relaxed', theme === 'dark' ? 'border-[#263047] text-[#8b95a8]' : 'border-[#dcdbd4] text-[#6b7180]')}>
+                    Añade pasos o escribe el entrenamiento y aquí verás la sesión tal como le llegará.
+                </p>
+            ) : (
+                <CardioPlanView view={view} theme={theme} showTitle={false} />
+            )}
         </div>
     )
+}
+
+/** Sesión sin pasos ni texto todavía: la ficha solo tendría la cabecera. */
+function isEmptyView(view: CardioSessionView): boolean {
+    return !view.sections.length && !view.freeText && !view.message
 }
 
 export function AthletePreviewPanel({ view }: { view: CardioSessionView }) {
     const [theme, setTheme] = useState<Theme>(pageTheme)
     return (
-        <div className="space-y-3" data-athlete-preview>
-            <div className="flex items-center justify-between gap-2">
-                <SmallLabel>Así lo verá cuando guardes</SmallLabel>
+        <div className="space-y-4" data-athlete-preview>
+            <div className="flex items-center justify-between gap-3">
+                <div>
+                    <p className="text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">Así lo verá cuando guardes</p>
+                    <p className="text-[12px] leading-4 text-muted-foreground">La ficha del atleta en su móvil</p>
+                </div>
                 <ThemeSwitch theme={theme} onChange={setTheme} />
             </div>
             <PhoneFrame view={view} theme={theme} />
