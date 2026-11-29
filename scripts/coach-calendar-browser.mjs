@@ -142,17 +142,19 @@ try {
         assert.equal(card.athlete.line, card.coach.line, `${id}: totales distintos (coach «${card.coach.line}», atleta «${card.athlete.line}»)`)
         assert.equal(card.athlete.tone, card.coach.tone, `${id}: color distinto`)
       }
-      // En la semana estrecha la etiqueta ocupa el ancho de la tarjeta y como mucho dos líneas
-      // (antes compartía fila con el icono y el menú y se partía letra a letra).
+      // En la semana estrecha (96 px) el nombre ocupa el ancho de la tarjeta y como mucho dos líneas,
+      // y no hay etiqueta visible: el tipo se ve por el icono (antes se partía letra a letra).
       const narrow = await page.evaluate(() => [...document.querySelectorAll('[data-narrow]')].map(holder => {
-        const labelEl = holder.querySelector('[data-card-label]')
-        const box = labelEl.getBoundingClientRect()
-        const lineHeight = parseFloat(getComputedStyle(labelEl).lineHeight)
-        return { id: holder.dataset.narrow, width: box.width, lines: Math.round(box.height / lineHeight) }
+        const title = holder.querySelector('[data-card-title]')
+        const label = holder.querySelector('[data-card-label]')
+        const box = title.getBoundingClientRect()
+        const lineHeight = parseFloat(getComputedStyle(title).lineHeight)
+        return { id: holder.dataset.narrow, width: box.width, lines: Math.round(box.height / lineHeight), labelWidth: label.getBoundingClientRect().width }
       }))
-      for (const { id, width, lines } of narrow) {
-        assert.ok(width >= 60, `${label} ${id}: la etiqueta solo tiene ${Math.round(width)} px de ancho`)
-        assert.ok(lines <= 2, `${label} ${id}: la etiqueta ocupa ${lines} líneas`)
+      for (const { id, width, lines, labelWidth } of narrow) {
+        assert.ok(width >= 60, `${label} ${id}: el nombre solo tiene ${Math.round(width)} px de ancho`)
+        assert.ok(lines <= 2, `${label} ${id}: el nombre ocupa ${lines} líneas`)
+        assert.ok(labelWidth <= 1, `${label} ${id}: la etiqueta del tipo se ve en la tarjeta`)
       }
       if (theme === 'light' && size === 'movil') {
         // Cada deporte se ve como tal, también las sesiones de Strava
