@@ -303,6 +303,8 @@ Deno.test('get_season_plan reads strength sessions, sets and RIR like Planificac
     sets: { target: 18, planned: 17, done: 3 },
     rir: { target: 2, planned: 2.1, done: 2 },
     programs: ['Fuerza 5x5'],
+    // Sin grupos en los ejercicios: todo va a «Sin grupo» (fase 2)
+    muscle_groups: { sin_grupo: { planned: 17, done: 3, days: 2 } },
   })
   assert.equal(first.strength_focus, 'fuerza')
   assert.equal(first.warnings, undefined, '17 de 18 series y RIR a 0,1: dentro')
@@ -363,4 +365,83 @@ Deno.test('strength targets accept a number (sessions) or {sessions, sets, rir} 
     [[3, 50, 2], [3, 50, 2], [3, 50, 2], [3, 30, 3]])
   assert.equal(created.data.phases[0].strength_focus, 'hipertrofia')
   assert.deepEqual(created.data.totals.strength.sets, { target_total: 180, target_to_date: 50 })
+})
+
+// ---------------------------------------------------------------------------
+// Series por grupo muscular (NXT-191)
+// ---------------------------------------------------------------------------
+
+const groupTables = () => {
+  const tables: Record<string, any[]> = strengthTables()
+  tables.muscle_groups = [
+    { name: 'Pecho', legacy_key: 'pecho', counts_for_volume: true },
+    { name: 'Cuádriceps', legacy_key: 'cuádriceps', counts_for_volume: true },
+    { name: 'Piernas', legacy_key: null, counts_for_volume: false },
+  ]
+  // d1: e1 cuádriceps (catálogo), e2 pecho (clave interna), e3 sin grupo; d2: e4 piernas (no cuenta), e5 cuádriceps
+  const groups: Record<string, Row> = {
+    e1: { muscle_group: null, exercise_catalog: { primary_group: 'Cuádriceps' } },
+    e2: { muscle_group: 'pecho', exercise_catalog: null },
+    e3: { muscle_group: null, exercise_catalog: null },
+    e4: { muscle_group: null, exercise_catalog: { primary_group: 'Piernas' } },
+    e5: { muscle_group: 'cuádriceps', exercise_catalog: null },
+  }
+  tables.training_exercises = tables.training_exercises.map((exercise) => ({ ...exercise, ...groups[exercise.id] }))
+  tables.season_plans = [{
+    ...strengthSeason,
+    season_weeks: strengthSeason.season_weeks.map((week) => ({
+      ...week, season_week_muscle_targets: week.id === 'w1' ? [{ muscle_group: 'Cuádriceps', target_sets: 9 }, { muscle_group: 'Pecho', target_sets: 4 }] : [],
+    })),
+  }]
+  return tables
+}
+type Row = Record<string, any>
+
+Deno.test('get_season_plan and get_week_progress give sets per muscle group like Analítica', async () => {
+  const { run } = fixture(groupTables(), ok, ON)
+  const { data } = await run('get_season_plan', { client_id: client })
+  assert.deepEqual(data.weeks[0].disciplines.strength.muscle_groups, {
+    'Pecho': { target: 4, planned: 3, done: 0, days: 1 },
+    'Cuádriceps': { target: 9, planned: 6, done: 2, days: 2 },
+    otros_grupos: { planned: 5, done: 1, days: 1 },
+    sin_grupo: { planned: 3, done: 0, days: 1 },
+  })
+  // Semana 2: solo el día A (B quitado), sin objetivos por grupo
+  assert.deepEqual(data.weeks[1].disciplines.strength.muscle_groups, {
+    'Pecho': { target: null, planned: 3, done: 0, days: 1 },
+    'Cuádriceps': { target: null, planned: 4, done: 0, days: 1 },
+    sin_grupo: { planned: 3, done: 0, days: 1 },
+  })
+  const week = await run('get_week_progress', { client_id: client, date: '2026-10-12' })
+  assert.deepEqual(week.data.disciplines.strength.muscle_groups['Cuádriceps'], { target: 9, planned: 6, done: 2, days: 2 })
+})
+
+Deno.test('muscle_targets are written per week, previewed and spread from base_muscle_targets', async () => {
+  const { run, calls } = fixture({ season_plans: [groupTables().season_plans[0]] }, () => ({ data: { id: seasonId, name: 'Maratón', status: 'active', updated_at: version, target_count: 2 }, error: null }), ON)
+  const preview = await run('update_season_weeks', {
+    client_id: client, season_id: seasonId, expected_updated_at: version, dry_run: true,
+    weeks: [{ week_number: 1, muscle_targets: { 'Cuádriceps': 12, 'Pecho': null, 'Glúteos': 8 } }],
+  })
+  assert.deepEqual(preview.data.after[0].disciplines.strength.muscle_groups, { 'Cuádriceps': { target: 12 }, 'Glúteos': { target: 8 } })
+  await run('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 2, muscle_targets: { 'Pecho': 10 } }] })
+  assert.deepEqual(calls[0].args.p_payload.week_changes, [{ week_start: '2026-10-19', week_number: 2, muscle_targets: [{ group: 'Pecho', sets: 10 }] }])
+
+  const created = fixture({}, () => ({ data: { id: seasonId, name: 'T', status: 'active', start_date: '2026-10-12', end_date: '2026-10-25', updated_at: version, week_count: 2, target_count: 2, phase_count: 0 }, error: null }), ON)
+  await created.run('create_season_plan', {
+    client_id: client, name: 'T', start_date: '2026-10-12', weeks: 2, disciplines: ['strength'],
+    base_muscle_targets: { 'Cuádriceps': 12, 'Pecho': 10 },
+    week_changes: [{ week_number: 2, week_type: 'descarga', muscle_targets: { 'Cuádriceps': 6 } }],
+  })
+  assert.deepEqual(created.calls[0].args.p_payload.week_changes, [
+    { week_start: '2026-10-12', week_number: 1, muscle_targets: [{ group: 'Cuádriceps', sets: 12 }, { group: 'Pecho', sets: 10 }] },
+    { week_start: '2026-10-19', week_number: 2, week_type: 'descarga', muscle_targets: [{ group: 'Pecho', sets: 10 }, { group: 'Cuádriceps', sets: 6 }] },
+  ])
+})
+
+Deno.test('muscle targets need the phase switch, a strength season and a volume group', async () => {
+  const off = fixture({ season_plans: [strengthSeason] })
+  assert.throws(() => off.parse('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, muscle_targets: { 'Pecho': 10 } }] }))
+  const on = fixture({ season_plans: [season] }, ok, ON)
+  assert.throws(() => on.parse('update_season_weeks', { client_id: client, season_id: seasonId, expected_updated_at: version, weeks: [{ week_number: 1, muscle_targets: { 'Piernas': 10 } }] }))
+  assert.throws(() => normalizeWeekChanges([{ week_number: 1, muscle_targets: { 'Pecho': 10 } }], '2026-10-12', 2, ['run']), /no tiene fuerza/)
 })

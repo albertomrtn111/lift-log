@@ -17,9 +17,11 @@
 /** @typedef {'sessions' | 'sets' | 'rir'} StrengthMeasure */
 /** @typedef {{ sessions: number | null, sets: number | null, rir: number | null }} StrengthTarget */
 /** @typedef {{ sessions: number, sets: number, rir: number | null }} StrengthAmount */
-/** @typedef {{ date: string, dayId?: string | null, programName?: string | null, exercises?: Array<{ sets?: number | null, rir?: number | string | null }> }} PlannedStrengthDay */
+/** @typedef {{ date: string, dayId?: string | null, programName?: string | null, exercises?: Array<{ sets?: number | null, rir?: number | string | null, group?: string }> }} PlannedStrengthDay */
 /** @typedef {{ date: string, dayId?: string | null }} CompletedStrengthSession */
-/** @typedef {{ date: string, dayId?: string | null, rir?: number | null, estimated?: boolean }} LoggedStrengthSet */
+/** @typedef {{ date: string, dayId?: string | null, rir?: number | null, estimated?: boolean, group?: string }} LoggedStrengthSet */
+/** Series por grupo de una semana (fase 2): clave de muscle-groups.js → programado, hecho y días con el grupo programado */
+/** @typedef {Record<string, { planned: number, done: number, days: number, doneDays: number }>} StrengthGroupVolume */
 
 /** @type {StrengthMeasure[]} */
 export const STRENGTH_MEASURES = ['sessions', 'sets', 'rir']
@@ -65,14 +67,24 @@ export function prescribedLoad(exercises) {
   return { sets, rirWeighted, rirSets }
 }
 
-/** @returns {{ planned: StrengthAmount, done: StrengthAmount, doneEstimated: number, programNames: string[] }} */
+/** @returns {{ planned: StrengthAmount, done: StrengthAmount, doneEstimated: number, programNames: string[], groups: StrengthGroupVolume }} */
 function emptyWeek() {
   return {
     planned: { sessions: 0, sets: 0, rir: null },
     done: { sessions: 0, sets: 0, rir: null },
     doneEstimated: 0,
     programNames: [],
+    groups: {},
   }
+}
+
+/** Suma series a un grupo (solo si la entrada trae grupo: sin él, la fase 1 no reparte por grupos) */
+function addToGroup(acc, group, field, count, date) {
+  if (!group) return
+  const entry = acc.get(group) ?? { planned: 0, done: 0, days: new Set(), doneDays: new Set() }
+  entry[field] += count
+  if (count > 0) (field === 'planned' ? entry.days : entry.doneDays).add(String(date).slice(0, 10))
+  acc.set(group, entry)
 }
 
 /**
@@ -98,6 +110,7 @@ export function aggregateStrengthWeeks({ weekStarts, mondayOf, planned = [], com
       completedDayIds: new Set(),
       completedDates: new Set(),
       loggedGroups: new Map(),
+      muscle: new Map(),
     })
   }
 
@@ -111,6 +124,9 @@ export function aggregateStrengthWeeks({ weekStarts, mondayOf, planned = [], com
     const acc = work.get(weekStart).plannedRir
     acc.weighted += load.rirWeighted
     acc.sets += load.rirSets
+    for (const exercise of day.exercises ?? []) {
+      addToGroup(work.get(weekStart).muscle, exercise?.group, 'planned', Math.max(0, Math.round(finite(exercise?.sets) ?? 0)), day.date)
+    }
     const name = day.programName ? String(day.programName) : null
     if (name && !week.programNames.includes(name)) week.programNames.push(name)
   }
@@ -137,6 +153,7 @@ export function aggregateStrengthWeeks({ weekStarts, mondayOf, planned = [], com
       acc.doneRir.sum += rir
       acc.doneRir.count += 1
     }
+    addToGroup(acc.muscle, set.group, 'done', 1, set.date)
     // Las series de un mismo día del programa en una semana son una sola sesión.
     const key = set.dayId ? `day:${set.dayId}` : `date:${String(set.date).slice(0, 10)}`
     if (!acc.loggedGroups.has(key)) acc.loggedGroups.set(key, set)
@@ -150,6 +167,9 @@ export function aggregateStrengthWeeks({ weekStarts, mondayOf, planned = [], com
     }
     week.planned.rir = acc.plannedRir.sets > 0 ? roundRir(acc.plannedRir.weighted / acc.plannedRir.sets) : null
     week.done.rir = acc.doneRir.count > 0 ? roundRir(acc.doneRir.sum / acc.doneRir.count) : null
+    for (const [group, entry] of acc.muscle) {
+      week.groups[group] = { planned: entry.planned, done: entry.done, days: entry.days.size, doneDays: entry.doneDays.size }
+    }
   }
   return result
 }
@@ -157,13 +177,15 @@ export function aggregateStrengthWeeks({ weekStarts, mondayOf, planned = [], com
 /**
  * Series registradas de las filas de training_exercise_sets, con el criterio de
  * Analítica: solo las que tienen fecha real (performed_at), en el día local del
- * espacio de trabajo. Sin Modo Sala.
+ * espacio de trabajo. Sin Modo Sala. Con `groupOf`, cada serie lleva la clave de
+ * grupo de su ejercicio (fase 2).
  *
  * @param {Array<{ performed_at?: string | null, performed_at_estimated?: boolean | null, rir?: number | null, training_exercises?: any }>} rows
  * @param {(date: Date) => string} toDay fecha local "YYYY-MM-DD" de un instante
+ * @param {(exercise: any) => string} [groupOf]
  * @returns {LoggedStrengthSet[]}
  */
-export function loggedSetsFromRows(rows, toDay) {
+export function loggedSetsFromRows(rows, toDay, groupOf) {
   /** @type {LoggedStrengthSet[]} */
   const sets = []
   for (const row of rows ?? []) {
@@ -176,6 +198,7 @@ export function loggedSetsFromRows(rows, toDay) {
       dayId: exercise?.day_id ?? null,
       rir: finite(row.rir),
       estimated: row.performed_at_estimated === true,
+      ...(groupOf ? { group: groupOf(exercise) } : {}),
     })
   }
   return sets

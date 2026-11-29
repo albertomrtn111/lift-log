@@ -1,6 +1,8 @@
 'use client'
 
-import { AlertTriangle } from 'lucide-react'
+import { useState } from 'react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { NO_GROUP, OTHER_GROUPS, isTargetGroup, sortGroups } from '@/lib/season/muscle-groups'
 import { cn } from '@/lib/utils'
 import { deviationStatus, formatAmount, measureFor, percentOf, targetAmount } from '@/lib/season/volume'
 import { formatRir, rirStatus } from '@/lib/season/strength'
@@ -135,11 +137,78 @@ function StrengthRow({ week, measure, label }: { week: SeasonWeek; measure: 'ses
     )
 }
 
-function StrengthBlock({ week, exercisesPerSession, studioSetsExcluded }: {
+const GROUP_MARK: Record<string, { symbol: string; label: string; className: string }> = {
+    ok: { symbol: '✓', label: 'dentro', className: 'text-emerald-600 dark:text-emerald-400' },
+    low: { symbol: '▼', label: 'por debajo', className: 'text-amber-600 dark:text-amber-400' },
+    high: { symbol: '▲', label: 'por encima', className: 'text-violet-600 dark:text-violet-400' },
+    empty: { symbol: '—', label: 'sin series', className: 'text-rose-600 dark:text-rose-400' },
+}
+
+/**
+ * Series por grupo muscular de la semana (§4.5): los grupos con objetivo y los
+ * que tienen series programadas, y aparte «Otros grupos» y «Sin grupo».
+ */
+function GroupDetail({ week, order }: { week: SeasonWeek; order: string[] }) {
+    const volume = week.disciplines.strength.groups ?? {}
+    const keys = sortGroups([...new Set([
+        ...Object.keys(week.muscleTargets),
+        ...Object.entries(volume).filter(([, value]) => value.planned > 0 || value.done > 0).map(([key]) => key),
+    ])], order)
+    if (!keys.length) return <p className="text-[11px] text-muted-foreground">Sin series por grupo esta semana.</p>
+    const targetSum = Object.values(week.muscleTargets).reduce((sum, value) => sum + value, 0)
+    return (
+        <div className="overflow-x-auto">
+            <table className="w-full min-w-[320px] text-[11px] tabular-nums">
+                <thead>
+                    <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
+                        <th className="py-1 pr-2 font-medium">Grupo</th>
+                        <th className="px-1 py-1 text-right font-medium">Objetivo</th>
+                        <th className="px-1 py-1 text-right font-medium">Programado</th>
+                        {week.timing !== 'future' && <th className="px-1 py-1 text-right font-medium">Hecho</th>}
+                        <th className="py-1 pl-1 text-right font-medium" title="Días de la semana con el grupo programado">Días</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {keys.map((key) => {
+                        const target = isTargetGroup(key) ? week.muscleTargets[key] ?? null : null
+                        const value = volume[key] ?? { planned: 0, done: 0, days: 0, doneDays: 0 }
+                        const status = deviationStatus(target, value.planned)
+                        const mark = target !== null ? GROUP_MARK[status] : null
+                        return (
+                            <tr key={key} className="border-t border-border/40">
+                                <td className={cn('py-1 pr-2', !isTargetGroup(key) && 'text-muted-foreground')}>
+                                    {key}
+                                    {key === NO_GROUP && <span className="block text-[10px]">Asígnales grupo en el programa</span>}
+                                    {key === OTHER_GROUPS && <span className="block text-[10px]">Piernas, cuerpo completo…: no cuentan por grupo</span>}
+                                </td>
+                                <td className="px-1 py-1 text-right">{target ?? '—'}</td>
+                                <td className="px-1 py-1 text-right">
+                                    {value.planned}
+                                    {mark && <span className={cn('ml-1', mark.className)} title={mark.label}>{mark.symbol}</span>}
+                                </td>
+                                {week.timing !== 'future' && <td className="px-1 py-1 text-right">{value.done}{week.timing === 'current' ? '…' : ''}</td>}
+                                <td className="py-1 pl-1 text-right">{value.days || '—'}</td>
+                            </tr>
+                        )
+                    })}
+                </tbody>
+            </table>
+            {targetSum > 0 && (
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                    Los objetivos por grupo suman {targetSum} series{week.disciplines.strength.target?.target_sets != null ? ` y el total de la semana es ${week.disciplines.strength.target.target_sets}` : ''}: no tienen por qué coincidir.
+                </p>
+            )}
+        </div>
+    )
+}
+
+function StrengthBlock({ week, exercisesPerSession, studioSetsExcluded, groupOrder }: {
     week: SeasonWeek
     exercisesPerSession: number | null
     studioSetsExcluded: boolean
+    groupOrder: string[]
 }) {
+    const [showGroups, setShowGroups] = useState(false)
     const meta = DISCIPLINE_META.strength
     const Icon = meta.icon
     const cell = week.disciplines.strength
@@ -179,6 +248,16 @@ function StrengthBlock({ week, exercisesPerSession, studioSetsExcluded }: {
                     {studioSetsExcluded ? 'Series hechas: solo entrenos de la app' : ''}
                 </p>
             )}
+            <button
+                type="button"
+                onClick={() => setShowGroups((current) => !current)}
+                aria-expanded={showGroups}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+            >
+                {showGroups ? 'Ocultar grupos musculares' : 'Ver por grupo muscular'}
+                <ChevronDown className={cn('h-3 w-3 transition-transform', showGroups && 'rotate-180')} />
+            </button>
+            {showGroups && <GroupDetail week={week} order={groupOrder} />}
         </li>
     )
 }
@@ -216,7 +295,7 @@ function WeekCard({ data, week, exercisesPerSession, onOpenSeason }: {
                     <CardioRow key={discipline} week={week} discipline={discipline} measure={measureFor(discipline, season.primaryUnit) as SeasonMeasure} />
                 ))}
                 {hasStrength && (
-                    <StrengthBlock week={week} exercisesPerSession={exercisesPerSession} studioSetsExcluded={data.studioSetsExcluded} />
+                    <StrengthBlock week={week} exercisesPerSession={exercisesPerSession} studioSetsExcluded={data.studioSetsExcluded} groupOrder={data.muscleGroups} />
                 )}
             </ul>
             {week.warnings.length > 0 && (

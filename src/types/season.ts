@@ -7,6 +7,28 @@ export type SeasonMeasure = 'minutes' | 'km' | 'sessions' | 'sets' | 'rir'
 /** Medidas de la fuerza: sesiones, series y RIR */
 export type StrengthMeasure = 'sessions' | 'sets' | 'rir'
 export type StrengthFocus = 'hipertrofia' | 'fuerza' | 'potencia' | 'pico' | 'mantenimiento' | 'recuperacion'
+export type SeasonPhaseType = 'base' | 'construccion' | 'especifico' | 'taper' | 'competicion' | 'transicion'
+
+/** Bloque (fase) de la temporada, con sus semanas (1 = la primera) */
+export interface SeasonPhase {
+    id: string
+    name: string
+    phaseType: SeasonPhaseType
+    startDate: string
+    endDate: string
+    fromWeek: number
+    toWeek: number
+    focus: string | null
+    strengthFocus: StrengthFocus | null
+}
+
+/** Series de un grupo muscular en la semana (fase 2): programado, hecho y días con el grupo programado */
+export interface SeasonGroupVolume {
+    planned: number
+    done: number
+    days: number
+    doneDays: number
+}
 export type SeasonWeekType = 'carga' | 'descarga' | 'test' | 'competicion' | 'transicion'
 export type SeasonWeekTiming = 'past' | 'current' | 'future'
 
@@ -38,6 +60,8 @@ export interface SeasonWeekDiscipline {
     doneEstimated?: number
     /** Solo fuerza: programas que cubren la semana */
     programNames?: string[]
+    /** Solo fuerza (fase 2): series por grupo, con «Sin grupo» y «Otros grupos» aparte */
+    groups?: Record<string, SeasonGroupVolume>
 }
 
 export interface SeasonWarning {
@@ -56,6 +80,8 @@ export interface SeasonWeek {
     /** Enfoque de fuerza de la fase */
     phaseStrengthFocus: StrengthFocus | null
     disciplines: Record<SeasonDiscipline, SeasonWeekDiscipline>
+    /** Series objetivo por grupo muscular (fase 2) */
+    muscleTargets: Record<string, number>
     /** Avisos de Planificación (como mucho dos) */
     warnings: SeasonWarning[]
 }
@@ -78,6 +104,10 @@ export interface SeasonOverview {
     today: string
     /** El espacio usa Modo Sala: sus series no cuentan en la temporada */
     studioSetsExcluded: boolean
+    /** Bloques de la temporada (fase 2) */
+    phases: SeasonPhase[]
+    /** Grupos musculares que admiten objetivo, en su orden */
+    muscleGroups: string[]
 }
 
 export interface SeasonEventOption {
@@ -94,4 +124,5 @@ export interface SeasonPlanningWeeks {
     weeks: SeasonWeek[]
     today: string
     studioSetsExcluded: boolean
+    muscleGroups: string[]
 }

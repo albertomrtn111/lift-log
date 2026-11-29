@@ -1,7 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Archive, CalendarRange, Flag, Loader2, MoreVertical } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Archive, CalendarRange, Flag, Loader2, MoreVertical, Plus } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
+import { sortGroups } from '@/lib/season/muscle-groups'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,6 +23,8 @@ import { DISCIPLINE_META, dayLabel } from './season-meta'
 import { SeasonCreateDialog } from './SeasonCreateDialog'
 import { SeasonGrid } from './SeasonGrid'
 import { SeasonVolumeChart } from './SeasonVolumeChart'
+import { SeasonBands } from './SeasonBands'
+import { SeasonBlockDialog, type BlockDraft } from './SeasonBlockDialog'
 
 function applyChanges(overview: SeasonOverview, changes: SeasonTargetChange[]): SeasonOverview {
     const unit = overview.season.primaryUnit
@@ -29,7 +34,14 @@ function applyChanges(overview: SeasonOverview, changes: SeasonTargetChange[]): 
             const weekChanges = changes.filter((change) => change.seasonWeekId === week.id)
             if (!weekChanges.length) return week
             const disciplines = { ...week.disciplines }
+            const muscleTargets = { ...week.muscleTargets }
             for (const change of weekChanges) {
+                // Series por grupo (fase 2): un número por grupo; null lo quita
+                if (change.muscleGroup) {
+                    if (change.value === null) delete muscleTargets[change.muscleGroup]
+                    else muscleTargets[change.muscleGroup] = change.value
+                    continue
+                }
                 // Cada cambio toca una medida; las demás de la fila se conservan (la fuerza tiene tres)
                 const measure = change.measure ?? measureFor(change.discipline, unit)
                 const current: SeasonWeekTarget = disciplines[change.discipline].target ?? {
@@ -39,7 +51,7 @@ function applyChanges(overview: SeasonOverview, changes: SeasonTargetChange[]): 
                 const empty = Object.values(next).every((value) => value === null || value === undefined)
                 disciplines[change.discipline] = { ...disciplines[change.discipline], target: empty ? null : next }
             }
-            return { ...week, disciplines }
+            return { ...week, disciplines, muscleTargets }
         }),
     }
 }
@@ -57,6 +69,16 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
     const [events, setEvents] = useState<SeasonEventOption[]>([])
     const [error, setError] = useState<string | null>(null)
     const [confirmArchive, setConfirmArchive] = useState(false)
+    // Fase 2: vista «Por grupo», grupos añadidos a mano y editor de bloques
+    const [groupMode, setGroupMode] = useState(false)
+    const [addedGroups, setAddedGroups] = useState<string[]>([])
+    const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null)
+
+    // Grupos de la vista «Por grupo»: los que tienen objetivo en alguna semana y los añadidos
+    const shownGroups = useMemo(() => {
+        const withTargets = (overview?.weeks ?? []).flatMap((week) => Object.keys(week.muscleTargets))
+        return sortGroups([...new Set([...withTargets, ...addedGroups])], overview?.muscleGroups)
+    }, [overview, addedGroups])
 
     const load = useCallback(async () => {
         const id = ++requestId.current
@@ -209,9 +231,60 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
 
             <SeasonVolumeChart season={season} weeks={weeks} onOpenWeek={openWeek} />
 
+            {SEASON_STRENGTH_ENABLED && (
+                <>
+                    <SeasonBands
+                        weeks={weeks}
+                        phases={overview.phases}
+                        showPrograms={season.disciplines.includes('strength')}
+                        onEditBlock={(phase, fromWeek, toWeek) => setBlockDraft({ phase, fromWeek, toWeek })}
+                    />
+                    <SeasonBlockDialog
+                        coachId={coachId}
+                        season={season}
+                        weeks={weeks}
+                        phases={overview.phases}
+                        muscleGroups={overview.muscleGroups}
+                        draft={blockDraft}
+                        onClose={() => setBlockDraft(null)}
+                        onSaved={load}
+                    />
+                </>
+            )}
+
             <div className="space-y-2">
                 <div>
-                    <h3 className="font-semibold">Objetivos por semana</h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold">Objetivos por semana</h3>
+                        {SEASON_STRENGTH_ENABLED && season.disciplines.includes('strength') && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                {groupMode && (
+                                    <Select value="" onValueChange={(group) => setAddedGroups((current) => [...current, group])}>
+                                        <SelectTrigger className="h-8 w-44 text-xs"><Plus className="mr-1 h-3.5 w-3.5" /><SelectValue placeholder="Añadir grupo" /></SelectTrigger>
+                                        <SelectContent>
+                                            {overview.muscleGroups.filter((group) => !shownGroups.includes(group)).map((group) => (
+                                                <SelectItem key={group} value={group}>{group}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                                <div className="flex gap-1 rounded-xl bg-muted p-1" role="tablist" aria-label="Columnas de fuerza">
+                                    {([[false, 'Fuerza: total'], [true, 'Por grupo']] as const).map(([value, label]) => (
+                                        <button
+                                            key={label}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={groupMode === value}
+                                            onClick={() => setGroupMode(value)}
+                                            className={cn('rounded-lg px-3 py-1 text-xs font-medium transition-all', groupMode === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
                         {SEASON_STRENGTH_ENABLED ? (
                             <>
@@ -229,9 +302,13 @@ export function SeasonTab({ clientId, coachId, onOpenWeek }: {
                         )}
                     </p>
                 </div>
+                {SEASON_STRENGTH_ENABLED && groupMode && shownGroups.length === 0 && (
+                    <p className="text-xs text-muted-foreground">Añade los grupos musculares que quieras planificar: cada uno tendrá su objetivo de series por semana. Los demás grupos no hace falta ponerlos.</p>
+                )}
                 <SeasonGrid
                     season={season}
                     weeks={weeks}
+                    groups={SEASON_STRENGTH_ENABLED && groupMode ? shownGroups : undefined}
                     onTargetsChange={handleTargetsChange}
                     onWeekTypeChange={handleWeekTypeChange}
                     onOpenWeek={openWeek}

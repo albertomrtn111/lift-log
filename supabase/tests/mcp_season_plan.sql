@@ -202,10 +202,44 @@ begin
   end;
   v_assertions := v_assertions + 1;
 
+  -- 12. Series por grupo muscular (NXT-191): se guardan, se borran con null y solo valen grupos con volumen.
+  select updated_at into v_version from public.season_plans where id = (v_second->>'id')::uuid;
+  v_result := public.update_nexttrain_season_plan(v_coach, v_client, (v_second->>'id')::uuid, jsonb_build_object(
+    'expected_updated_at', v_version, 'week_changes', jsonb_build_array(
+      jsonb_build_object('week_start', v_monday, 'muscle_targets', jsonb_build_array(
+        jsonb_build_object('group', 'Cuádriceps', 'sets', 14), jsonb_build_object('group', 'Pecho', 'sets', 12))),
+      jsonb_build_object('week_start', v_monday + 7, 'muscle_targets', jsonb_build_array(
+        jsonb_build_object('group', 'Cuádriceps', 'sets', 16))))));
+  v_result := public.update_nexttrain_season_plan(v_coach, v_client, (v_second->>'id')::uuid, jsonb_build_object(
+    'expected_updated_at', (v_result->>'updated_at'), 'week_changes', jsonb_build_array(
+      jsonb_build_object('week_start', v_monday, 'muscle_targets', jsonb_build_array(jsonb_build_object('group', 'Pecho', 'sets', null)))))));
+  if (select count(*) from public.season_week_muscle_targets m join public.season_weeks w on w.id = m.season_week_id
+      where w.season_plan_id = (v_second->>'id')::uuid) <> 2
+    or not exists (select 1 from public.season_week_muscle_targets m join public.season_weeks w on w.id = m.season_week_id
+      where w.season_plan_id = (v_second->>'id')::uuid and w.week_start = v_monday and m.muscle_group = 'Cuádriceps' and m.target_sets = 14) then
+    raise exception 'Series por grupo mal guardadas.';
+  end if;
+  begin
+    perform public.update_nexttrain_season_plan(v_coach, v_client, (v_second->>'id')::uuid, jsonb_build_object(
+      'expected_updated_at', (v_result->>'updated_at'), 'week_changes', jsonb_build_array(jsonb_build_object('week_start', v_monday,
+        'muscle_targets', jsonb_build_array(jsonb_build_object('group', 'Piernas', 'sets', 10))))));
+    raise exception 'Se aceptó un grupo que no cuenta para el volumen.';
+  exception when others then
+    if sqlerrm not like 'Grupo muscular no válido para objetivo%' then raise; end if;
+  end;
+  begin
+    insert into public.season_week_muscle_targets (season_week_id, muscle_group, target_sets)
+      select id, 'Cardio', 5 from public.season_weeks where season_plan_id = (v_second->>'id')::uuid limit 1;
+    raise exception 'La tabla aceptó un grupo sin volumen.';
+  exception when others then
+    if sqlerrm not like 'El grupo Cardio no admite objetivo%' then raise; end if;
+  end;
+  v_assertions := v_assertions + 1;
+
   execute 'reset role';
-  if v_assertions <> 11 then raise exception 'No se han completado las 11 verificaciones.'; end if;
+  if v_assertions <> 12 then raise exception 'No se han completado las 12 verificaciones.'; end if;
 end;
 $tests$;
 rollback;
-select 11 as assertions_completed_before_rollback,
+select 12 as assertions_completed_before_rollback,
   not exists(select 1 from public.clients where full_name = 'MCP season rollback test') as temporary_data_rolled_back;

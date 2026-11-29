@@ -3,7 +3,7 @@ import type { ElementType } from 'react'
 import { measureFor } from '@/lib/season/volume'
 import { STRENGTH_MEASURES } from '@/lib/season/strength'
 import { SEASON_STRENGTH_ENABLED } from '@/lib/season/strength-flag'
-import type { SeasonDiscipline, SeasonMeasure, SeasonPlan, SeasonWeekType, StrengthFocus } from '@/types/season'
+import type { SeasonDiscipline, SeasonMeasure, SeasonPhaseType, SeasonPlan, SeasonWeekType, StrengthFocus } from '@/types/season'
 
 // Mismos colores que Progreso → Cardio (carrera teal, bici ámbar, natación
 // azul, híbrido violeta) y Planificación (fuerza rojo)
@@ -50,6 +50,27 @@ export const MEASURE_LABEL: Record<SeasonMeasure, string> = {
     rir: 'RIR',
 }
 
+export const PHASE_TYPE_LABEL: Record<SeasonPhaseType, string> = {
+    base: 'Base',
+    construccion: 'Construcción',
+    especifico: 'Específico',
+    taper: 'Taper',
+    competicion: 'Competición',
+    transicion: 'Transición',
+}
+
+export const PHASE_TYPES = Object.keys(PHASE_TYPE_LABEL) as SeasonPhaseType[]
+
+/** Orientación de cada enfoque (§2.3): solo para rellenar la plantilla; el entrenador la cambia */
+export const STRENGTH_FOCUS_HINT: Record<StrengthFocus, { hint: string; startRir: number; endRir: number; step: number }> = {
+    hipertrofia: { hint: 'Volumen alto, 6-12 reps, RIR 1-3', startRir: 3, endRir: 1, step: 2 },
+    fuerza: { hint: 'Volumen medio, 3-6 reps, RIR 1-3', startRir: 3, endRir: 1, step: 2 },
+    potencia: { hint: 'Volumen bajo, pocas reps a máxima velocidad, RIR 3 o más', startRir: 4, endRir: 3, step: 0 },
+    pico: { hint: 'Volumen muy bajo e intensidad alta antes de una competición o un test', startRir: 2, endRir: 1, step: -4 },
+    mantenimiento: { hint: 'Volumen mínimo para no perder fuerza mientras manda otra disciplina', startRir: 3, endRir: 3, step: 0 },
+    recuperacion: { hint: 'Transición o vuelta tras lesión', startRir: 4, endRir: 3, step: 0 },
+}
+
 export const STRENGTH_FOCUS_LABEL: Record<StrengthFocus, string> = {
     hipertrofia: 'Hipertrofia',
     fuerza: 'Fuerza',
@@ -62,15 +83,28 @@ export const STRENGTH_FOCUS_LABEL: Record<StrengthFocus, string> = {
 export interface SeasonColumn {
     discipline: SeasonDiscipline
     measure: SeasonMeasure
+    /** Fase 2: columna de series de un grupo muscular (vista «Por grupo») */
+    muscleGroup?: string
     /** Primera columna de su disciplina */
     first: boolean
     /** La disciplina tiene varias columnas (fuerza: sesiones, series y RIR) */
     grouped: boolean
 }
 
-/** Columnas de objetivo de la temporada: una por disciplina y tres para la fuerza (con el interruptor encendido) */
-export function seasonColumns(season: Pick<SeasonPlan, 'disciplines' | 'primaryUnit'>): SeasonColumn[] {
-    return season.disciplines.flatMap((discipline) => {
+/**
+ * Columnas de objetivo de la temporada: una por disciplina y tres para la
+ * fuerza (con el interruptor encendido). Con `groups` (vista «Por grupo»), la
+ * fuerza enseña sus series totales y una columna por grupo muscular.
+ */
+export function seasonColumns(season: Pick<SeasonPlan, 'disciplines' | 'primaryUnit'>, options: { groups?: string[] } = {}): SeasonColumn[] {
+    return season.disciplines.flatMap((discipline): SeasonColumn[] => {
+        if (discipline === 'strength' && SEASON_STRENGTH_ENABLED && options.groups) {
+            const columns: Array<Pick<SeasonColumn, 'measure' | 'muscleGroup'>> = [
+                { measure: 'sets' },
+                ...options.groups.map((group) => ({ measure: 'sets' as SeasonMeasure, muscleGroup: group })),
+            ]
+            return columns.map((column, index) => ({ discipline, ...column, first: index === 0, grouped: columns.length > 1 }))
+        }
         const measures: SeasonMeasure[] = discipline === 'strength' && SEASON_STRENGTH_ENABLED
             ? [...STRENGTH_MEASURES]
             : [measureFor(discipline, season.primaryUnit) as SeasonMeasure]
