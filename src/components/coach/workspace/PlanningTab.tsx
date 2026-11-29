@@ -1231,8 +1231,8 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
             <span className="nt-sport-fill absolute inset-y-0 left-0 w-1" aria-hidden />
             <CardContent className="p-2.5 pl-3.5 sm:p-3 sm:pl-4">
                 <div className="mb-1 flex items-center justify-between gap-1">
-                    <span className="nt-sport-tile flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
-                        <Dumbbell className="h-3.5 w-3.5" />
+                    <span className="nt-sport-tile flex h-6 w-6 shrink-0 items-center justify-center rounded-md" title="Fuerza">
+                        <Dumbbell className="h-3.5 w-3.5" aria-hidden />
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
                         {(item as any).is_completed && <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
@@ -1279,7 +1279,7 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
                         <GripVertical className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-40" />
                     </div>
                 </div>
-                <p className="mb-0.5 text-[10px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted-foreground">Fuerza</p>
+                <span className="sr-only">Fuerza: </span>
                 <h4 className="line-clamp-2 hyphens-auto break-words text-sm font-bold leading-snug text-foreground" lang="es">
                     {(item as any).training_days?.name || 'Sesión de fuerza'}
                 </h4>
