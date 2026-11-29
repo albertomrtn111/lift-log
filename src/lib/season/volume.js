@@ -12,6 +12,7 @@
 // para probarlo con node --test.
 
 import { cardioDiscipline } from '../cardio/discipline.js'
+import { resolveCardioCategory } from '../cardio/taxonomy.js'
 
 /** @typedef {'run' | 'bike' | 'swim' | 'strength' | 'other'} SeasonDiscipline */
 /** @typedef {'time' | 'distance'} SeasonUnit */
@@ -30,6 +31,19 @@ const FROM_CARDIO = { running: 'run', bicicleta: 'bike', natacion: 'swim', hibri
  */
 export function seasonDiscipline(...values) {
   return /** @type {SeasonDiscipline} */ (FROM_CARDIO[cardioDiscipline(...values)] ?? 'other')
+}
+
+const FROM_SPORT = { run: 'run', bike: 'bike', swim: 'swim' }
+
+/**
+ * Disciplina de temporada de una sesión de cardio planificada, con el mismo
+ * deporte que ven el entrenador y el atleta (taxonomía): «Otro» e Híbrido no
+ * cuentan como carrera.
+ * @param {{ name?: string | null, structure?: any, training_type?: string | null, activity_type?: string | null } | null | undefined} session
+ * @returns {SeasonDiscipline}
+ */
+export function seasonSessionDiscipline(session) {
+  return /** @type {SeasonDiscipline} */ (FROM_SPORT[resolveCardioCategory(session ?? {}).sport] ?? 'other')
 }
 
 function parseDay(value) {

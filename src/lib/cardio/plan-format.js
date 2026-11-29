@@ -76,6 +76,27 @@ export function parseClock(value) {
 }
 
 /**
+ * Lee un ritmo o un tiempo «m:ss» escrito en un campo del editor, con las
+ * formas que deja el teclado del móvil: «4:24», «4,24», «4.24», «4'24» y
+ * «424» (3 o 4 cifras: los dos últimos son los segundos). Un número de 1 o 2
+ * cifras son minutos («5» → 5:00). Null si no se entiende.
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+export function parseClockEntry(value) {
+  if (typeof value === 'number') return parseClock(value)
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  const comma = text.match(/^(\d{1,3})\s*,\s*([0-5]\d)$/)
+  if (comma) return Number(comma[1]) * 60 + Number(comma[2])
+  if (/^\d{1,2}$/.test(text)) return Number(text) * 60
+  const packed = text.match(/^(\d{1,2})([0-5]\d)$/)
+  if (packed) return Number(packed[1]) * 60 + Number(packed[2])
+  if (/^\d+$/.test(text)) return null
+  return parseClock(text)
+}
+
+/**
  * Lee un decimal escrito con coma o punto («1,5» → 1.5).
  * @param {unknown} value
  * @returns {number | null}

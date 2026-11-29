@@ -3,11 +3,11 @@
 import { cn } from '@/lib/utils'
 import { useId, useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { formatClock, formatDecimal, paceUnit, parseClock, parseDecimal } from '@/lib/cardio/plan-format'
+import { formatClock, formatDecimal, paceUnit, parseClockEntry, parseDecimal } from '@/lib/cardio/plan-format'
 import { formatTarget } from '@/lib/cardio/plan-targets'
 import { cardioSportDef } from '@/lib/cardio/taxonomy'
 import type { CardioPlanContext, CardioTarget, CardioTargetType } from '@/types/cardio-plan'
-import { Chip, SmallLabel, inputClass, linkButtonClass, selectClass, useFieldText } from './editor-ui'
+import { Chip, SmallLabel, clockInputProps, inputClass, linkButtonClass, selectClass, useFieldText } from './editor-ui'
 
 // Objetivos de un paso, con rango y según el deporte (diseño §1.1): ritmo,
 // tiempo del tramo, pulso, zona, potencia, velocidad, cadencia, esfuerzo y
@@ -136,7 +136,7 @@ function TargetRow({ target, sport, context, types, onChange, onRemove, describe
                 <button
                     type="button"
                     onClick={onRemove}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    className="inline-flex h-11 w-11 lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={`Quitar objetivo de ${TARGET_LABELS[target.type].toLowerCase()}`}
                 >
                     <X className="h-4 w-4" aria-hidden />
@@ -182,7 +182,7 @@ function TargetRow({ target, sport, context, types, onChange, onRemove, describe
                     parse={parseClockValue}
                     placeholder={target.type === 'pace' ? (sport === 'swim' ? ['1:40', '1:45'] : ['4:24', '4:28']) : ['1:42', '1:44']}
                     unit={target.type === 'pace' ? paceUnit(target.per_m ?? def?.pacePerMeters ?? 1000) : 'm:ss'}
-                    inputMode="numeric"
+                    inputMode="clock"
                     describedBy={describedBy}
                     onChange={(min, max) => onChange({ ...target, min, max } as CardioTarget)}
                 />
@@ -246,7 +246,7 @@ function formatClockValue(value: Value) {
 }
 function parseClockValue(text: string): Value {
     if (!text.trim()) return undefined
-    return parseClock(text) ?? text
+    return parseClockEntry(text) ?? text
 }
 function formatNumberValue(value: Value) {
     if (value === undefined) return ''
@@ -265,11 +265,13 @@ function RangeFields({ label, min, max, format, parse, placeholder, unit, inputM
     parse: (text: string) => Value
     placeholder?: [string, string]
     unit: string
-    inputMode: 'numeric' | 'decimal'
+    /** «clock»: mm:ss (teclado de texto, que tiene «:»). */
+    inputMode: 'clock' | 'decimal'
     onChange: (min: Value, max: Value) => void
     describedBy?: string
 }) {
     const id = useId()
+    const fieldProps = inputMode === 'clock' ? clockInputProps : { inputMode, autoComplete: 'off' } as const
     const low = useFieldText<Value>(min, format, parse)
     const high = useFieldText<Value>(max, format, parse)
     return (
@@ -278,8 +280,7 @@ function RangeFields({ label, min, max, format, parse, placeholder, unit, inputM
             <input
                 id={`${id}-min`}
                 className={cn(inputClass, 'w-20')}
-                inputMode={inputMode}
-                autoComplete="off"
+                {...fieldProps}
                 value={low.text}
                 placeholder={placeholder?.[0]}
                 aria-label={`${label}: desde`}
@@ -291,8 +292,7 @@ function RangeFields({ label, min, max, format, parse, placeholder, unit, inputM
             <input
                 id={`${id}-max`}
                 className={cn(inputClass, 'w-20')}
-                inputMode={inputMode}
-                autoComplete="off"
+                {...fieldProps}
                 value={high.text}
                 placeholder={placeholder?.[1]}
                 aria-label={`${label}: hasta`}

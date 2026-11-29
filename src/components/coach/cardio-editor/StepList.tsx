@@ -4,6 +4,16 @@ import { cn } from '@/lib/utils'
 import { memo, useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -90,7 +100,11 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
     const { dispatch, sport, domId } = useEditorEnv()
     const [renaming, setRenaming] = useState(false)
     const [showNote, setShowNote] = useState(Boolean(section.notes))
+    const [confirmRemove, setConfirmRemove] = useState(false)
     const errors = errorsById.get(section.id)
+    const remove = () => dispatch({ type: 'removeSection', id: section.id })
+    // Un bloque con pasos no se quita de un toque: se pregunta antes
+    const askRemove = () => (section.items.length ? setConfirmRemove(true) : remove())
     const patch = (value: Record<string, unknown>) => dispatch({ type: 'section', id: section.id, patch: value })
     return (
         <section id={domId(section.id)} tabIndex={-1} className="space-y-2 outline-none" aria-label={title}>
@@ -113,7 +127,7 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
                 <div className={totalText ? '' : 'ml-auto'}>
                     <DropdownMenu>
                         <DropdownMenuTrigger
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="inline-flex h-11 w-11 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             aria-label={`Más acciones de ${title}`}
                         >
                             <MoreHorizontal className="h-4 w-4" aria-hidden />
@@ -124,7 +138,7 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
                             {canRemove && (
                                 <>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => dispatch({ type: 'removeSection', id: section.id })}>
+                                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={askRemove}>
                                         Quitar el bloque
                                     </DropdownMenuItem>
                                 </>
@@ -134,6 +148,20 @@ const SectionBlock = memo(function SectionBlock({ section, title, totalText, can
                 </div>
             </div>
             <FieldErrors id={`${domId(section.id)}-error`} messages={errors} />
+            <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Quitar «{title}»?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {section.items.length === 1 ? 'Se quita también lo que tiene dentro' : `Se quitan también los ${section.items.length} pasos y repeticiones que tiene`}. Si no guardas, la sesión sigue como estaba.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Dejarlo</AlertDialogCancel>
+                        <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={remove}>Quitar el bloque</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             {showNote && (
                 <textarea
                     className={textareaClass}

@@ -88,7 +88,7 @@ export function PlanningDayCard({ item, today, onClick }: PlanningDayCardProps) 
             {item.avgHeartRate ? <Metric icon={HeartPulse}>{item.avgHeartRate} ppm</Metric> : null}
           </div>
         ) : plannedLine ? (
-          <p className="mt-1 line-clamp-1 text-xs tabular-nums text-muted-foreground">{plannedLine}</p>
+          <p className="mt-1 line-clamp-2 text-xs tabular-nums text-muted-foreground">{plannedLine}</p>
         ) : null}
       </div>
 

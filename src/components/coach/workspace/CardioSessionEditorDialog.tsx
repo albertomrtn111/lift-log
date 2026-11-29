@@ -1,6 +1,7 @@
 'use client'
 
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useRef } from 'react'
 import type { CardioPlanContext, CardioPlanInput } from '@/types/cardio-plan'
 import type { CatalogExercise } from '@/lib/training/exercise-catalog'
 import { CardioSessionEditor } from '@/components/coach/cardio-editor/CardioSessionEditor'
@@ -22,6 +23,8 @@ export interface CardioSessionEditorDialogProps {
     initial: CardioPlanInput | null
     date?: string | null
     context?: CardioPlanContext | null
+    /** Umbrales de cada deporte (`getCardioEditorContexts`); mandan sobre `context`. */
+    contexts?: Record<string, CardioPlanContext | null> | null
     templates?: CardioEditorTemplate[]
     /** Deporte con el que empieza una sesión nueva (por ejemplo, 'hybrid'). */
     sport?: string
@@ -39,7 +42,9 @@ export interface CardioSessionEditorDialogProps {
 
 export type { CardioEditorPayload, CardioEditorTemplate }
 
-export function CardioSessionEditorDialog({ open, variant = 'session', initial, date = null, context, templates, sport, onSave, onClose, onUseLegacyEditor, exercises }: CardioSessionEditorDialogProps) {
+export function CardioSessionEditorDialog({ open, variant = 'session', initial, date = null, context, contexts, templates, sport, onSave, onClose, onUseLegacyEditor, exercises }: CardioSessionEditorDialogProps) {
+    // Escape pasa por el editor: cierra la fila abierta o avisa si hay cambios sin guardar
+    const closeRequest = useRef<(() => void) | null>(null)
     return (
         <DialogPrimitive.Root open={open} onOpenChange={value => { if (!value) onClose() }}>
             <DialogPrimitive.Portal>
@@ -47,6 +52,11 @@ export function CardioSessionEditorDialog({ open, variant = 'session', initial, 
                 <DialogPrimitive.Content
                     aria-describedby={undefined}
                     onInteractOutside={event => event.preventDefault()}
+                    onEscapeKeyDown={event => {
+                        if (!closeRequest.current) return
+                        event.preventDefault()
+                        closeRequest.current()
+                    }}
                     // Al abrir, el foco va al diálogo y no al botón de cerrar
                     onOpenAutoFocus={event => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus() }}
                     tabIndex={-1}
@@ -65,12 +75,14 @@ export function CardioSessionEditorDialog({ open, variant = 'session', initial, 
                             initial={initial}
                             date={date}
                             context={context}
+                            contexts={contexts}
                             templates={templates}
                             sport={sport}
                             onSave={onSave}
                             onClose={onClose}
                             onUseLegacyEditor={onUseLegacyEditor}
                             exercises={exercises}
+                            closeRequestRef={closeRequest}
                         />
                     )}
                 </DialogPrimitive.Content>

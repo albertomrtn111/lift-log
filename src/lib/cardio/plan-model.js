@@ -6,9 +6,9 @@
 // JS puro y sin alias: lo importan la web, el MCP (Deno) y las pruebas de node.
 
 import { hasRenderableCardioBlocks, summarizeCardioStructure } from './structure.js'
-import { finiteOrNull, positiveOrNull } from './plan-format.js'
+import { finiteOrNull, paceUnit, positiveOrNull } from './plan-format.js'
 import { normalizeTarget, parseLegacyTarget } from './plan-targets.js'
-import { resolveCardioSportAndType } from './taxonomy.js'
+import { cardioSportDef, resolveCardioSportAndType } from './taxonomy.js'
 
 /**
  * @typedef {import('./plan-targets.js').CardioTarget} CardioTarget
@@ -491,11 +491,45 @@ export function normalizeCardioPlanV2(structure, { sport, sessionType = null, de
 }
 
 /**
+ * Ritmo objetivo de la sesión (columna `target_pace` de las filas v1 y de
+ * texto libre) como línea para el atleta, o null si no hay o si ya se lee en
+ * los textos de la sesión.
+ * @param {Partial<CardioPlanInput>} row
+ * @param {string} sport
+ * @param {unknown[]} texts textos donde ya puede aparecer
+ * @returns {string | null}
+ */
+export function sessionPaceLine(row, sport, texts = []) {
+  const pace = trimOrNull(row?.target_pace)
+  if (!pace) return null
+  const key = pace.replace(/\s+/g, '').toLowerCase()
+  const seen = texts.some((text) => {
+    const value = typeof text === 'string' ? text : text == null ? '' : JSON.stringify(text)
+    return value.replace(/\s+/g, '').toLowerCase().includes(key)
+  })
+  if (seen) return null
+  if (!/^\d/.test(pace)) return `Ritmo: ${pace}`
+  const per = cardioSportDef(sport)?.pacePerMeters
+  const unit = /\/|km\/h/i.test(pace) || per == null ? '' : ` ${paceUnit(per)}`
+  return `Ritmo objetivo ${pace}${unit}`
+}
+
+function withPaceNote(sections, line) {
+  if (!line || !sections.length) return sections
+  const index = Math.max(0, sections.findIndex((section) => section.kind === 'main'))
+  return sections.map((section, i) => (i === index
+    ? { ...section, notes: section.notes ? `${section.notes}\n${line}` : line }
+    : section))
+}
+
+/**
  * Lee el plan de cualquier fila guardada. Es la única lectura que usan todos.
  * - `steps`: plan v2. Las indicaciones son `structure.description` tal cual.
  * - `blocks_v1`: bloques v1 convertidos a pasos al leer (sin escribir nada),
- *   con las indicaciones sin los resúmenes automáticos.
- * - `text`: texto libre (`freeText`). Los bloques antiguos de
+ *   con las indicaciones sin los resúmenes automáticos. El ritmo objetivo de la
+ *   sesión (`target_pace`) va como nota del bloque principal si no se lee ya.
+ * - `text`: texto libre (`freeText`, con «Ritmo objetivo …» al final si
+ *   `target_pace` no está ya en el texto). Los bloques antiguos de
  *   `planned_structure` en una sesión de texto libre se ignoran, como hoy.
  * - `empty`: sin plan (muchas de Strava).
  *
@@ -520,11 +554,13 @@ export function readCardioPlan(input) {
       trainingType: trimOrNull(structure?.trainingType),
       description: message ?? '',
       notes: typeof structure?.notes === 'string' ? structure.notes.trim() : '',
-      sections: fromV1Blocks(found.blocks, { sport }),
+      sections: withPaceNote(fromV1Blocks(found.blocks, { sport }), sessionPaceLine(row, sport, [found.blocks, message])),
     }
     return { source: 'blocks_v1', plan, message, freeText: null }
   }
-  const freeText = trimOrNull(structure?.description) ?? trimOrNull(row.description)
+  const text = trimOrNull(structure?.description) ?? trimOrNull(row.description)
+  const paceLine = sessionPaceLine(row, sport, [text])
+  const freeText = text && paceLine ? `${text}\n${paceLine}` : text ?? paceLine
   return { source: freeText ? 'text' : 'empty', plan: null, message: null, freeText }
 }
 

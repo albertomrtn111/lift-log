@@ -17,7 +17,7 @@ import { PlanningAddSessionDialog } from './PlanningAddSessionDialog'
 import { CardioSessionForm, type CardioLegacySubmit } from './CardioSessionForm'
 import { CardioSessionEditorDialog, type CardioEditorPayload } from './CardioSessionEditorDialog'
 import { forgetLegacyCardioEditor, prefersLegacyCardioEditor } from '@/components/coach/cardio-editor/CardioSessionEditor'
-import { useCardioEditorContext } from './use-cardio-editor-context'
+import { useCardioEditorContexts } from './use-cardio-editor-context'
 import { CardioRemovalDialog } from './CardioRemovalDialog'
 import { PlanningAIWeeklyDialog } from './plan/PlanningAIWeeklyDialog'
 import { PlanningAIBlockDialog } from './plan/PlanningAIBlockDialog'
@@ -41,6 +41,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { cardioSessionMetrics } from '@/lib/cardio/structure'
+import { makesWeekApprox } from '@/lib/cardio/plan-totals'
 import { cardioPlanInput } from '@/lib/cardio/plan-model'
 import { buildCardioSessionView } from '@/lib/cardio/session-view'
 import { resolveCardioCategory, STRENGTH_CATEGORY } from '@/lib/cardio/taxonomy'
@@ -88,18 +89,18 @@ function computePlanningMetrics(items: UnifiedCalendarItem[], weekCount: number)
     const totalExercises = strengthSessions.reduce((sum, s) => sum + ((s as any).exercise_count ?? 0), 0)
     const avgExercises = strengthCount > 0 ? Math.round((totalExercises / strengthCount) * 10) / 10 : 0
 
-    // «≈» si algún total es estimado o previsto, o si alguna sesión no tiene total
+    // «≈» si algún total es previsto, estimado o se conoce en parte (misma regla que el atleta)
     const cardioMetrics = cardioSessions.map(metricsOf)
     const cardioCount = cardioSessions.length
     const totalKm = cardioMetrics.reduce((sum, m) => sum + (m.distanceKm ?? 0), 0)
     const cardioTotalMin = cardioMetrics.reduce((sum, m) => sum + (m.durationMin ?? 0), 0)
-    const distanceApprox = cardioMetrics.some(m => m.distanceKm === null || m.distanceStatus !== 'exact')
-    const durationApprox = cardioMetrics.some(m => m.durationMin === null || m.durationStatus !== 'exact')
+    const distanceApprox = cardioMetrics.some(m => makesWeekApprox(m.distanceStatus))
+    const durationApprox = cardioMetrics.some(m => makesWeekApprox(m.durationStatus))
 
     const hybridMetrics = hybridSessions.map(metricsOf)
     const hybridCount = hybridSessions.length
     const totalMin = hybridMetrics.reduce((sum, m) => sum + (m.durationMin ?? 0), 0)
-    const hybridDurationApprox = hybridMetrics.some(m => m.durationMin === null || m.durationStatus !== 'exact')
+    const hybridDurationApprox = hybridMetrics.some(m => makesWeekApprox(m.durationStatus))
 
     if (weekCount <= 1) {
         return {
@@ -443,8 +444,7 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
 
     const editingCardio = editingSession?.type === 'cardio' ? editingSession : null
     const editingPlanInput = editingCardio ? planInputOf(editingCardio) : null
-    const editingSport = editingCardio ? categoryOf(editingCardio).sport : 'run'
-    const editorContext = useCardioEditorContext(clientId, editingSport, Boolean(editingCardio) && !legacyEditor)
+    const editorContext = useCardioEditorContexts(clientId, Boolean(editingCardio) && !legacyEditor)
 
     const openCardioEditor = (item: UnifiedCalendarItem) => {
         setLegacyEditor(prefersLegacyCardioEditor())
@@ -1131,7 +1131,7 @@ export function PlanningTab({ clientId, coachId, onEditProgram, onOpenSeason }: 
                     open={Boolean(editingCardio) && !legacyEditor && editorContext.ready}
                     initial={editingPlanInput}
                     date={editingCardio?.date ?? null}
-                    context={editorContext.context}
+                    contexts={editorContext.contexts}
                     onSave={handleEditorSave}
                     onClose={() => setEditingSession(null)}
                     onUseLegacyEditor={() => setLegacyEditor(true)}
@@ -1243,7 +1243,7 @@ function StrengthCard({ item, onEdit, onDuplicate, onDuplicateToDate, onDelete, 
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     variant="ghost"
-                                    className="h-7 w-7 rounded-full p-0 hover:bg-black/5 dark:hover:bg-white/10"
+                                    className="h-7 w-7 rounded-full p-0 hover:bg-black/5 dark:hover:bg-white/10 relative before:absolute before:-inset-2 before:content-[''] lg:before:hidden"
                                     onClick={(e) => e.stopPropagation()}
                                 >
                                     <MoreHorizontal className="h-4 w-4 opacity-70" />
@@ -1344,7 +1344,7 @@ function CardioCard({
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     variant="ghost"
-                                    className="h-7 w-7 rounded-full p-0 hover:bg-muted"
+                                    className="h-7 w-7 rounded-full p-0 hover:bg-muted relative before:absolute before:-inset-2 before:content-[''] lg:before:hidden"
                                     onClick={(e) => e.stopPropagation()}
                                     aria-label={`Opciones de ${view.title}`}
                                 >

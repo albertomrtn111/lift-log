@@ -68,6 +68,22 @@ export function useFieldText<T>(value: T, format: (value: T) => string, parse: (
     return { text, setText, onBlur }
 }
 
+// En el móvil, todo lo que se toca mide al menos 44 px de alto (en el
+// ordenador, con ratón, se queda en 36-40 px).
+
+/**
+ * Atributos de los campos de tiempo y ritmo (mm:ss). Teclado de texto y no
+ * numérico: el numérico del iPhone no tiene «:» ni «,».
+ */
+export const clockInputProps = {
+    inputMode: 'text',
+    autoComplete: 'off',
+    autoCorrect: 'off',
+    autoCapitalize: 'off',
+    spellCheck: false,
+    enterKeyHint: 'done',
+} as const
+
 /** Pastilla de un grupo de opciones (aria-pressed). */
 export function Chip({ selected, onClick, children, className, disabled, ariaLabel }: {
     selected: boolean
@@ -85,7 +101,7 @@ export function Chip({ selected, onClick, children, className, disabled, ariaLab
             disabled={disabled}
             onClick={onClick}
             className={cn(
-                'inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors',
+                'inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors lg:min-h-9',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:opacity-50',
                 selected
                     ? 'border-transparent bg-[hsl(var(--primary-fill,var(--primary)))] text-white'
@@ -112,10 +128,10 @@ export function SmallLabel({ children, htmlFor, className, id }: { children: Rea
     )
 }
 
-export const inputClass = 'h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm tabular-nums outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive'
-export const selectClass = 'h-10 min-w-0 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
+export const inputClass = 'h-11 lg:h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm tabular-nums outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive'
+export const selectClass = 'h-11 lg:h-10 min-w-0 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
 export const textareaClass = 'min-h-[84px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
-export const linkButtonClass = 'inline-flex min-h-9 items-center gap-1 rounded-md px-1 text-[13px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:no-underline'
+export const linkButtonClass = 'inline-flex min-h-11 lg:min-h-9 items-center gap-1 rounded-md px-1 text-[13px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:no-underline'
 
 // Colores de intensidad: los de `.nt-cv` (nt-premium.css) en claro y oscuro.
 const LEVEL_BG: Record<number, string> = {

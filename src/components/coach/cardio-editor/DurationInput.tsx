@@ -5,7 +5,7 @@ import { useId, useState } from 'react'
 import { formatClock, formatDecimal, formatDuration, parseClock, parseDecimal } from '@/lib/cardio/plan-format'
 import { cardioSportDef } from '@/lib/cardio/taxonomy'
 import type { CardioStep } from '@/types/cardio-plan'
-import { Chip, SmallLabel, inputClass, useFieldText } from './editor-ui'
+import { Chip, SmallLabel, clockInputProps, inputClass, useFieldText } from './editor-ui'
 
 // «¿Cuánto?» de un paso: distancia (m o km, con coma), tiempo (mm:ss o
 // h:mm:ss) o libre; en las estaciones también repeticiones y calorías.
@@ -157,8 +157,7 @@ function TimeField({ id, value, bareSeconds, onChange, invalid, describedBy }: {
             <label htmlFor={id} className="sr-only">Tiempo, en minutos y segundos</label>
             <input
                 id={id}
-                inputMode="numeric"
-                autoComplete="off"
+                {...clockInputProps}
                 className={cn(inputClass, 'w-28')}
                 value={field.text}
                 onChange={event => {

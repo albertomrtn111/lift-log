@@ -7,8 +7,8 @@
 // que la ficha del atleta (src/lib/training/zones.ts).
 
 // La extensión .ts hace falta en Deno; el tsconfig de la web no la admite, pero
-// la importación se resuelve igual (con sus tipos) y webpack la acepta.
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- Deno no admite @ts-expect-error aquí: allí la línea no da error.
+// la importación se resuelve igual (con sus tipos) y webpack la acepta. Va con
+// @ts-ignore y no @ts-expect-error porque en Deno esta línea no da error.
 // @ts-ignore TS5097
 import { resolveHrBounds, resolvePaceBounds, resolvePowerBounds, type CustomZones, type HrZoneMethod } from '../training/zones.ts'
 

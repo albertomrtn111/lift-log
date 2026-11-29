@@ -1,5 +1,6 @@
 import type { CalendarItem } from '@/data/client-schedule'
 import { cardioSessionMetrics } from '@/lib/cardio/structure'
+import { makesWeekApprox } from '@/lib/cardio/plan-totals'
 import { cardioPlanInput } from '@/lib/cardio/plan-model'
 import { buildCardioSessionView } from '@/lib/cardio/session-view'
 
@@ -49,7 +50,7 @@ export function toCardioCalendarItem(c: CardioScheduleRow): CalendarItem {
         trainingType: c.structure?.trainingType || c.training_type || undefined,
         targetDistanceKm: metrics.distanceKm ?? undefined,
         targetDurationMin: metrics.durationMin ?? undefined,
-        targetDistanceApprox: metrics.distanceKm !== null && metrics.distanceStatus !== 'exact',
+        targetDistanceApprox: makesWeekApprox(metrics.distanceStatus),
         targetPace: c.target_pace ?? undefined,
         plan_input: planInput,
         actualDistanceKm: c.actual_distance_km ? Number(c.actual_distance_km) : undefined,

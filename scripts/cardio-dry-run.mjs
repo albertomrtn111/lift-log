@@ -54,9 +54,11 @@ function oldMetrics(session) {
 
 function lostData(row, view) {
   const text = cardioViewToText(view)
-  const found = findV1Blocks(cardioPlanInput(row))
-  if (!found) return []
   const missing = []
+  // Ritmo objetivo de la sesión (columna target_pace), en cualquier fuente.
+  for (const number of numbers(row?.target_pace)) if (!text.includes(number)) missing.push('target_pace')
+  const found = findV1Blocks(cardioPlanInput(row))
+  if (!found) return missing
   const swim = view.category.sport === 'swim'
   for (const block of found.blocks) {
     for (const field of ['description', 'notes']) {
@@ -117,11 +119,6 @@ rows.forEach((row, index) => {
         add(`v1 indicaciones: ocultas por ${summary ? 'resumen automático del editor web' : 'descripciones de bloques unidas'}`, future)
       }
       if (legacyTotalsLookAutomatic(input)) add('v1 totales: suma parcial antigua que ya no cuenta como total', future)
-      const missing = lostData(row, view)
-      if (missing.length) {
-        lossRows += 1
-        console.error(`fila ${index}: datos que no aparecen en la vista: ${[...new Set(missing)].join(', ')}`)
-      }
       if (view.category.sessionType === 'rodaje') {
         const hard = []
         const visit = (items) => items.forEach((item) => (item.kind === 'repeat' ? visit(item.rows) : item.level >= 4 && hard.push(item)))
@@ -129,6 +126,13 @@ rows.forEach((row, index) => {
         if (hard.some((item) => item.tone !== 'zone')) add('rodaje v1 pintado como trabajo duro sin zona escrita', future)
       }
     }
+
+    const missing = lostData(row, view)
+    if (missing.length) {
+      lossRows += 1
+      console.error(`fila ${index}: datos que no aparecen en la vista: ${[...new Set(missing)].join(', ')}`)
+    }
+    if (String(row.target_pace ?? '').trim()) add(`ritmo objetivo de la sesión: ${read.source}`, future)
 
     const metrics = cardioSessionMetrics(row)
     add(`total de distancia: ${metrics.distanceStatus}`, future)
@@ -148,7 +152,7 @@ console.log(`Prueba en seco de la lectura de cardio · ${rows.length} sesiones �
 console.log('(total · futuras)')
 for (const [key, [total, future]] of [...counts].sort((a, b) => a[0].localeCompare(b[0], 'es'))) console.log(`${String(total).padStart(5)} · ${String(future).padStart(4)}  ${key}`)
 console.log(`\nFallos al leer: ${failures}`)
-console.log(`Filas v1 con algún dato que no aparece en la vista: ${lossRows}`)
+console.log(`Filas con algún dato que no aparece en la vista: ${lossRows}`)
 console.log(`Filas en que el atleta y el entrenador ven cosas distintas: ${viewMismatch}`)
 console.log(`Filas cuyo total (km o min) cambia respecto a antes: ${changedMetrics}`)
 console.log(`Km planificados en total: antes ${kmBefore.toFixed(1)} · ahora ${kmAfter.toFixed(1)}`)

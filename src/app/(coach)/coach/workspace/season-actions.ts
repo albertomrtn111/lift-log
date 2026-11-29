@@ -6,7 +6,7 @@ import { getWeeklySchedule } from './planning-actions'
 import { cardioSessionMetrics } from '@/lib/cardio/structure'
 import {
     SEASON_DISCIPLINES, addDays, aggregateSeasonVolume, isMonday, measureFor, mondayOf,
-    seasonDiscipline, seasonWeekStarts, targetAmount, weekTiming,
+    seasonDiscipline, seasonSessionDiscipline, seasonWeekStarts, targetAmount, weekTiming,
 } from '@/lib/season/volume'
 import type {
     SeasonDiscipline, SeasonEventOption, SeasonOverview, SeasonPlan, SeasonUnit, SeasonWeek,
@@ -124,11 +124,7 @@ async function loadVolume(supabase: Supabase, clientId: string, weekStarts: stri
     if (!schedule.success) throw new Error(schedule.error || 'No se pudo leer la planificación.')
 
     const cardio = (cardioResult.data || []) as any[]
-    const disciplineOf = (session: any) => seasonDiscipline(
-        session.activity_type,
-        session.training_type,
-        session.structure?.trainingType,
-    )
+    const disciplineOf = (session: any) => seasonSessionDiscipline(session)
 
     // Una importación de Strava sin plan no es algo que el coach programara
     const plannedCardio = cardio

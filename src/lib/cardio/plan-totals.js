@@ -261,6 +261,17 @@ export function computePlanEstimate(plan, context = plan?.context ?? null) {
 }
 
 /**
+ * ¿Una sesión hace aproximada la suma de la semana en esa magnitud? Sí si su
+ * total es previsto, estimado o se conoce solo en parte; no si es exacto o si
+ * la sesión no tiene esa magnitud. La misma regla en el entrenador y el atleta.
+ * @param {string | null | undefined} status estado de `cardioSessionMetrics`
+ * @returns {boolean}
+ */
+export function makesWeekApprox(status) {
+  return status === 'declared' || status === 'estimated' || status === 'partial'
+}
+
+/**
  * Cifra que cuenta como total de una magnitud (diseño §4.3): el cálculo
  * exacto; si no, el previsto del entrenador; si no, el estimado; si no
  * (parcial o nada), ninguna.

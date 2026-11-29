@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { MoreHorizontal, Plus, X } from 'lucide-react'
 import {
@@ -30,6 +30,8 @@ import {
     createEditorState,
     declarableTotals,
     descriptionRepeatsSteps,
+    editorContext,
+    editorDirtyKey,
     editorPayload,
     editorReducer,
     editorView,
@@ -79,6 +81,11 @@ export interface CardioSessionEditorProps {
     date?: string | null
     /** Umbrales del atleta (`buildCardioPlanContext`). Sin él se usa el guardado en la fila. */
     context?: CardioPlanContext | null
+    /**
+     * Umbrales de cada deporte. Mandan sobre `context`: la vista previa, los
+     * esqueletos y «Lo verá así» usan siempre los del deporte elegido.
+     */
+    contexts?: Record<string, CardioPlanContext | null> | null
     templates?: CardioEditorTemplate[]
     /** Deporte con el que empieza una sesión nueva. */
     sport?: string
@@ -86,6 +93,11 @@ export interface CardioSessionEditorProps {
     onClose: () => void
     /** «Usar el editor anterior» (diseño §6.5). Sin él no se ofrece. */
     onUseLegacyEditor?: () => void
+    /**
+     * El editor deja aquí su «cerrar» con aviso de cambios sin guardar, para
+     * que el diálogo lo use con la tecla Escape.
+     */
+    closeRequestRef?: MutableRefObject<(() => void) | null>
     /**
      * Catálogo común de ejercicios para las estaciones (solo lectura). Sin él,
      * el editor lo lee con `useExerciseCatalog` cuando la sesión es híbrida.
@@ -150,20 +162,23 @@ function headerTitle(variant: 'session' | 'template', editing: boolean, date: st
 }
 
 export function CardioSessionEditor({
-    variant = 'session', initial, date = null, context, templates = [], sport: startSport, onSave, onClose, onUseLegacyEditor, exercises,
+    variant = 'session', initial, date = null, context, contexts, templates = [], sport: startSport, onSave, onClose, onUseLegacyEditor, exercises, closeRequestRef,
 }: CardioSessionEditorProps) {
     const uid = useId()
     const desktop = useDesktop()
     const [state, dispatch] = useReducer(
         editorReducer,
         null,
-        (): CardioEditorState => createEditorState({ initial, variant, context: context ?? null, lastMode: initial ? null : readLastMode(), sport: startSport }),
+        (): CardioEditorState => createEditorState({ initial, variant, context: context ?? null, contexts: contexts ?? null, lastMode: initial ? null : readLastMode(), sport: startSport }),
     )
     const [expandedId, setExpandedId] = useState<string | null>(null)
     const [attempted, setAttempted] = useState(false)
     const [saving, setSaving] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
     const [confirmText, setConfirmText] = useState(false)
+    // Salir sin guardar: se pregunta si hay cambios
+    const [confirmLeave, setConfirmLeave] = useState<null | 'close' | 'legacy'>(null)
+    const [startKey] = useState(() => editorDirtyKey(state))
     const [showNotes, setShowNotes] = useState(() => Boolean(state.coachNotes))
     const focusAfterSave = useRef<string | null>(null)
 
@@ -194,19 +209,20 @@ export function CardioSessionEditor({
     const explanation = useMemo(() => explainTotals(view, result.prepared?.warnings ?? []), [view, result.prepared])
 
     const typeDef = cardioSessionTypeDef(state.sport, state.sessionType)
+    const sportContext = editorContext(state)
     const domId = useCallback((nodeId: string) => `${uid}-n-${nodeId}`, [uid])
     const openStep = useCallback((id: string | null) => setExpandedId(id), [])
     const env = useMemo<EditorEnv>(() => ({
         dispatch: dispatch as (action: EditorAction) => void,
         sport: state.sport,
         soft: typeDef?.soft ?? false,
-        context: state.context,
+        context: sportContext,
         desktop,
         openStep,
         domId,
         catalog: stationCatalog,
         catalogLoading,
-    }), [state.sport, typeDef?.soft, state.context, desktop, openStep, domId, stationCatalog, catalogLoading])
+    }), [state.sport, typeDef?.soft, sportContext, desktop, openStep, domId, stationCatalog, catalogLoading])
 
     const editing = Boolean(initial)
     const name = sessionName(state)
@@ -277,7 +293,7 @@ export function CardioSessionEditor({
         }
     }
 
-    const useLegacy = () => {
+    const leaveToLegacy = () => {
         try {
             window.localStorage.setItem(CARDIO_LEGACY_EDITOR_KEY, '1')
         } catch {
@@ -285,6 +301,20 @@ export function CardioSessionEditor({
         }
         onUseLegacyEditor?.()
     }
+
+    const dirty = editorDirtyKey(state) !== startKey
+    const requestClose = () => (dirty ? setConfirmLeave('close') : onClose())
+    const useLegacy = () => (dirty ? setConfirmLeave('legacy') : leaveToLegacy())
+    // Escape: primero cierra la fila abierta; después, el editor (con aviso)
+    const requestEscape = () => {
+        if (expandedId) setExpandedId(null)
+        else requestClose()
+    }
+    useEffect(() => {
+        if (!closeRequestRef) return
+        closeRequestRef.current = requestEscape
+        return () => { closeRequestRef.current = null }
+    })
 
     const mustConfirmReplace = state.sections.some(section => section.items.length) && !isPristinePreset(state)
     const showRepeatNote = state.mode === 'steps' && descriptionRepeatsSteps(state.description)
@@ -401,7 +431,7 @@ export function CardioSessionEditor({
                     {onUseLegacyEditor && (
                         <DropdownMenu>
                             <DropdownMenuTrigger
-                                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="inline-flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 aria-label="Más opciones del editor"
                             >
                                 <MoreHorizontal className="h-4 w-4" aria-hidden />
@@ -413,8 +443,8 @@ export function CardioSessionEditor({
                     )}
                     <button
                         type="button"
-                        onClick={onClose}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={requestClose}
+                        className="inline-flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         aria-label="Cerrar sin guardar"
                     >
                         <X className="h-4 w-4" aria-hidden />
@@ -442,7 +472,7 @@ export function CardioSessionEditor({
                     saveError={saveError}
                     saving={saving}
                     onSave={save}
-                    onCancel={onClose}
+                    onCancel={requestClose}
                     saveLabel={variant === 'template' ? 'Guardar plantilla' : 'Guardar'}
                     desktop={desktop}
                 />
@@ -457,6 +487,29 @@ export function CardioSessionEditor({
                     onClose={() => setExpandedId(null)}
                 />
             )}
+
+            <AlertDialog open={confirmLeave !== null} onOpenChange={open => { if (!open) setConfirmLeave(null) }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Salir sin guardar?</AlertDialogTitle>
+                        <AlertDialogDescription>Perderás los cambios que has hecho en esta sesión.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Seguir editando</AlertDialogCancel>
+                        <AlertDialogAction
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            onClick={() => {
+                                const target = confirmLeave
+                                setConfirmLeave(null)
+                                if (target === 'legacy') leaveToLegacy()
+                                else onClose()
+                            }}
+                        >
+                            Salir sin guardar
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             <AlertDialog open={confirmText} onOpenChange={setConfirmText}>
                 <AlertDialogContent>

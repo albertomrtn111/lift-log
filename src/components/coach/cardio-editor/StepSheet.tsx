@@ -209,7 +209,7 @@ export function StepSheet({ step, place, errors, errorId, onClose }: {
                         <>
                             <div className="flex shrink-0 items-center justify-between border-b border-border/70 px-4 py-3">
                                 <DialogPrimitive.Title className="text-base font-semibold">{stepSheetTitle(place, step)}</DialogPrimitive.Title>
-                                <DialogPrimitive.Close className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-secondary" aria-label="Cerrar">
+                                <DialogPrimitive.Close className="inline-flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-full hover:bg-secondary" aria-label="Cerrar">
                                     <X className="h-4 w-4" aria-hidden />
                                 </DialogPrimitive.Close>
                             </div>

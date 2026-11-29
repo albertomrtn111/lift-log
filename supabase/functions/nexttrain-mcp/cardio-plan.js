@@ -15,6 +15,7 @@ import { prepareCardioPlan } from '../../../src/lib/cardio/plan-write.js'
 import { cardioSessionViewForRow, cardioViewToLines } from '../../../src/lib/cardio/session-view.js'
 import { cardioSportDef, resolveCardioSportAndType } from '../../../src/lib/cardio/taxonomy.js'
 import { cardioSessionMetrics } from '../../../src/lib/cardio/structure.js'
+import { positiveOrNull } from '../../../src/lib/cardio/plan-format.js'
 
 const BLOCK_LABELS = {
   warmup: 'Calentamiento',
@@ -232,7 +233,8 @@ export function editableCardioPlan(row) {
   if (!read.plan) {
     return {
       planning_mode: 'quick', sport, session_type: sessionType, description: read.freeText ?? '',
-      target_distance_km: input.target_distance_km, target_duration_min: input.target_duration_min,
+      // Un 0 guardado es «sin dato»: así get → update no falla por él.
+      target_distance_km: positiveOrNull(input.target_distance_km), target_duration_min: positiveOrNull(input.target_duration_min),
     }
   }
   const totals = resolveCardioTotals(read, input)
@@ -262,6 +264,7 @@ export function storedCardioVersion(row) {
  */
 export function cardioPlanOutput(row) {
   const view = cardioSessionViewForRow(row, { audience: 'athlete' })
+  const metrics = cardioSessionMetrics(row)
   return {
     stored_version: storedCardioVersion(row),
     editable_plan: editableCardioPlan(row),
@@ -272,8 +275,9 @@ export function cardioPlanOutput(row) {
       distance_status: view.totals.distance.declared ? 'declared' : view.totals.distance.status,
       duration_status: view.totals.duration.declared ? 'declared' : view.totals.duration.status,
       estimate: view.estimate,
-      target_distance_km: row.target_distance_km ?? null,
-      target_duration_min: row.target_duration_min ?? null,
+      // Los que cuentan, como en las listas: nunca una suma parcial.
+      target_distance_km: metrics.distanceKm,
+      target_duration_min: metrics.durationMin,
     },
   }
 }

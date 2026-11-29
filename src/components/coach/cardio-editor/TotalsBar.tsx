@@ -4,7 +4,7 @@ import { useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { formatDecimal, formatClock, parseDecimal } from '@/lib/cardio/plan-format'
 import { cn } from '@/lib/utils'
-import { linkButtonClass, inputClass, useEditorEnv, useFieldText } from './editor-ui'
+import { clockInputProps, linkButtonClass, inputClass, useEditorEnv, useFieldText } from './editor-ui'
 import { parseTimeInput } from './DurationInput'
 
 // Barra fija de abajo: totales en una línea corta (la única con aria-live),
@@ -132,8 +132,7 @@ function DeclaredFields({ declarable, declared, sport }: {
                     <div className="flex items-center gap-1.5">
                         <input
                             id={`${id}-t`}
-                            inputMode="numeric"
-                            autoComplete="off"
+                            {...clockInputProps}
                             className={cn(inputClass, 'w-24')}
                             value={duration.text}
                             placeholder="1:10:00"

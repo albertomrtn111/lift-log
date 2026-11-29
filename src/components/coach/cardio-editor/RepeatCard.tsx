@@ -13,7 +13,7 @@ import { formatClock, formatDuration, parseDecimal } from '@/lib/cardio/plan-for
 import { repeatFooter } from '@/lib/cardio/session-view'
 import type { CardioRepeat } from '@/types/cardio-plan'
 import { cn } from '@/lib/utils'
-import { Chip, FieldErrors, inputClass, linkButtonClass, textareaClass, useEditorEnv, useFieldText } from './editor-ui'
+import { Chip, FieldErrors, clockInputProps, inputClass, linkButtonClass, textareaClass, useEditorEnv, useFieldText } from './editor-ui'
 import { parseTimeInput } from './DurationInput'
 import { ItemList } from './StepList'
 
@@ -43,8 +43,7 @@ function ClockInput({ label, value, onChange, placeholder, hiddenLabel = false }
             <label htmlFor={id} className={hiddenLabel ? 'sr-only' : 'text-sm text-muted-foreground'}>{label}</label>
             <input
                 id={id}
-                inputMode="numeric"
-                autoComplete="off"
+                {...clockInputProps}
                 className={cn(inputClass, 'w-20')}
                 value={field.text}
                 placeholder={placeholder}
@@ -137,7 +136,7 @@ function RepeatCardBase({ repeat, sectionKind, depth, index, length, canWrap, ex
                 <div className="ml-auto">
                     <DropdownMenu>
                         <DropdownMenuTrigger
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="inline-flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             aria-label="Más acciones de la repetición"
                         >
                             <MoreHorizontal className="h-4 w-4" aria-hidden />

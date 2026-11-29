@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { addDays, seasonDiscipline } from '@/lib/season/volume'
+import { addDays, seasonDiscipline, seasonSessionDiscipline } from '@/lib/season/volume'
 import { normalizeExerciseName } from '@/lib/training/exercise-catalog'
 import { epley1RM } from '@/lib/training/progress-summary'
 import { trackingRows } from '@/lib/analytics/compute'
@@ -158,7 +158,7 @@ async function loadCardio(supabase: Supabase, coachId: string, since: string): P
         facts.push({
             a: session.client_id,
             d: session.scheduled_date,
-            disc: seasonDiscipline(session.activity_type, session.training_type, session.structure?.trainingType),
+            disc: seasonSessionDiscipline(session),
             km: positiveOrNull(session.actual_distance_km) ?? (linked ? positiveOrNull(Number(linked.distance_meters) / 1000) : null),
             min: positiveOrNull(session.actual_duration_min) ?? (linked ? positiveOrNull(Number(linked.moving_time_seconds) / 60) : null),
             hr: positiveOrNull(session.avg_heart_rate) ?? (linked ? positiveOrNull(linked.average_heartrate) : null),

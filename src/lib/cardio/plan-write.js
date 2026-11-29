@@ -13,7 +13,7 @@
 import { prepareCardioSessionPlan } from './structure.js'
 import { expandSteps, isCardioPlanV2, normalizeCardioPlanV2, withoutTrailingRecovery } from './plan-model.js'
 import { chooseTotal, computePlanEstimate } from './plan-totals.js'
-import { formatTarget, hasTargetFigures } from './plan-targets.js'
+import { formatTarget, hasTargetFigures, softTextLevel } from './plan-targets.js'
 import { cardioSportDef, cardioStorageFields, resolveCardioSportAndType } from './taxonomy.js'
 import { formatClock, formatDecimal, formatRange, formatTotalDistance, formatTotalDuration, parseClock, parseDecimal, positiveOrNull } from './plan-format.js'
 import { repeatHeader, shortItemText, stepTexts } from './session-view.js'
@@ -612,10 +612,11 @@ function planWarnings(plan, estimate, declared) {
   }
   const unread = new Set()
   for (const { step } of occurrences) {
-    for (const target of step.targets ?? []) if (target.type === 'text' && target.hint && target.text) unread.add(target.text)
+    // Un texto suave («trote suave», «Z2») se entiende solo: no hace falta avisar
+    for (const target of step.targets ?? []) if (target.type === 'text' && target.hint && target.text && softTextLevel(target.text) === null) unread.add(target.text)
   }
   if (unread.size) {
-    warnings.push(`Estos objetivos van como texto y no cuentan para los totales: ${[...unread].slice(0, 3).map((text) => `«${text}»`).join(', ')}${unread.size > 3 ? '…' : ''}.`)
+    warnings.push(`${[...unread].slice(0, 3).map((text) => `«${text}»`).join(', ')}${unread.size > 3 ? '…' : ''} se le ${unread.size === 1 ? 'muestra' : 'muestran'} tal cual al atleta, sin cifras para calcular los totales.`)
   }
   if (estimate.distance_status === 'partial' && declared.distance_m === null && plan.sport !== 'hybrid') {
     warnings.push('No se sabe la distancia de todos los tramos, así que no se muestra un total de km. Puedes escribir una distancia prevista.')
@@ -731,7 +732,9 @@ function prepareV1(draft, structure, { previous }) {
   const { sport, sessionType } = sportAndType(draft, structure)
   const storage = cardioStorageFields({ sport, sessionType, customName: draft.customName })
   const mode = structure?.mode ?? (Array.isArray(structure?.blocks) && structure.blocks.length ? 'structured' : 'free_text')
-  const notes = draft.coachNotes !== undefined && draft.coachNotes !== null ? String(draft.coachNotes).trim() || undefined : structure?.notes
+  const notes = draft.coachNotes !== undefined && draft.coachNotes !== null
+    ? String(draft.coachNotes).trim() || undefined
+    : structure?.notes ?? (typeof stored?.notes === 'string' ? stored.notes : undefined)
   const withKeys = {
     ...unknownKeys(stored, SESSION_KEYS),
     ...structure,

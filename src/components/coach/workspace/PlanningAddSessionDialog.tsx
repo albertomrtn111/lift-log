@@ -43,7 +43,7 @@ import { getTemplates } from "../../../../app/(coach)/coach/templates/actions"
 import { CardioSessionForm, type CardioLegacySubmit } from "./CardioSessionForm"
 import { CardioSessionEditorDialog, type CardioEditorPayload } from "./CardioSessionEditorDialog"
 import { forgetLegacyCardioEditor, prefersLegacyCardioEditor } from "@/components/coach/cardio-editor/CardioSessionEditor"
-import { useCardioEditorContext } from "./use-cardio-editor-context"
+import { useCardioEditorContexts } from "./use-cardio-editor-context"
 import { cardioIcon, sportToneClass } from "@/components/cardio/cardio-icons"
 import { resolveCardioCategory, STRENGTH_CATEGORY } from "@/lib/cardio/taxonomy"
 import { cardioTemplateInput, toEditorTemplates } from "@/components/coach/templates/cardio-template"
@@ -110,7 +110,7 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTemplate, setSelectedTemplate] = useState<TrainingTemplate | null>(null);
     const [legacyInitial, setLegacyInitial] = useState<CardioPlanInput | null>(null);
-    const editorContext = useCardioEditorContext(clientId, 'run', stepEditorOpen);
+    const editorContext = useCardioEditorContexts(clientId, stepEditorOpen);
 
     // Fetch Active Program when dialog opens or session type changes to strength
     useEffect(() => {
@@ -598,7 +598,7 @@ export function PlanningAddSessionDialog({ clientId, coachId, date, onSessionAdd
             open={stepEditorOpen && editorContext.ready}
             initial={null}
             date={date}
-            context={editorContext.context}
+            contexts={editorContext.contexts}
             templates={editorTemplates}
             onSave={handleEditorSave}
             onClose={() => setStepEditorOpen(false)}

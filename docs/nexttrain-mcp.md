@@ -115,7 +115,7 @@ Desde la 0.28.0 el MCP guarda las sesiones de cardio **por pasos** (plan v2, `do
 
 - `structure` y `planned_structure` con `mode: "structured"`, `version: 2`, `sport`, `sessionType`, `trainingType` (compatibilidad), `description`, `notes`, `declared` si lo hay, `sections` con ids estables, `estimate`, `context` y `blocks` (sombra v1 para lectores antiguos; no se lee si hay `version: 2`).
 - `context`: zonas de pulso, ritmo y potencia del atleta y su ritmo suave, sacadas de `athlete_thresholds` con `buildCardioPlanContext`. Solo los tramos suaves (calentamiento, vuelta a la calma, recuperaciones, zona 1-2) se estiman con ese ritmo, y se ven con «≈». Un trabajo sin dato no se estima.
-- `target_distance_km` y `target_duration_min`, cada uno por separado: el total exacto; si no, el previsto; si no, el estimado; y si el cálculo está incompleto, `null`. Una suma parcial nunca se guarda como total. `target_pace` queda `null`.
+- `target_distance_km` y `target_duration_min`, cada uno por separado: el total exacto; si no, el previsto; si no, el estimado; y si el cálculo está incompleto, `null`. Una suma parcial nunca se guarda como total. `target_pace` queda `null`: el ritmo objetivo de una sesión antigua se lee como nota del bloque principal («Ritmo objetivo 6:00 /km») y así pasa a los pasos.
 - `activity_type` y `training_type` salen de la taxonomía (`cardioStorageFields`).
 
 ### Edición
@@ -130,15 +130,20 @@ Leer primero `get_cardio_session(client_id, session_id)`. Devuelve `editable_pla
 
 ### Salidas
 
-- Las cuatro herramientas devuelven `athlete_view` (líneas de `cardioViewToLines`), `totals` (`metrics_text`, `main_set_text`, estado de cada total, `estimate` y lo guardado en `target_*`), `editable_plan` y `stored_version`. Las de vista previa, crear y editar añaden `warnings` (avisos suaves: distancias que no son múltiplo de la piscina, objetivos que van como texto, totales que no se conocen, indicaciones que repiten los pasos, cargas de Hyrox).
+- Las cuatro herramientas devuelven `athlete_view` (líneas de `cardioViewToLines`), `totals` (`metrics_text`, `main_set_text`, estado de cada total, `estimate` y los `target_*` que cuentan, nunca una suma parcial), `editable_plan` y `stored_version`. Las de vista previa, crear y editar añaden `warnings` (avisos suaves: distancias que no son múltiplo de la piscina, objetivos en texto sin cifras (salvo los suaves, como «trote suave»), totales que no se conocen, indicaciones que repiten los pasos, cargas de Hyrox).
 - `preview_cardio_session` no guarda nada y devuelve `suggested_name` con un preset.
 - `list_client_schedule`, `get_cardio_results` y `get_client_overview` leen con `CARDIO_PLAN_COLUMNS` y ya no devuelven `planned_structure` en crudo: traen `plan_summary` (bloque principal y totales, como en el calendario), `category` y, salvo el resumen del cliente, `plan` (como `editable_plan`). Sus `target_*` son los que cuentan, nunca una suma parcial. `get_cardio_results` cambia `planned_intervals` por `plan` y `plan_summary`.
 
-### Vuelta atrás a 0.27.0
+### Orden de despliegue y vuelta atrás a 0.27.0
 
-La 0.27.0 lee bien las sesiones v2 por la sombra, pero al editarlas las rehace desde ella y pierde las repeticiones anidadas, los detalles de las estaciones y el EMOM. Mientras dure una vuelta atrás, no se editan sesiones v2 con la IA. `scripts/legacy/mcp-cardio-plan-0.27.js` es una copia de la versión antigua para comprobarlo en las pruebas.
+La 0.27.0 lee bien las sesiones v2 por la sombra, pero al editar el plan de una de ellas (`update_cardio_session` con `blocks` o con `planning_mode`) la rehace desde cero con la sombra y la guarda otra vez como v1, sin avisar. Se pierden `version`, `sections`, `context`, el largo de piscina y la «salida cada» de natación, los detalles de las estaciones, el EMOM, las repeticiones anidadas y `aiPlan`. Cambiar solo el nombre, la fecha o las notas no toca el plan.
 
-Pruebas: `node --test scripts/cardio-*.test.mjs scripts/mcp-*.test.mjs` (incluye `cardio-plan-write`, `cardio-plan-presets` y `mcp-cardio-plan`), `npx -y deno@2.1.4 test --node-modules-dir=none --allow-env --allow-read supabase/functions/nexttrain-mcp/` y `npx -y deno@2.1.4 check --node-modules-dir=none supabase/functions/nexttrain-mcp/index.ts`. No requiere migraciones. Se despliega después de la web que ya lee el plan v2.
+- **Al desplegar:** el MCP 0.28.0 va justo después de la web, en la misma sesión y sin dejar pasar tiempo entre los dos. Desde que la web nueva está en producción, el entrenador ya crea sesiones v2, y la 0.27.0 las rebajaría a v1 si la IA editara su plan.
+- **Si se vuelve a 0.27.0:** mientras dure, no se edita con la IA el plan de ninguna sesión por pasos (las creadas con el editor nuevo o con la 0.28.0). Si hace falta cambiarlas, se hace en la web. Volver la web atrás no arregla nada: las sesiones v2 ya guardadas siguen siéndolo.
+
+`scripts/legacy/mcp-cardio-plan-0.27.js` es una copia de la versión antigua para comprobarlo en las pruebas.
+
+Pruebas: `node --test scripts/cardio-*.test.mjs scripts/mcp-*.test.mjs` (incluye `cardio-plan-write`, `cardio-plan-presets` y `mcp-cardio-plan`), `npx -y deno@2.1.4 test --node-modules-dir=none --allow-env --allow-read supabase/functions/nexttrain-mcp/` y `npx -y deno@2.1.4 check --node-modules-dir=none supabase/functions/nexttrain-mcp/index.ts`. No requiere migraciones. Se despliega justo después de la web que ya lee el plan v2 (ver «Orden de despliegue» arriba).
 
 ## Nutrición (MCP 0.5.0)
 

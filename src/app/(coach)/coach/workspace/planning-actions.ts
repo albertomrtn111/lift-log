@@ -9,7 +9,7 @@ import { buildPlanningEventContext } from "@/lib/ai/planning-event-context";
 import { CARDIO_PLAN_SELECT, isCardioPlanV2 } from "@/lib/cardio/plan-model";
 import { toCoachCardioItem } from "@/data/coach-schedule-cardio";
 import { CardioPlanError, isCardioDraftV2, prepareCardioPlan, type CardioPlanDraft } from "@/lib/cardio/plan-write";
-import { resolveCardioSportAndType } from "@/lib/cardio/taxonomy";
+import { CARDIO_SPORT_KEYS, resolveCardioSportAndType } from "@/lib/cardio/taxonomy";
 import { cardioAIStorage } from "@/lib/cardio/ai-types";
 import { buildCardioPlanContext, CARDIO_THRESHOLD_COLUMNS, type CardioPlanContextValue } from "@/lib/cardio/plan-context";
 import { requireAIClient } from '@/lib/ai/access';
@@ -191,15 +191,19 @@ function sameTimestamp(a: string | null | undefined, b: string | null | undefine
 }
 
 /**
- * Contexto de umbrales del atleta para la vista previa del editor por pasos
- * (diseño §5.1). Al guardar, el servidor lo vuelve a leer y manda el suyo.
+ * Umbrales del atleta para cada deporte, con una sola lectura. El editor elige
+ * los del deporte que tenga en cada momento (vista previa, esqueletos y «Lo
+ * verá así»). Null si no se pueden leer.
  */
-export async function getCardioEditorContext(clientId: string, sport: string = 'run'): Promise<CardioPlanContextValue | null> {
+export async function getCardioEditorContexts(clientId: string): Promise<Record<string, CardioPlanContextValue | null> | null> {
     try {
         const { supabase, coachId } = await requireActiveCoachId();
         const { data: client } = await supabase.from('clients').select('id').eq('id', clientId).eq('coach_id', coachId).maybeSingle();
         if (!client) return null;
-        return (await cardioContextFor(supabase, clientId, sport)) ?? null;
+        const { data, error } = await supabase.from('athlete_thresholds').select(CARDIO_THRESHOLD_COLUMNS).eq('client_id', clientId).maybeSingle();
+        if (error) return null;
+        const today = todayKey();
+        return Object.fromEntries(CARDIO_SPORT_KEYS.map((sport) => [sport, buildCardioPlanContext(data, { sport, today })]));
     } catch {
         return null;
     }

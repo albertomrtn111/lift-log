@@ -12,6 +12,7 @@
 import { findV1Blocks, isCardioPlanV2, readCardioPlan } from '../../../lib/cardio/plan-model.js'
 import { CARDIO_SPORTS, cardioSportDef, resolveCardioSportAndType } from '../../../lib/cardio/taxonomy.js'
 import { hasRenderableCardioBlocks, summarizeCardioStructure } from '../../../lib/cardio/structure.js'
+import { legacyTotalsLookAutomatic } from '../../../lib/cardio/plan-totals.js'
 
 /**
  * @typedef {object} LegacyCardioType
@@ -51,8 +52,26 @@ export const LEGACY_CARDIO_TYPES = /** @type {LegacyCardioType[]} */ ([
   })),
 ])
 
+/**
+ * Carrera sin tipo (muchas filas antiguas). Solo se ofrece al editar una de
+ * ellas, para que abrir y guardar no le ponga «Rodaje».
+ */
+export const LEGACY_UNTYPED_RUN = /** @type {LegacyCardioType} */ ({
+  id: 'run', label: 'Carrera', sport: 'run', sessionType: null, icon: 'Footprints', tone: 'run',
+})
+
+/**
+ * Tipos del selector: con «Carrera» sin tipo delante si la sesión abierta lo era.
+ * @param {string | null | undefined} initialType
+ * @returns {LegacyCardioType[]}
+ */
+export function legacyTypeOptions(initialType) {
+  return initialType === LEGACY_UNTYPED_RUN.id ? [LEGACY_UNTYPED_RUN, ...LEGACY_CARDIO_TYPES] : LEGACY_CARDIO_TYPES
+}
+
 /** @param {string | null | undefined} id */
 export function legacyCardioType(id) {
+  if (id === LEGACY_UNTYPED_RUN.id) return LEGACY_UNTYPED_RUN
   return LEGACY_CARDIO_TYPES.find((type) => type.id === id) ?? null
 }
 
@@ -85,7 +104,7 @@ export function isLegacyReadOnly(input) {
 export function legacyTypeFor(input, fallback = 'rodaje') {
   if (!input) return fallback
   const { sport, sessionType } = resolveCardioSportAndType(input)
-  if (sport === 'run') return legacyCardioType(sessionType)?.id ?? 'rodaje'
+  if (sport === 'run') return sessionType ? legacyCardioType(sessionType)?.id ?? fallback : LEGACY_UNTYPED_RUN.id
   return cardioSportDef(sport)?.trainingType ?? sport
 }
 
@@ -107,13 +126,16 @@ export function legacyFormInitial(input, { trainingType } = {}) {
   const { sport, sessionType } = row ? resolveCardioSportAndType(row) : { sport: null, sessionType: null }
   const type = row ? legacyTypeFor(row) : (trainingType ?? 'rodaje')
   const notes = String(row?.coach_notes || row?.notes || structure?.notes || '').trim()
+  const partialSums = Boolean(found) && legacyTotalsLookAutomatic(row)
   /** @type {LegacyCardioValues} */
   const values = {
     mode: structured ? 'structured' : 'free_text',
     trainingType: type,
     customName: String(row?.name ?? '').trim(),
-    targetDistanceKm: numberOrUndefined(row?.target_distance_km),
-    targetDurationMin: numberOrUndefined(row?.target_duration_min),
+    // Una suma parcial que guardó el editor antiguo no se vuelve a cargar como
+    // si la hubiera escrito el entrenador (misma regla que la vista).
+    targetDistanceKm: partialSums ? undefined : numberOrUndefined(row?.target_distance_km),
+    targetDurationMin: partialSums ? undefined : numberOrUndefined(row?.target_duration_min),
     targetPace: typeof row?.target_pace === 'string' ? row.target_pace : '',
     description: (structured ? read?.message : read?.freeText ?? read?.message) ?? '',
     notes,
@@ -183,7 +205,7 @@ export function legacyFormDraft(values, blocks, { readOnly = false, sport = null
     mode: values.mode,
     sport: type.sport,
     sessionType: type.sport === 'run' ? type.sessionType : keepType,
-    trainingType: type.id,
+    trainingType: type === LEGACY_UNTYPED_RUN ? null : type.id,
     description,
     notes,
     blocks: structured ? blocks : [],

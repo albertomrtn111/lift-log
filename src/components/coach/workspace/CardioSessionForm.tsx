@@ -48,7 +48,7 @@ import { cardioPlanInput } from '@/lib/cardio/plan-model'
 import { prepareCardioPlan } from '@/lib/cardio/plan-write'
 import { buildCardioSessionView } from '@/lib/cardio/session-view'
 import {
-    LEGACY_CARDIO_TYPES,
+    legacyTypeOptions,
     legacyCardioType,
     legacyFormDraft,
     legacyFormInitial,
@@ -330,7 +330,7 @@ export function CardioSessionForm({ initial = null, defaultTrainingType, onSubmi
                                         value={field.value}
                                         className="grid grid-cols-2 gap-2 sm:grid-cols-3"
                                     >
-                                        {LEGACY_CARDIO_TYPES.map((type) => {
+                                        {legacyTypeOptions(start.values.trainingType).map((type) => {
                                             const Icon = cardioIcon(type.icon)
                                             return (
                                                 <div key={type.id} className="min-w-0">

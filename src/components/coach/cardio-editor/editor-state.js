@@ -68,7 +68,9 @@ import { applyHyroxLoads, linkStations } from './stations.js'
  * @property {string | null} previousText  texto que había al pasar de texto a pasos (solo de referencia)
  * @property {string | null} expectedUpdatedAt
  * @property {'new' | 'steps' | 'blocks_v1' | 'text' | 'empty'} origin
- * @property {CardioPlanContext | null} context
+ * @property {CardioPlanContext | null} context  umbrales con los que se abrió (los de `contextSport`)
+ * @property {string} contextSport             deporte de `context`
+ * @property {Record<string, CardioPlanContext | null> | null} contexts  umbrales de cada deporte, si se pudieron leer
  * @property {CardioEditorHyrox | null} hyrox   opciones del esqueleto de Hyrox cargado
  * @property {StationCatalog | null} catalog     catálogo de ejercicios (solo lectura) para enlazar las estaciones
  * @property {(prefix: string) => string} makeId
@@ -223,15 +225,31 @@ function readStoredMode(lastMode) {
 }
 
 /**
+ * Umbrales del atleta para un deporte: los de `contexts` si se leyeron; si no,
+ * los de apertura solo si son de ese deporte. Nunca los de otro deporte.
+ * @param {Pick<CardioEditorState, 'context' | 'contextSport' | 'contexts' | 'sport'>} state
+ * @param {string} [sport]
+ * @returns {CardioPlanContext | null}
+ */
+export function editorContext(state, sport = state.sport) {
+  if (state.contexts) return state.contexts[sport] ?? null
+  return sport === state.contextSport ? state.context ?? null : null
+}
+
+/**
  * Estado inicial del editor para una fila guardada (o null para una sesión nueva).
  * Las indicaciones salen de `readCardioPlan().message`, ya sin resúmenes
  * automáticos; las notas, de `coach_notes || notes || structure.notes`.
  *
+ * `contexts` (umbrales de cada deporte) manda sobre `context`: así la vista
+ * previa y los esqueletos usan siempre los del deporte elegido en el editor.
+ *
  * @param {{ initial?: Partial<CardioPlanInput> | null, variant?: 'session' | 'template', context?: CardioPlanContext | null,
+ *   contexts?: Record<string, CardioPlanContext | null> | null,
  *   lastMode?: string | null, makeId?: (prefix: string) => string, sport?: string, catalog?: StationCatalog | null }} [options]
  * @returns {CardioEditorState}
  */
-export function createEditorState({ initial = null, variant = 'session', context = null, lastMode = null, makeId = makeCardioNodeId, sport: startSport, catalog = null } = {}) {
+export function createEditorState({ initial = null, variant = 'session', context = null, contexts = null, lastMode = null, makeId = makeCardioNodeId, sport: startSport, catalog = null } = {}) {
   /** @type {CardioEditorState} */
   const base = {
     variant,
@@ -255,10 +273,13 @@ export function createEditorState({ initial = null, variant = 'session', context
     expectedUpdatedAt: null,
     origin: 'new',
     context: context ?? null,
+    contextSport: 'run',
+    contexts: isObject(contexts) ? contexts : null,
     hyrox: null,
     catalog: catalog ?? null,
     makeId,
   }
+  base.contextSport = base.sport
   if (base.sport === 'swim') base.poolLength = 25
   if (!initial) return base
 
@@ -279,6 +300,7 @@ export function createEditorState({ initial = null, variant = 'session', context
     origin: read.source,
     // Al editar, el contexto guardado manda si no llega otro
     context: context ?? (isObject(read.plan?.context) ? read.plan.context : null),
+    contextSport: view.category.sport,
   }
   state.poolLength = state.sport === 'swim' ? ([25, 50].includes(Number(read.plan?.pool_length_m)) ? Number(read.plan?.pool_length_m) : 25) : null
   if (read.plan) {
@@ -302,8 +324,9 @@ export function createEditorState({ initial = null, variant = 'session', context
       ...state,
       mode: 'text',
       freeText: read.freeText ?? '',
-      textDistance: input.target_distance_km != null ? formatDecimal(input.target_distance_km, 2) : '',
-      textDuration: input.target_duration_min != null ? formatDecimal(input.target_duration_min, 1) : '',
+      // Un 0 guardado es «sin dato»; la distancia conserva los metros (21,097 km).
+      textDistance: positiveOrNull(input.target_distance_km) !== null ? formatDecimal(Number(input.target_distance_km), 3) : '',
+      textDuration: positiveOrNull(input.target_duration_min) !== null ? formatDecimal(Number(input.target_duration_min), 1) : '',
     }
   }
   return state
@@ -442,7 +465,7 @@ function loadSections(state, sections, extra = {}) {
 function presetSections(state, key, hyrox = null) {
   const def = listCardioPresets().find((preset) => preset.key === key)
   const options = def?.hyrox ? { ...DEFAULT_HYROX, ...(state.hyrox ?? {}), ...(hyrox ?? {}) } : null
-  const preset = buildCardioPreset(key, { context: state.context, ...(options ?? {}) })
+  const preset = buildCardioPreset(key, { context: editorContext(state, def?.sport ?? state.sport), ...(options ?? {}) })
   const sections = linkStations(withFreshIds(preset.sections, state.makeId), state.catalog)
   return { preset, sections, hyrox: preset.hyrox && options ? { ...preset.hyrox, half: options.half === 'second' ? 'second' : 'first' } : null }
 }
@@ -542,14 +565,17 @@ export function editorReducer(state, action) {
       if (action.mode === 'text') {
         const text = hasSteps(state.sections) ? stepsAsText(state) : state.description
         const view = buildCardioSessionView(rawPreviewRow(state))
-        const km = view.totals.distance.value
-        const min = view.totals.duration.value
+        // Solo cifras seguras (exactas o escritas por el entrenador): en texto
+        // libre se ven sin «≈», así que un estimado no pasa como dato.
+        const sure = (total) => (total.declared || total.status === 'exact' ? total.value : null)
+        const km = sure(view.totals.distance)
+        const min = sure(view.totals.duration)
         return {
           ...state,
           mode: 'text',
           stashedSections: state.sections,
           freeText: state.freeText.trim() ? state.freeText : text,
-          textDistance: state.textDistance || (km ? formatDecimal(km / 1000, 1) : ''),
+          textDistance: state.textDistance || (km ? formatDecimal(km / 1000, 3) : ''),
           textDuration: state.textDuration || (min ? formatDecimal(Math.round(min / 60), 0) : ''),
         }
       }
@@ -788,14 +814,14 @@ export function suggestedName(state) {
   // EMOM y AMRAP se nombran solos («EMOM 12 min», «AMRAP 20 min»)
   if (hybrid && pick.type === 'repeat' && (pick.format === 'emom' || pick.format === 'amrap')) {
     try {
-      return shortItemText(pick, { sport: state.sport, context: state.context }, { withTarget: false }) ?? base
+      return shortItemText(pick, { sport: state.sport, context: editorContext(state) }, { withTarget: false }) ?? base
     } catch {
       return base
     }
   }
   let text = null
   try {
-    text = shortItemText(pick, { sport: state.sport, context: state.context }, { withTarget: false })
+    text = shortItemText(pick, { sport: state.sport, context: editorContext(state) }, { withTarget: false })
   } catch {
     text = null
   }
@@ -803,6 +829,29 @@ export function suggestedName(state) {
   if (!text || (hybrid && /\bestación\b/.test(text))) return base
   text = text.replace(/ \/ \d+:\d{2}$/, '')
   return text.length > 28 ? base : `${base} ${text}`
+}
+
+/**
+ * Huella de lo que el entrenador puede cambiar, para saber si hay cambios sin
+ * guardar al cerrar. El enlace automático con el catálogo no cuenta.
+ * @param {CardioEditorState} state
+ * @returns {string}
+ */
+export function editorDirtyKey(state) {
+  return JSON.stringify({
+    name: state.nameTouched ? state.name : null,
+    sport: state.sport,
+    sessionType: state.sessionType,
+    mode: state.mode,
+    sections: state.mode === 'steps' ? state.sections : state.stashedSections,
+    poolLength: state.poolLength,
+    description: state.description,
+    freeText: state.mode === 'text' ? state.freeText : null,
+    textDistance: state.mode === 'text' ? state.textDistance : null,
+    textDuration: state.mode === 'text' ? state.textDuration : null,
+    coachNotes: state.coachNotes,
+    declared: state.declared,
+  }, (key, value) => (key === 'catalog_id' ? undefined : value))
 }
 
 /** Nombre que se guarda: el escrito o el automático. */
@@ -829,7 +878,7 @@ function draftStructure(state) {
 export function editorEstimate(state) {
   try {
     const plan = normalizeCardioPlanV2(coerceCardioDraft({ ...draftStructure(state), mode: 'structured', version: 2 }), { sport: state.sport, sessionType: state.sessionType })
-    return computePlanEstimate(plan, state.context)
+    return computePlanEstimate(plan, editorContext(state))
   } catch {
     return null
   }
@@ -911,7 +960,7 @@ export function prepareEditorState(state, { previous = null } = {}) {
   // En texto libre los problemas propios ya lo dicen todo (la ruta v1 repetiría el mismo)
   if (state.mode === 'text' && own.length) return { prepared: null, issues: own, draft }
   try {
-    const prepared = prepareCardioPlan(draft, { previous, context: state.context, makeId: state.makeId })
+    const prepared = prepareCardioPlan(draft, { previous, context: editorContext(state), makeId: state.makeId })
     return { prepared: own.length ? null : prepared, issues: own, draft }
   } catch (error) {
     if (error instanceof CardioPlanError) return { prepared: null, issues: [...own, ...error.issues], draft }
@@ -955,7 +1004,7 @@ export function rawPreviewRow(state) {
     : {
         ...coerceCardioDraft(draftStructure(state)),
         mode: 'structured', version: 2,
-        ...(state.context ? { context: state.context } : {}),
+        ...(editorContext(state) ? { context: editorContext(state) } : {}),
         ...(state.declared.distance_m || state.declared.duration_s ? { declared: state.declared } : {}),
       }
   return {

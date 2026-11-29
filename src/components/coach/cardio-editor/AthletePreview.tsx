@@ -82,7 +82,7 @@ export function AthletePreviewButton({ view }: { view: CardioSessionView }) {
                         <DialogPrimitive.Title className="text-base font-semibold">Así lo verá el atleta</DialogPrimitive.Title>
                         <div className="flex items-center gap-1">
                             <ThemeSwitch theme={theme} onChange={setTheme} />
-                            <DialogPrimitive.Close className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-secondary" aria-label="Cerrar la vista previa">
+                            <DialogPrimitive.Close className="inline-flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-full hover:bg-secondary" aria-label="Cerrar la vista previa">
                                 <X className="h-4 w-4" aria-hidden />
                             </DialogPrimitive.Close>
                         </div>
