@@ -508,7 +508,7 @@ export async function getActiveClientProgram(clientId: string, programId?: strin
     if (dayIds.length > 0) {
         const { data: exercisesData, error: exercisesError } = await supabase
             .from('training_exercises')
-            .select('id, day_id, exercise_name, order_index, sets, reps, rir, rest_seconds, notes, superset_key')
+            .select('id, day_id, exercise_name, catalog_exercise_id, order_index, sets, reps, rir, rest_seconds, notes, superset_key')
             .in('day_id', dayIds)
             .order('order_index', { ascending: true }) // Correct order column
 
@@ -637,6 +637,8 @@ export async function getActiveClientProgram(clientId: string, programId?: strin
             id: e.id,
             dayId: e.day_id,
             name: e.exercise_name || 'Ejercicio', // Map exercise_name -> name with fallback
+            // Para «Última vez»: el mismo ejercicio en otros programas
+            catalogExerciseId: e.catalog_exercise_id ?? null,
             order: e.order_index, // Map order_index -> order
             sets: e.sets,
             reps: e.reps,

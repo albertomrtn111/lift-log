@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { ProgressRing } from '@/components/ui/progress-ring';
 import { MUSCLE_GROUP_LABELS } from '@/lib/training/muscle-groups';
 import { buildExerciseBlocks, interleaveRounds, joinLabels, supersetKindLabel } from '@/lib/training/supersets';
+import type { ExerciseReference } from '@/lib/training/exercise-reference';
+import { ExerciseReferenceLine } from './ExerciseReferenceLine';
 
 interface MobileExerciseCardsProps {
   exercises: TrainingExercise[];
@@ -17,6 +19,8 @@ interface MobileExerciseCardsProps {
   weekNumber: number;
   dayName?: string;
   sessionDateLabel?: string;
+  /** «Última vez» y récord de cada ejercicio, por id del ejercicio */
+  references?: Record<string, ExerciseReference | null>;
   onCellChange: (exerciseId: string, columnId: string, value: string) => void;
   onGenerateSets: (exerciseId: string, series: number, weight: number | null, reps: number | null, rir: number | null) => Promise<any>;
   onSetUpdate: (setId: string, payload: { weightKg?: number | null; reps?: number | null; rir?: number | null }) => Promise<void>;
@@ -78,6 +82,7 @@ export function MobileExerciseCards({
   weekNumber,
   dayName,
   sessionDateLabel,
+  references,
   onCellChange,
   onGenerateSets,
   onSetUpdate,
@@ -399,6 +404,7 @@ export function MobileExerciseCards({
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{muscle}</p>
                 )}
                 <h3 className="text-[15px] font-semibold leading-snug text-foreground">{exercise.name}</h3>
+                <ExerciseReferenceLine reference={references?.[exercise.id]} className="mt-1" />
 
                 {prescription.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -747,6 +753,7 @@ export function MobileExerciseCards({
                 </span>
                 <span className="block min-w-0">
                   <span className="block text-[15px] font-semibold leading-snug text-foreground">{member.exercise.name}</span>
+                  <ExerciseReferenceLine reference={references?.[member.exercise.id]} className="mt-1" />
                   {member.loggedSummary ? (
                     <span className="mt-1 block text-xs font-medium text-success">Registrado: {member.loggedSummary}</span>
                   ) : member.prescription.length > 0 && (

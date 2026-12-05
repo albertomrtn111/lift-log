@@ -17,6 +17,8 @@ import { tempSetId } from '@/lib/training/strength-save-queue'
 import { ClientEmptyState } from '@/components/ui/client-empty-state'
 import { PendingSaveBanner } from '@/components/routine/PendingSaveBanner'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
+import { getExerciseHistory, type ExerciseHistory } from '@/data/exercise-reference'
+import { pickExerciseReference, type ExerciseReference } from '@/lib/training/exercise-reference'
 import { useStrengthSaveQueue, type StrengthMarkDay } from '@/hooks/useStrengthSaveQueue'
 import {
     athleteExerciseNotes,
@@ -141,6 +143,31 @@ export default function RoutinePageClient({
         }
     })
 
+    // «Última vez» y récord (de este programa o de otro): llega después de pintar la
+    // rutina para no retrasarla, y sin historial no sale nada.
+    const catalogIdsKey = [...new Set(exercises.map(e => e.catalogExerciseId).filter(Boolean))].sort().join(',')
+    const [history, setHistory] = useState<ExerciseHistory>({})
+    useEffect(() => {
+        if (!catalogIdsKey) return
+        let cancelled = false
+        getExerciseHistory(clientId, catalogIdsKey.split(','))
+            .then(result => { if (!cancelled) setHistory(result) })
+            .catch(error => console.error('[RoutinePageClient] Could not load exercise history:', error))
+        return () => { cancelled = true }
+    }, [clientId, catalogIdsKey])
+    const references = useMemo(() => {
+        const byExercise: Record<string, ExerciseReference | null> = {}
+        for (const exercise of exercises) {
+            if (!exercise.catalogExerciseId) continue
+            byExercise[exercise.id] = pickExerciseReference(history[exercise.catalogExerciseId], {
+                programId: program.id,
+                exerciseId: exercise.id,
+                week: selectedWeek,
+            })
+        }
+        return byExercise
+    }, [exercises, history, program.id, selectedWeek])
+
     const getSessionDate = useCallback(() => {
         if (initialSessionDate && selectedDayId === initialDayId && selectedWeek === initialWeek) {
             return initialSessionDate
@@ -242,6 +269,7 @@ export default function RoutinePageClient({
         cells,
         sets,
         weekNumber: selectedWeek,
+        references,
         onCellChange: handleCellChange,
         onGenerateSets: handleGenerateSets,
         onSetUpdate: handleSetUpdate,

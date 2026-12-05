@@ -8,6 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { joinLabels, supersetInfoById } from '@/lib/training/supersets';
+import type { ExerciseReference } from '@/lib/training/exercise-reference';
+import { ExerciseReferenceLine } from './ExerciseReferenceLine';
 
 interface ExerciseTableProps {
   exercises: TrainingExercise[];
@@ -15,6 +17,8 @@ interface ExerciseTableProps {
   cells: TrainingCell[];
   sets: ExerciseSet[];
   weekNumber: number;
+  /** «Última vez» y récord de cada ejercicio, por id del ejercicio */
+  references?: Record<string, ExerciseReference | null>;
   onCellChange: (exerciseId: string, columnId: string, value: string) => Promise<boolean> | void;
   onGenerateSets: (exerciseId: string, series: number, weight: number | null, reps: number | null, rir: number | null) => Promise<any>;
   onSetUpdate: (setId: string, payload: { weightKg?: number | null; reps?: number | null; rir?: number | null }) => Promise<void>;
@@ -29,6 +33,7 @@ export function ExerciseTable({
   cells,
   sets,
   weekNumber,
+  references,
   onCellChange,
   onGenerateSets,
   onSetUpdate,
@@ -240,6 +245,7 @@ export function ExerciseTable({
                             </span>
                             <div className="min-w-0">
                               <span className="text-sm">{value}</span>
+                              <ExerciseReferenceLine reference={references?.[exercise.id]} className="mt-0.5 font-normal" />
                               {blockInfo.get(exercise.id)?.isSuperset && (
                                 <p className="mt-0.5 text-[11px] font-medium text-primary">
                                   Superserie con {joinLabels(blockInfo.get(exercise.id)!.withLabels)}
