@@ -26,6 +26,7 @@
  * }} ReferenceSession
  * @typedef {{ kg: number, reps: number, date: string }} ReferenceMark
  * @typedef {{ last: ReferenceMark, record: ReferenceMark | null }} ExerciseReference
+ * @typedef {{ last: string, lastDay: string, record: string | null }} ExerciseReferenceView
  */
 
 /**
@@ -155,5 +156,55 @@ export function pickExerciseReference(sessions, current) {
     return {
         last: { kg: latest.kg, reps: latest.reps, date: latest.date },
         record: best === latest ? null : { kg: best.kg, reps: best.reps, date: best.date },
+    }
+}
+
+const DAY_MS = 86_400_000
+/** Desde aquí el día ya no aporta: «dic 2025» en vez de «10 dic». */
+const RECENT_DAYS = 300
+const KG_FORMAT = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+
+/**
+ * «80 kg × 8»; sin peso (dominadas, fondos…), «12 reps».
+ * @param {{ kg: number, reps: number }} mark
+ */
+export function formatReferenceMark(mark) {
+    return mark.kg > 0 ? `${KG_FORMAT.format(mark.kg)} kg × ${mark.reps}` : `${mark.reps} reps`
+}
+
+/**
+ * Día de la sesión, corto: «21 nov»; si es de hace casi un año o más, «dic 2025».
+ * Con la zona del espacio, para que el servidor y el móvil pinten lo mismo.
+ * @param {string} iso
+ * @param {{ timeZone?: string, now?: number }} [options]
+ */
+export function formatReferenceDay(iso, { timeZone = 'Europe/Madrid', now = Date.now() } = {}) {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return ''
+    const parts = now - date.getTime() < RECENT_DAYS * DAY_MS
+        ? { day: 'numeric', month: 'short' }
+        : { month: 'short', year: 'numeric' }
+    let format
+    try {
+        format = new Intl.DateTimeFormat('es-ES', { ...parts, timeZone })
+    } catch {
+        format = new Intl.DateTimeFormat('es-ES', { ...parts, timeZone: 'Europe/Madrid' })
+    }
+    // «sept.» o «nov.» según el navegador: sin el punto queda igual en todos
+    return format.format(date).replace(/\./g, '')
+}
+
+/**
+ * Textos de la línea «Última vez» de un ejercicio, o null si no hay nada que enseñar.
+ * @param {ExerciseReference | null | undefined} reference
+ * @param {{ timeZone?: string, now?: number }} [options]
+ * @returns {ExerciseReferenceView | null}
+ */
+export function describeExerciseReference(reference, options = {}) {
+    if (!reference) return null
+    return {
+        last: formatReferenceMark(reference.last),
+        lastDay: formatReferenceDay(reference.last.date, options),
+        record: reference.record ? formatReferenceMark(reference.record) : null,
     }
 }

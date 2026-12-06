@@ -5,6 +5,7 @@ import { athleteHome } from '@/lib/athlete/module-rules'
 import { getClientId, getActiveClientProgram } from '@/data/client-schedule'
 import { resolveRoutineInitialSelection } from '@/lib/training/routine-defaults'
 import { getClientTimeZone } from '@/data/workspace-time-zone'
+import { getExerciseHistory } from '@/data/exercise-reference'
 import RoutinePageClient from './RoutinePageClient'
 import { Dumbbell } from 'lucide-react'
 import { ClientEmptyState } from '@/components/ui/client-empty-state'
@@ -67,6 +68,13 @@ export default async function RoutinePage(
         )
     }
 
+    // «Última vez» y récord de cada ejercicio, de este programa o de otros. Llega con la
+    // rutina para que las tarjetas no crezcan después; si tarda, sale sin ello.
+    const exerciseHistory = await getExerciseHistory(
+        clientId,
+        data.exercises.map((exercise: { catalogExerciseId?: string | null }) => exercise.catalogExerciseId ?? '')
+    )
+
     // «Hoy» es el día en la zona del espacio, no el del servidor (va en UTC).
     const defaultSelection = resolveRoutineInitialSelection({
         program: data.program,
@@ -90,6 +98,8 @@ export default async function RoutinePage(
             initialWeek={initialWeek}
             initialDayId={initialDayId}
             initialSessionDate={initialSessionDate}
+            exerciseHistory={exerciseHistory}
+            timeZone={timeZone}
         />
     )
 }

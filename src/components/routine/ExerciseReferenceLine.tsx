@@ -1,46 +1,51 @@
 import { History, Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { ExerciseReference, ReferenceMark } from '@/lib/training/exercise-reference';
-
-const kgFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-
-/** «80 kg × 8»; sin peso, «12 reps». */
-function formatMark(mark: ReferenceMark) {
-  return mark.kg > 0 ? `${kgFormat.format(mark.kg)} kg × ${mark.reps}` : `${mark.reps} reps`;
-}
-
-/** «12 oct»; de otro año, «12 oct 2025». */
-function formatDay(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
-    .format(date)
-    .replace('.', '');
-}
+import type { ExerciseReferenceView } from '@/lib/training/exercise-reference';
 
 /**
- * Lo que movió la última vez en este ejercicio (de este programa o de uno anterior) y
- * su récord si es mejor. Sin historial no se pinta nada.
+ * Lo que movió la última vez en este ejercicio (de este programa o de uno anterior) y,
+ * debajo, su récord si es mejor. Sin historial no se pinta nada.
+ *
+ * - footer: pie de la tarjeta, a todo el ancho y separado por una línea fina. Así el
+ *   nombre sigue junto a lo que toca hoy y las cifras caben en una línea en móviles
+ *   de 360 px.
+ * - inline: debajo del ejercicio de una superserie.
+ * - row: las dos cosas en una fila, en la tabla del ordenador (junto al bloque base,
+ *   donde se escriben los kilos: la columna del nombre es demasiado estrecha).
+ *
+ * Son spans: va dentro del botón que abre la tarjeta.
  */
-export function ExerciseReferenceLine({ reference, className }: { reference?: ExerciseReference | null; className?: string }) {
+export function ExerciseReferenceLine({
+  reference,
+  variant = 'inline',
+  className,
+}: {
+  reference?: ExerciseReferenceView | null;
+  variant?: 'footer' | 'inline' | 'row';
+  className?: string;
+}) {
   if (!reference) return null;
-  const { last, record } = reference;
   return (
-    <span className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground', className)}>
-      <span className="inline-flex items-center gap-1">
-        <History className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span>
-          Última vez: <span className="font-semibold tabular-nums text-foreground/85">{formatMark(last)}</span>
-          {formatDay(last.date) && <> · {formatDay(last.date)}</>}
-        </span>
+    <span
+      className={cn(
+        'text-[12.5px] leading-[18px] text-muted-foreground',
+        variant === 'row' ? 'flex flex-wrap items-center gap-x-4 gap-y-1' : 'block space-y-1',
+        variant === 'footer' && 'border-t border-border/50 px-4 py-2.5',
+        variant === 'inline' && 'mt-2',
+        className
+      )}
+    >
+      <span className="flex flex-wrap items-center gap-x-1">
+        <History className="mr-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span>Última vez</span>
+        <span className="font-semibold tabular-nums text-foreground">{reference.last}</span>
+        {reference.lastDay && <span className="text-muted-foreground/80">· {reference.lastDay}</span>}
       </span>
-      {record && (
-        <span className="inline-flex items-center gap-1">
-          <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden />
-          <span>
-            Récord: <span className="font-semibold tabular-nums text-foreground/85">{formatMark(record)}</span>
-          </span>
+      {reference.record && (
+        <span className="flex flex-wrap items-center gap-x-1">
+          <Trophy className="mr-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden />
+          <span>Récord</span>
+          <span className="font-semibold tabular-nums text-foreground">{reference.record}</span>
         </span>
       )}
     </span>

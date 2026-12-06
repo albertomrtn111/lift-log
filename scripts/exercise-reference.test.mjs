@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildExerciseHistory, isBetterSet, pickExerciseReference } from '../src/lib/training/exercise-reference.js'
+import {
+  buildExerciseHistory,
+  describeExerciseReference,
+  formatReferenceDay,
+  formatReferenceMark,
+  isBetterSet,
+  pickExerciseReference,
+} from '../src/lib/training/exercise-reference.js'
 
 // «Última vez» y récord por ejercicio en la pantalla Fuerza del atleta.
 
@@ -113,4 +120,37 @@ test('ejercicios sin peso: cuentan las reps', () => {
     last: { kg: 0, reps: 10, date: '2026-09-08T10:00:00Z' },
     record: { kg: 0, reps: 12, date: '2026-09-01T10:00:00Z' },
   })
+})
+
+test('cifras como se escriben en España, y sin peso solo las reps', () => {
+  assert.equal(formatReferenceMark({ kg: 92.5, reps: 3 }), '92,5 kg × 3')
+  assert.equal(formatReferenceMark({ kg: 100, reps: 5 }), '100 kg × 5')
+  assert.equal(formatReferenceMark({ kg: 0, reps: 12 }), '12 reps')
+})
+
+test('el día va corto y en la zona del espacio', () => {
+  const now = Date.parse('2026-12-06T10:00:00Z')
+  assert.equal(formatReferenceDay('2026-11-21T10:00:00Z', { now }), '21 nov')
+  // 23:30 UTC ya es el día siguiente en Madrid, y el mismo en Canarias
+  assert.equal(formatReferenceDay('2026-11-21T23:30:00Z', { now }), '22 nov')
+  assert.equal(formatReferenceDay('2026-11-21T23:30:00Z', { now, timeZone: 'Atlantic/Canary' }), '21 nov')
+  // Hace casi un año o más: mes y año
+  assert.equal(formatReferenceDay('2025-12-10T10:00:00Z', { now }), 'dic 2025')
+  assert.equal(formatReferenceDay('2026-09-01T10:00:00Z', { now }), '1 sept')
+  // Zona rara: no rompe
+  assert.equal(formatReferenceDay('2026-11-21T10:00:00Z', { now, timeZone: 'Nada/Nada' }), '21 nov')
+  assert.equal(formatReferenceDay('no es fecha', { now }), '')
+})
+
+test('textos de la línea', () => {
+  const now = Date.parse('2026-12-06T10:00:00Z')
+  assert.equal(describeExerciseReference(null), null)
+  assert.deepEqual(
+    describeExerciseReference({ last: { kg: 80, reps: 8, date: '2026-11-21T10:00:00Z' }, record: { kg: 92.5, reps: 3, date: '2026-09-01T10:00:00Z' } }, { now }),
+    { last: '80 kg × 8', lastDay: '21 nov', record: '92,5 kg × 3' },
+  )
+  assert.deepEqual(
+    describeExerciseReference({ last: { kg: 0, reps: 10, date: '2026-11-28T10:00:00Z' }, record: null }, { now }),
+    { last: '10 reps', lastDay: '28 nov', record: null },
+  )
 })

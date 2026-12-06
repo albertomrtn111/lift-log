@@ -17,8 +17,8 @@ import { tempSetId } from '@/lib/training/strength-save-queue'
 import { ClientEmptyState } from '@/components/ui/client-empty-state'
 import { PendingSaveBanner } from '@/components/routine/PendingSaveBanner'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
-import { getExerciseHistory, type ExerciseHistory } from '@/data/exercise-reference'
-import { pickExerciseReference, type ExerciseReference } from '@/lib/training/exercise-reference'
+import type { ExerciseHistory } from '@/data/exercise-reference'
+import { describeExerciseReference, pickExerciseReference, type ExerciseReferenceView } from '@/lib/training/exercise-reference'
 import { useStrengthSaveQueue, type StrengthMarkDay } from '@/hooks/useStrengthSaveQueue'
 import {
     athleteExerciseNotes,
@@ -41,6 +41,10 @@ interface RoutinePageClientProps {
     initialWeek?: number
     initialDayId?: string
     initialSessionDate?: string
+    /** Sesiones anteriores por ejercicio del catálogo, para «Última vez» y récord */
+    exerciseHistory?: ExerciseHistory
+    /** Zona del espacio: las fechas de «Última vez» salen igual en el servidor y en el móvil */
+    timeZone?: string
 }
 
 export default function RoutinePageClient({
@@ -54,6 +58,8 @@ export default function RoutinePageClient({
     initialWeek = 1,
     initialDayId,
     initialSessionDate,
+    exerciseHistory,
+    timeZone,
 }: RoutinePageClientProps) {
     const [selectedWeek, setSelectedWeek] = useState(initialWeek)
     const [selectedDayId, setSelectedDayId] = useState(initialDayId || days[0]?.id || '')
@@ -143,30 +149,22 @@ export default function RoutinePageClient({
         }
     })
 
-    // «Última vez» y récord (de este programa o de otro): llega después de pintar la
-    // rutina para no retrasarla, y sin historial no sale nada.
-    const catalogIdsKey = [...new Set(exercises.map(e => e.catalogExerciseId).filter(Boolean))].sort().join(',')
-    const [history, setHistory] = useState<ExerciseHistory>({})
-    useEffect(() => {
-        if (!catalogIdsKey) return
-        let cancelled = false
-        getExerciseHistory(clientId, catalogIdsKey.split(','))
-            .then(result => { if (!cancelled) setHistory(result) })
-            .catch(error => console.error('[RoutinePageClient] Could not load exercise history:', error))
-        return () => { cancelled = true }
-    }, [clientId, catalogIdsKey])
+    // «Última vez» y récord de cada ejercicio en la semana elegida (de este programa o
+    // de otro). Sin historial no sale nada.
     const references = useMemo(() => {
-        const byExercise: Record<string, ExerciseReference | null> = {}
+        const byExercise: Record<string, ExerciseReferenceView | null> = {}
+        if (!exerciseHistory) return byExercise
         for (const exercise of exercises) {
             if (!exercise.catalogExerciseId) continue
-            byExercise[exercise.id] = pickExerciseReference(history[exercise.catalogExerciseId], {
+            const reference = pickExerciseReference(exerciseHistory[exercise.catalogExerciseId], {
                 programId: program.id,
                 exerciseId: exercise.id,
                 week: selectedWeek,
             })
+            byExercise[exercise.id] = describeExerciseReference(reference, { timeZone })
         }
         return byExercise
-    }, [exercises, history, program.id, selectedWeek])
+    }, [exercises, exerciseHistory, program.id, selectedWeek, timeZone])
 
     const getSessionDate = useCallback(() => {
         if (initialSessionDate && selectedDayId === initialDayId && selectedWeek === initialWeek) {
