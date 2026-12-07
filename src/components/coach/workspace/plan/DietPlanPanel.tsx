@@ -179,7 +179,9 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                             }
                         />
                         {activePlan && (
-                            <DropdownMenu>
+                            // modal={false}: estos menús abren ventanas (editor, archivar). Con el menú
+                            // modal, al cerrar la ventana la página se quedaba sin responder a los clics.
+                            <DropdownMenu modal={false}>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="outline" size="sm" className="rounded-full" aria-label="Acciones del plan activo">
                                         <MoreVertical className="h-4 w-4" />
@@ -202,7 +204,7 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                             </DropdownMenu>
                         )}
                         {/* Nueva dieta dropdown: manual or CSV import */}
-                        <DropdownMenu>
+                        <DropdownMenu modal={false}>
                             <DropdownMenuTrigger asChild>
                                 <Button size="sm" variant="outline" className="rounded-full">
                                     <Plus className="h-4 w-4 mr-1" />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
     Dialog,
     DialogContent,
@@ -39,6 +39,7 @@ import {
 import type {
     DayType,
     DietPlanStatus,
+    DietPlanWithStructure,
 } from '@/data/nutrition/types'
 import {
     createEmptyOption,
@@ -86,38 +87,59 @@ export function DietOptionsWizard({
 }: DietOptionsWizardProps) {
     const [step, setStep] = useState(1)
     const [state, setState] = useState<WizardState>(getInitialState())
+    // Hay cambios del entrenador sin guardar
+    const [dirty, setDirty] = useState(false)
+    const [confirmDiscard, setConfirmDiscard] = useState(false)
+    // Qué se cargó en esta apertura del editor ('new' o el id de la dieta); null con el editor cerrado
+    const loadedFor = useRef<string | null>(null)
 
     const createMutation = useCreateDietPlan(coachId, clientId)
     const updateMutation = useUpdateDietPlan(clientId)
     const { data: existingPlan, isLoading: loadingExisting } = useDietPlanStructure(editingPlanId)
 
-    // Load existing plan data when editing
+    // Cada vez que se abre, empieza en el paso 1 con la dieta guardada (o vacía al
+    // crear). Solo una vez por apertura: si la dieta se vuelve a leer mientras se
+    // edita, no pisa los cambios.
     useEffect(() => {
-        if (editingPlanId && existingPlan) {
-            setState({
-                name: existingPlan.name,
-                effective_from: existingPlan.effective_from,
-                effective_to: existingPlan.effective_to || '',
-                status: existingPlan.status,
-                change_note: existingPlan.change_note || '',
-                dayTypes: [...new Set(existingPlan.meals.map(m => m.day_type))],
-                meals: mealsFromStructure(existingPlan.meals),
-            })
+        if (!open) {
+            loadedFor.current = null
+            return
         }
-    }, [editingPlanId, existingPlan])
-
-    // Reset when opening for create
-    useEffect(() => {
-        if (open && !editingPlanId) {
+        const key = editingPlanId ?? 'new'
+        if (loadedFor.current === key) return
+        if (editingPlanId) {
+            if (!existingPlan || existingPlan.id !== editingPlanId) return
+            setState(stateFromPlan(existingPlan))
+        } else {
             setState(getInitialState())
-            setStep(1)
         }
-    }, [open, editingPlanId])
-
-    const handleClose = () => {
-        onOpenChange(false)
         setStep(1)
-        setState(getInitialState())
+        setDirty(false)
+        setConfirmDiscard(false)
+        loadedFor.current = key
+    }, [open, editingPlanId, existingPlan])
+
+    // Lo que cambia el entrenador en los pasos marca el editor como modificado
+    const editState: React.Dispatch<React.SetStateAction<WizardState>> = (action) => {
+        setDirty(true)
+        setState(action)
+    }
+
+    const closeEditor = () => {
+        setConfirmDiscard(false)
+        setDirty(false)
+        onOpenChange(false)
+    }
+
+    // Cerrar (X, Cancelar, Esc o clic fuera): si hay cambios sin guardar, se pregunta
+    const requestClose = () => {
+        if (dirty) setConfirmDiscard(true)
+        else closeEditor()
+    }
+
+    const handleDialogOpenChange = (next: boolean) => {
+        if (next) onOpenChange(true)
+        else requestClose()
     }
 
     const handleNext = () => {
@@ -159,14 +181,14 @@ export function DietOptionsWizard({
         } else {
             await createMutation.mutateAsync(input)
         }
-        handleClose()
+        closeEditor()
     }
 
     const isSaving = createMutation.isPending || updateMutation.isPending
 
     if (loadingExisting && editingPlanId) {
         return (
-            <Dialog open={open} onOpenChange={onOpenChange}>
+            <Dialog open={open} onOpenChange={handleDialogOpenChange}>
                 <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
                     <div className="flex items-center justify-center h-48">
                         <p className="text-muted-foreground">Cargando...</p>
@@ -177,7 +199,7 @@ export function DietOptionsWizard({
     }
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={handleDialogOpenChange}>
             <DialogContent className={cn('max-h-[92vh] overflow-y-auto', step === 3 ? 'max-w-6xl' : 'max-w-3xl')}>
                 <DialogHeader>
                     <DialogTitle>
@@ -187,15 +209,40 @@ export function DietOptionsWizard({
                 </DialogHeader>
 
                 {step === 1 && (
-                    <Step1PlanInfo state={state} setState={setState} />
+                    <Step1PlanInfo state={state} setState={editState} />
                 )}
                 {step === 2 && (
-                    <Step2Meals state={state} setState={setState} clientId={clientId} />
+                    <Step2Meals state={state} setState={editState} clientId={clientId} />
                 )}
                 {step === 3 && (
-                    <Step3Options state={state} setState={setState} clientId={clientId} />
+                    <Step3Options state={state} setState={editState} clientId={clientId} />
                 )}
 
+                {confirmDiscard ? (
+                    // Aviso dentro del editor y no en otra ventana encima: con dos ventanas
+                    // cerrándose a la vez la página se quedaba sin responder a los clics.
+                    <div
+                        role="alertdialog"
+                        aria-labelledby="diet-discard-title"
+                        aria-describedby="diet-discard-text"
+                        className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-3 border-t border-destructive/40 bg-background px-4 py-4 dark:bg-card sm:-mx-6 sm:-mb-6 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                    >
+                        <div className="min-w-0">
+                            <p id="diet-discard-title" className="text-sm font-semibold">¿Descartar los cambios?</p>
+                            <p id="diet-discard-text" className="text-xs text-muted-foreground">
+                                Hay cambios sin guardar en la dieta. Si cierras ahora se pierden, y la próxima vez se abrirá la dieta guardada.
+                            </p>
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                            <Button variant="outline" autoFocus onClick={() => setConfirmDiscard(false)}>
+                                Seguir editando
+                            </Button>
+                            <Button variant="destructive" onClick={closeEditor}>
+                                Descartar cambios
+                            </Button>
+                        </div>
+                    </div>
+                ) : (
                 <div className="flex justify-between pt-4 border-t">
                     {step > 1 ? (
                         <Button variant="outline" onClick={handleBack}>
@@ -203,7 +250,7 @@ export function DietOptionsWizard({
                             Atrás
                         </Button>
                     ) : (
-                        <Button variant="outline" onClick={handleClose}>
+                        <Button variant="outline" onClick={requestClose}>
                             Cancelar
                         </Button>
                     )}
@@ -220,6 +267,7 @@ export function DietOptionsWizard({
                         </Button>
                     )}
                 </div>
+                )}
             </DialogContent>
         </Dialog>
     )
@@ -595,6 +643,18 @@ function Step3Options({
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+function stateFromPlan(plan: DietPlanWithStructure): WizardState {
+    return {
+        name: plan.name,
+        effective_from: plan.effective_from,
+        effective_to: plan.effective_to || '',
+        status: plan.status,
+        change_note: plan.change_note || '',
+        dayTypes: [...new Set(plan.meals.map(m => m.day_type))],
+        meals: mealsFromStructure(plan.meals),
+    }
+}
 
 function getInitialState(): WizardState {
     return {
