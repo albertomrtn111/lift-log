@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { AIActionButton } from '@/components/ui/ai-action-button'
 import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -48,7 +49,9 @@ import {
 } from '@/hooks/useDietOptions'
 import type { DayType, DietPlan, DietPlanWithStructure } from '@/data/nutrition/types'
 import { DietOptionsWizard } from './DietOptionsWizard'
-import { OptionMacroView, mealTargetLabel } from './diet-editor/OptionMacroView'
+import { OptionMacroView, mealTargetLabel, savedDayRange, savedMealRange } from './diet-editor/OptionMacroView'
+import { DailyOptionsRange, referenceForDayType, useMacroPlanReference } from './diet-editor/MealTargets'
+import { isUnevenRange } from '@/lib/nutrition/diet-macros'
 import { DietCsvImportWizard } from './DietCsvImportWizard'
 import { usePlanStartIntent } from '@/components/coach/onboarding/plan-start'
 import { DietPlansHistory } from './DietPlansHistory'
@@ -222,7 +225,7 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                 </div>
 
                 {activePlan && structure ? (
-                    <ActivePlanView plan={activePlan} structure={structure} />
+                    <ActivePlanView plan={activePlan} structure={structure} clientId={clientId} />
                 ) : (
                     <EmptyState onCreateClick={handleCreate} onImportClick={handleImportCsv} />
                 )}
@@ -319,9 +322,10 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
     )
 }
 
-function ActivePlanView({ plan, structure }: { plan: DietPlan; structure: DietPlanWithStructure }) {
+function ActivePlanView({ plan, structure, clientId }: { plan: DietPlan; structure: DietPlanWithStructure; clientId: string }) {
     // Get unique day types from meals
     const dayTypes = [...new Set(structure.meals.map(m => m.day_type))] as DayType[]
+    const macroPlan = useMacroPlanReference(clientId)
 
     return (
         <div className="space-y-4">
@@ -352,13 +356,23 @@ function ActivePlanView({ plan, structure }: { plan: DietPlan; structure: DietPl
                         ))}
                     </TabsList>
                     {dayTypes.map(dt => (
-                        <TabsContent key={dt} value={dt}>
+                        <TabsContent key={dt} value={dt} className="space-y-3">
+                            <DailyOptionsRange
+                                range={savedDayRange(structure.meals.filter(m => m.day_type === dt))}
+                                reference={referenceForDayType(macroPlan, dt)}
+                            />
                             <MealsList meals={structure.meals.filter(m => m.day_type === dt)} />
                         </TabsContent>
                     ))}
                 </Tabs>
             ) : (
-                <MealsList meals={structure.meals} />
+                <div className="space-y-3">
+                    <DailyOptionsRange
+                        range={savedDayRange(structure.meals)}
+                        reference={referenceForDayType(macroPlan, dayTypes[0] ?? 'default')}
+                    />
+                    <MealsList meals={structure.meals} />
+                </div>
             )}
         </div>
     )
@@ -370,16 +384,21 @@ function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
             {meals.map(meal => (
                 <Collapsible key={meal.id}>
                     <Card className="overflow-hidden">
-                        <CollapsibleTrigger className="w-full flex items-center justify-between p-4 hover:bg-muted/30 transition-colors">
-                            <div className="flex items-center gap-2">
-                                <Utensils className="h-4 w-4 text-muted-foreground" />
-                                <span className="font-medium">{meal.name}</span>
+                        <CollapsibleTrigger className="w-full flex items-center justify-between gap-3 p-4 hover:bg-muted/30 transition-colors">
+                            <div className="flex min-w-0 items-center gap-2">
+                                <Utensils className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                <span className="min-w-0 text-left">
+                                    <span className="font-medium">{meal.name}</span>
+                                    {/* En el móvil, el rango va debajo del nombre */}
+                                    <MealRangeLabel meal={meal} className="block sm:hidden" />
+                                </span>
                                 {mealTargetLabel(meal) && (
                                     <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">· {mealTargetLabel(meal)}</span>
                                 )}
                             </div>
-                            <div className="flex items-center gap-2">
-                                <Badge variant="secondary">{meal.options.length} opciones</Badge>
+                            <div className="flex shrink-0 items-center gap-2">
+                                <MealRangeLabel meal={meal} className="hidden sm:inline" />
+                                <Badge variant="secondary" className="whitespace-nowrap">{meal.options.length} opciones</Badge>
                                 <ChevronDown className="h-4 w-4 text-muted-foreground" />
                             </div>
                         </CollapsibleTrigger>
@@ -396,6 +415,23 @@ function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
                 </Collapsible>
             ))}
         </div>
+    )
+}
+
+/** kcal de la opción más ligera a la más completa; en ámbar si se separan demasiado */
+function MealRangeLabel({ meal, className }: { meal: DietPlanWithStructure['meals'][number]; className?: string }) {
+    const range = savedMealRange(meal)
+    if (!range) return null
+    const uneven = isUnevenRange(range)
+    const low = Math.round(range.min.kcal)
+    const high = Math.round(range.max.kcal)
+    return (
+        <span
+            className={cn('whitespace-nowrap text-xs tabular-nums', uneven ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-muted-foreground', className)}
+            title={uneven ? 'Las opciones no son equivalentes: el atleta come distinto según cuál elija' : 'Las opciones se parecen entre sí'}
+        >
+            {low === high ? `${low} kcal` : `${low}–${high} kcal`}
+        </span>
     )
 }
 

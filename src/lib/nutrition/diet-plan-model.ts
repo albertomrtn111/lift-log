@@ -7,12 +7,17 @@
 
 import {
     adjustOptionToTarget,
+    dayRange,
     defaultEquivalenceBasis,
+    equalizeOptions,
     equivalentGrams,
+    isUnevenRange,
     itemMacros,
     optionTotals,
+    optionsRange,
     syncAlternatives,
     toGrams,
+    uncountedReason,
 } from '@/lib/nutrition/diet-macros'
 import type {
     DayType,
@@ -212,7 +217,8 @@ export function reindex(items: EditorItem[]): EditorItem[] {
 }
 
 export function adjustOption(option: EditorOption, target: MealTarget) {
-    const result = adjustOptionToTarget(option.items, effectiveTarget(target))
+    // En el editor, «kcal + proteína» se respeta aunque falten hidratos y grasa
+    const result = adjustOptionToTarget(option.items, effectiveTarget(target), { includeKcal: true })
     return { option: { ...option, items: result.items as EditorItem[] }, changed: result.changed }
 }
 
@@ -220,7 +226,68 @@ export function optionSummary(option: EditorOption) {
     return optionTotals(option.items)
 }
 
-export { itemMacros }
+export { itemMacros, uncountedReason }
+
+// ---------------------------------------------------------------------------
+// Opciones de una comida comparadas entre sí
+// ---------------------------------------------------------------------------
+
+export interface MacroTotalsValue {
+    kcal: number
+    protein_g: number
+    carbs_g: number
+    fat_g: number
+}
+
+export interface MacroRange {
+    min: MacroTotalsValue
+    max: MacroTotalsValue
+    count: number
+}
+
+/** Mínimo y máximo de las opciones de una comida (null si ninguna tiene macros) */
+export function mealRange(meal: EditorMeal): MacroRange | null {
+    return optionsRange(meal.options.map(optionSummary))
+}
+
+/** ¿Las opciones de la comida se separan tanto que el atleta come distinto según cuál elija? */
+export function isMealUneven(meal: EditorMeal) {
+    return isUnevenRange(mealRange(meal))
+}
+
+/** Total del día según lo que elija el atleta en cada comida */
+export function mealsDayRange(meals: EditorMeal[]) {
+    return dayRange(meals.map(mealRange))
+}
+
+/** Alimentos con cantidad que no están vinculados y por eso no suman */
+export function unlinkedItems(option: EditorOption) {
+    return option.items.filter(item => uncountedReason(item) === 'unlinked')
+}
+
+export function mealUnlinkedCount(meal: EditorMeal) {
+    return meal.options.reduce((count, option) => count + unlinkedItems(option).length, 0)
+}
+
+/**
+ * Iguala las opciones de la comida a una de ellas: sus macros pasan a ser el
+ * objetivo de la comida y el resto se ajustan. La referencia no cambia.
+ */
+export function equalizeMeal(meal: EditorMeal, referenceIndex: number) {
+    const result = equalizeOptions(meal.options.map(option => option.items), referenceIndex)
+    return {
+        meal: {
+            ...meal,
+            target_kcal: result.target.kcal ?? null,
+            target_protein_g: result.target.protein_g ?? null,
+            target_carbs_g: result.target.carbs_g ?? null,
+            target_fat_g: result.target.fat_g ?? null,
+            options: meal.options.map((option, index) => ({ ...option, items: result.items[index] as EditorItem[] })),
+        },
+        changed: result.changed,
+        stillOff: result.stillOff,
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Carga desde la base de datos y guardado
