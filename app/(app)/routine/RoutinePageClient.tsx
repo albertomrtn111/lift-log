@@ -17,6 +17,8 @@ import { tempSetId } from '@/lib/training/strength-save-queue'
 import { ClientEmptyState } from '@/components/ui/client-empty-state'
 import { PendingSaveBanner } from '@/components/routine/PendingSaveBanner'
 import { useAthleteLiveRefresh } from '@/hooks/useAthleteLiveRefresh'
+import type { ExerciseHistory } from '@/data/exercise-reference'
+import { describeExerciseReference, pickExerciseReference, type ExerciseReferenceView } from '@/lib/training/exercise-reference'
 import { useStrengthSaveQueue, type StrengthMarkDay } from '@/hooks/useStrengthSaveQueue'
 import {
     athleteExerciseNotes,
@@ -39,6 +41,10 @@ interface RoutinePageClientProps {
     initialWeek?: number
     initialDayId?: string
     initialSessionDate?: string
+    /** Sesiones anteriores por ejercicio del catálogo, para «Última vez» y récord */
+    exerciseHistory?: ExerciseHistory
+    /** Zona del espacio: las fechas de «Última vez» salen igual en el servidor y en el móvil */
+    timeZone?: string
 }
 
 export default function RoutinePageClient({
@@ -52,6 +58,8 @@ export default function RoutinePageClient({
     initialWeek = 1,
     initialDayId,
     initialSessionDate,
+    exerciseHistory,
+    timeZone,
 }: RoutinePageClientProps) {
     const [selectedWeek, setSelectedWeek] = useState(initialWeek)
     const [selectedDayId, setSelectedDayId] = useState(initialDayId || days[0]?.id || '')
@@ -140,6 +148,23 @@ export default function RoutinePageClient({
             notes: athleteExerciseNotes(exercise.notes, week.note) ?? undefined,
         }
     })
+
+    // «Última vez» y récord de cada ejercicio en la semana elegida (de este programa o
+    // de otro). Sin historial no sale nada.
+    const references = useMemo(() => {
+        const byExercise: Record<string, ExerciseReferenceView | null> = {}
+        if (!exerciseHistory) return byExercise
+        for (const exercise of exercises) {
+            if (!exercise.catalogExerciseId) continue
+            const reference = pickExerciseReference(exerciseHistory[exercise.catalogExerciseId], {
+                programId: program.id,
+                exerciseId: exercise.id,
+                week: selectedWeek,
+            })
+            byExercise[exercise.id] = describeExerciseReference(reference, { timeZone })
+        }
+        return byExercise
+    }, [exercises, exerciseHistory, program.id, selectedWeek, timeZone])
 
     const getSessionDate = useCallback(() => {
         if (initialSessionDate && selectedDayId === initialDayId && selectedWeek === initialWeek) {
@@ -242,6 +267,7 @@ export default function RoutinePageClient({
         cells,
         sets,
         weekNumber: selectedWeek,
+        references,
         onCellChange: handleCellChange,
         onGenerateSets: handleGenerateSets,
         onSetUpdate: handleSetUpdate,

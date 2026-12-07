@@ -8,6 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { joinLabels, supersetInfoById } from '@/lib/training/supersets';
+import type { ExerciseReferenceView } from '@/lib/training/exercise-reference';
+import { ExerciseReferenceLine } from './ExerciseReferenceLine';
 
 interface ExerciseTableProps {
   exercises: TrainingExercise[];
@@ -15,6 +17,8 @@ interface ExerciseTableProps {
   cells: TrainingCell[];
   sets: ExerciseSet[];
   weekNumber: number;
+  /** «Última vez» y récord de cada ejercicio, por id del ejercicio */
+  references?: Record<string, ExerciseReferenceView | null>;
   onCellChange: (exerciseId: string, columnId: string, value: string) => Promise<boolean> | void;
   onGenerateSets: (exerciseId: string, series: number, weight: number | null, reps: number | null, rir: number | null) => Promise<any>;
   onSetUpdate: (setId: string, payload: { weightKg?: number | null; reps?: number | null; rir?: number | null }) => Promise<void>;
@@ -29,6 +33,7 @@ export function ExerciseTable({
   cells,
   sets,
   weekNumber,
+  references,
   onCellChange,
   onGenerateSets,
   onSetUpdate,
@@ -281,6 +286,9 @@ export function ExerciseTable({
                           {hasSets ? 'Aplicar' : 'Generar'}
                         </Button>
                       </div>
+
+                      {/* Lo que movió la última vez, junto a donde se escriben los kilos */}
+                      <ExerciseReferenceLine reference={references?.[exercise.id]} variant="row" className="px-0.5" />
 
                       {/* Expandable sets */}
                       {hasSets && (

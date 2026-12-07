@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { ProgressRing } from '@/components/ui/progress-ring';
 import { MUSCLE_GROUP_LABELS } from '@/lib/training/muscle-groups';
 import { buildExerciseBlocks, interleaveRounds, joinLabels, supersetKindLabel } from '@/lib/training/supersets';
+import type { ExerciseReferenceView } from '@/lib/training/exercise-reference';
+import { ExerciseReferenceLine } from './ExerciseReferenceLine';
 
 interface MobileExerciseCardsProps {
   exercises: TrainingExercise[];
@@ -17,6 +19,8 @@ interface MobileExerciseCardsProps {
   weekNumber: number;
   dayName?: string;
   sessionDateLabel?: string;
+  /** «Última vez» y récord de cada ejercicio, por id del ejercicio */
+  references?: Record<string, ExerciseReferenceView | null>;
   onCellChange: (exerciseId: string, columnId: string, value: string) => void;
   onGenerateSets: (exerciseId: string, series: number, weight: number | null, reps: number | null, rir: number | null) => Promise<any>;
   onSetUpdate: (setId: string, payload: { weightKg?: number | null; reps?: number | null; rir?: number | null }) => Promise<void>;
@@ -78,6 +82,7 @@ export function MobileExerciseCards({
   weekNumber,
   dayName,
   sessionDateLabel,
+  references,
   onCellChange,
   onGenerateSets,
   onSetUpdate,
@@ -383,45 +388,49 @@ export function MobileExerciseCards({
               type="button"
               onClick={() => setExpandedExercise(isExpanded ? null : exercise.id)}
               aria-expanded={isExpanded}
-              className="flex w-full items-start gap-3 p-4 text-left"
+              className="block w-full text-left"
             >
-              <span
-                className={cn(
-                  'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums',
-                  hasPending ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : hasData ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground'
-                )}
-              >
-                {hasPending ? <CloudOff className="h-4 w-4" /> : hasData ? <Check className="h-4 w-4" strokeWidth={3} /> : label}
-              </span>
+              <div className="flex items-start gap-3 p-4">
+                <span
+                  className={cn(
+                    'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums',
+                    hasPending ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : hasData ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground'
+                  )}
+                >
+                  {hasPending ? <CloudOff className="h-4 w-4" /> : hasData ? <Check className="h-4 w-4" strokeWidth={3} /> : label}
+                </span>
 
-              <div className="min-w-0 flex-1">
-                {muscle && (
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{muscle}</p>
-                )}
-                <h3 className="text-[15px] font-semibold leading-snug text-foreground">{exercise.name}</h3>
+                <div className="min-w-0 flex-1">
+                  {muscle && (
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{muscle}</p>
+                  )}
+                  <h3 className="text-[15px] font-semibold leading-snug text-foreground">{exercise.name}</h3>
 
-                {prescription.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {prescription.map(({ col, value }) => (
-                      <span key={col.id} className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-foreground/80">
-                        {formatPrescription(col.key, String(value))}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                  {prescription.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {prescription.map(({ col, value }) => (
+                        <span key={col.id} className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-foreground/80">
+                          {formatPrescription(col.key, String(value))}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
-                {hasPending ? (
-                  <p className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">
-                    Sin guardar todavía{loggedSummary ? `: ${loggedSummary}` : ''}
-                  </p>
-                ) : loggedSummary && (
-                  <p className="mt-2 text-xs font-medium text-success">Registrado: {loggedSummary}</p>
-                )}
+                  {hasPending ? (
+                    <p className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      Sin guardar todavía{loggedSummary ? `: ${loggedSummary}` : ''}
+                    </p>
+                  ) : loggedSummary && (
+                    <p className="mt-2 text-xs font-medium text-success">Registrado: {loggedSummary}</p>
+                  )}
+                </div>
+
+                <ChevronDown
+                  className={cn('mt-1.5 h-5 w-5 shrink-0 text-muted-foreground transition-transform', isExpanded && 'rotate-180')}
+                />
               </div>
-
-              <ChevronDown
-                className={cn('mt-1.5 h-5 w-5 shrink-0 text-muted-foreground transition-transform', isExpanded && 'rotate-180')}
-              />
+              {/* Lo que movió la última vez: pie de la tarjeta, aparte de lo que toca hoy */}
+              <ExerciseReferenceLine reference={references?.[exercise.id]} variant="footer" />
             </button>
 
             {isExpanded && (
@@ -758,6 +767,7 @@ export function MobileExerciseCards({
                       ))}
                     </span>
                   )}
+                  <ExerciseReferenceLine reference={references?.[member.exercise.id]} />
                 </span>
               </span>
             ))}
