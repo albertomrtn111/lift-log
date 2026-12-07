@@ -28,6 +28,8 @@ import {
     removeItem,
     reindex,
     replaceFood,
+    uncountedReason,
+    unlinkedItems,
     updateItem,
     type EditorItem,
     type EditorOption,
@@ -50,6 +52,8 @@ function formatNumber(value: number) {
 
 export function OptionCard({ option, index, target, onChange, onDuplicate, onRemove, canRemove }: OptionCardProps) {
     const totals = optionSummary(option)
+    const unlinkedCount = unlinkedItems(option).length
+    const freeCount = Math.max(0, totals.uncounted - unlinkedCount)
     const resolvedTarget = effectiveTarget(target)
     const comparison = compareToTarget(totals, resolvedTarget)
     const canAdjust = hasTarget(target) && option.items.some(item => item.food && !item.locked && !item.is_alternative)
@@ -151,9 +155,16 @@ export function OptionCard({ option, index, target, onChange, onDuplicate, onRem
 
             {/* Notas + aviso */}
             <div className="space-y-2 border-t border-border/60 p-3">
-                {totals.uncounted > 0 && (
+                {unlinkedCount > 0 && (
+                    <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                        {unlinkedCount === 1
+                            ? '1 alimento con cantidad sin vincular: no suma en los macros.'
+                            : `${unlinkedCount} alimentos con cantidad sin vincular: no suman en los macros.`}
+                    </p>
+                )}
+                {freeCount > 0 && (
                     <p className="text-[11px] text-muted-foreground">
-                        {totals.uncounted} {totals.uncounted === 1 ? 'ítem no cuenta' : 'ítems no cuentan'} en los macros (texto libre o sin vincular).
+                        {freeCount === 1 ? '1 ítem de texto libre no cuenta' : `${freeCount} ítems de texto libre no cuentan`} en los macros.
                     </p>
                 )}
                 <Input
@@ -299,6 +310,12 @@ function ItemRow({ item, onChange, onReplaceFood, onAddAlternative, onRemove }: 
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
+
+            {!food && uncountedReason(item) === 'unlinked' && (
+                <p className="mt-0.5 pl-1 pr-10 text-[11px] text-amber-700 dark:text-amber-400">
+                    No suma en los macros: pulsa «Vincular» y elige el alimento.
+                </p>
+            )}
 
             {macros && (
                 <p className={cn('mt-0.5 pr-10 text-[11px] tabular-nums text-muted-foreground', item.is_alternative ? 'pl-0' : 'pl-1')}>

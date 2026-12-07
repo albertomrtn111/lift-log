@@ -92,3 +92,34 @@ export function searchFoodCatalog(foods: DietFoodRef[], query: string, limit = 4
     }
     return scored.sort((a, b) => a.score - b.score).slice(0, limit).map(entry => entry.food)
 }
+
+// Palabras que no ayudan a encontrar el alimento («Cualquier carne magra»)
+const SUGGEST_STOPWORDS = new Set([
+    'cualquier', 'con', 'sin', 'del', 'los', 'las', 'una', 'uno', 'unos', 'unas', 'para', 'por', 'tipo',
+    'variada', 'variado', 'variadas', 'variados', 'etc', 'libre', 'gusto', 'poco', 'mucho', 'racion',
+])
+
+function foodWords(text: string) {
+    return normalizeFoodText(text).split(/[^a-z0-9]+/).filter(Boolean)
+}
+
+/**
+ * Alimentos que se parecen a un texto libre, para vincularlo en un clic:
+ * «Cualquier carne magra (pollo, pavo, ternera)» propone pollo, pavo y ternera.
+ */
+export function suggestFoodsForText(foods: DietFoodRef[], text: string, limit = 6) {
+    const terms = [...new Set(foodWords(text).filter(word => word.length >= 3 && !SUGGEST_STOPWORDS.has(word)))]
+    if (terms.length === 0) return []
+
+    const scored: { food: DietFoodRef; score: number }[] = []
+    for (const food of foods) {
+        const words = foodWords(food.name)
+        // «huevos» encuentra «huevo» y «pech» encuentra «pechuga»
+        const matches = (term: string, word: string) => word.startsWith(term) || (word.length >= 4 && term.startsWith(word))
+        const hits = terms.filter(term => words.some(word => matches(term, word))).length
+        if (hits === 0) continue
+        const firstWordHit = terms.some(term => matches(term, words[0] ?? '')) ? 0 : 0.5
+        scored.push({ food, score: -hits + firstWordHit + (food.is_generic ? 0 : 0.3) + food.name.length / 200 })
+    }
+    return scored.sort((a, b) => a.score - b.score).slice(0, limit).map(entry => entry.food)
+}

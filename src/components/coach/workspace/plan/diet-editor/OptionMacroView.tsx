@@ -1,8 +1,9 @@
 import { cn } from '@/lib/utils'
+import { dayRange, optionsRange } from '@/lib/nutrition/diet-macros'
 import type { DietMealWithOptions, DietOptionWithItems } from '@/data/nutrition/types'
 import { MacroTotals } from './MacroTotals'
 
-function sumMacros(items: DietOptionWithItems['items']) {
+export function sumMacros(items: DietOptionWithItems['items']) {
     return items.reduce((total, item) => {
         if (item.is_alternative) return total
         return {
@@ -74,4 +75,14 @@ export function mealTargetLabel(meal: DietMealWithOptions) {
     const target = mealTargetOf(meal)
     if (!target) return null
     return `${Math.round(target.kcal ?? 0)} kcal · P ${Math.round(target.protein_g ?? 0)} · C ${Math.round(target.carbs_g ?? 0)} · G ${Math.round(target.fat_g ?? 0)}`
+}
+
+/** Mínimo y máximo de las opciones de una comida guardada (null si no hay macros) */
+export function savedMealRange(meal: DietMealWithOptions) {
+    return optionsRange(meal.options.map(option => sumMacros(option.items)))
+}
+
+/** Total del día de una dieta guardada según la opción que se elija en cada comida */
+export function savedDayRange(meals: DietMealWithOptions[]) {
+    return dayRange(meals.map(savedMealRange))
 }

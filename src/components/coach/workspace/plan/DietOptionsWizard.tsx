@@ -42,12 +42,13 @@ import type {
 } from '@/data/nutrition/types'
 import {
     createEmptyOption,
+    mealsDayRange,
     mealsFromStructure,
     mealsToInput,
     type EditorMeal,
 } from '@/lib/nutrition/diet-plan-model'
 import { MealOptionsBoard } from './diet-editor/MealOptionsBoard'
-import { DailyTargetSummary, MealTargetInputs, useMacroPlanReference } from './diet-editor/MealTargets'
+import { DailyOptionsRange, DailyTargetSummary, MealTargetInputs, referenceForDayType, useMacroPlanReference } from './diet-editor/MealTargets'
 
 interface DietOptionsWizardProps {
     open: boolean
@@ -192,7 +193,7 @@ export function DietOptionsWizard({
                     <Step2Meals state={state} setState={setState} clientId={clientId} />
                 )}
                 {step === 3 && (
-                    <Step3Options state={state} setState={setState} />
+                    <Step3Options state={state} setState={setState} clientId={clientId} />
                 )}
 
                 <div className="flex justify-between pt-4 border-t">
@@ -442,7 +443,7 @@ function Step2Meals({
                                 onUpdateName={(orderIdx, name) => updateMealName(dt, orderIdx, name)}
                                 onUpdateMeal={(orderIdx, patch) => updateMeal(dt, orderIdx, patch)}
                                 onMove={(orderIdx, dir) => moveMeal(dt, orderIdx, dir)}
-                                macroPlan={macroPlan}
+                                macroPlan={referenceForDayType(macroPlan, dt)}
                             />
                         </TabsContent>
                     ))}
@@ -455,7 +456,7 @@ function Step2Meals({
                     onUpdateName={(orderIdx, name) => updateMealName(state.dayTypes[0], orderIdx, name)}
                     onUpdateMeal={(orderIdx, patch) => updateMeal(state.dayTypes[0], orderIdx, patch)}
                     onMove={(orderIdx, dir) => moveMeal(state.dayTypes[0], orderIdx, dir)}
-                    macroPlan={macroPlan}
+                    macroPlan={referenceForDayType(macroPlan, state.dayTypes[0])}
                 />
             )}
         </div>
@@ -535,10 +536,13 @@ function MealsEditor({
 function Step3Options({
     state,
     setState,
+    clientId,
 }: {
     state: WizardState
     setState: React.Dispatch<React.SetStateAction<WizardState>>
+    clientId: string
 }) {
+    const macroPlan = useMacroPlanReference(clientId)
     const getMealsForDayType = (dt: DayType) =>
         state.meals.filter(m => m.day_type === dt).sort((a, b) => a.order_index - b.order_index)
 
@@ -554,10 +558,13 @@ function Step3Options({
     const renderBoard = (dt: DayType) => {
         const meals = getMealsForDayType(dt)
         return (
-            <MealOptionsBoard
-                meals={meals}
-                onChangeMeal={(index, meal) => updateMeal(dt, meals[index].order_index, meal)}
-            />
+            <div className="space-y-4">
+                <DailyOptionsRange range={mealsDayRange(meals)} reference={referenceForDayType(macroPlan, dt)} />
+                <MealOptionsBoard
+                    meals={meals}
+                    onChangeMeal={(index, meal) => updateMeal(dt, meals[index].order_index, meal)}
+                />
+            </div>
         )
     }
 

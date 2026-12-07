@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
 import type { DietFoodRef } from '@/data/nutrition/types'
-import { searchFoodCatalog, useFoodCatalog } from './use-food-catalog'
+import { searchFoodCatalog, suggestFoodsForText, useFoodCatalog } from './use-food-catalog'
 
 export const FOOD_GROUP_META: Record<string, { label: string; dot: string }> = {
     protein: { label: 'Proteína', dot: 'bg-rose-500' },
@@ -45,6 +45,38 @@ export function FoodPicker({ value, fallbackLabel, onSelect, placeholder = 'Eleg
 
     const results = useMemo(() => searchFoodCatalog(foods, query), [foods, query])
     const isUnlinked = !value && Boolean(fallbackLabel?.trim())
+    const suggestions = useMemo(
+        () => (isUnlinked ? suggestFoodsForText(foods, fallbackLabel ?? '') : []),
+        [foods, fallbackLabel, isUnlinked]
+    )
+
+    const renderFood = (food: DietFoodRef, keyPrefix = '') => (
+        <CommandItem
+            key={`${keyPrefix}${food.id}`}
+            value={`${keyPrefix}${food.id}`}
+            onSelect={() => {
+                onSelect(food)
+                setOpen(false)
+                setQuery('')
+            }}
+            className="flex items-start gap-2 py-2"
+        >
+            <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', FOOD_GROUP_META[food.food_group ?? 'other']?.dot)} />
+            <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                    <span className="truncate font-medium">{food.name}</span>
+                    {food.brand && <span className="truncate text-xs text-muted-foreground">{food.brand}</span>}
+                    {food.is_generic && (
+                        <span className="shrink-0 rounded bg-muted px-1 text-[10px] font-medium uppercase text-muted-foreground">Genérico</span>
+                    )}
+                </span>
+                <span className="block text-[11px] tabular-nums text-muted-foreground">
+                    {formatPer100(food)}
+                    {food.unit_weight_g ? ` · 1 ${food.unit_label ?? 'ud'} = ${food.unit_weight_g} g` : ''}
+                </span>
+            </span>
+        </CommandItem>
+    )
 
     return (
         <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
@@ -109,34 +141,13 @@ export function FoodPicker({ value, fallbackLabel, onSelect, placeholder = 'Eleg
                                         Vincula «{fallbackLabel}» a un alimento para que cuente en los macros.
                                     </p>
                                 )}
-                                <CommandGroup>
-                                    {results.map(food => (
-                                        <CommandItem
-                                            key={food.id}
-                                            value={food.id}
-                                            onSelect={() => {
-                                                onSelect(food)
-                                                setOpen(false)
-                                                setQuery('')
-                                            }}
-                                            className="flex items-start gap-2 py-2"
-                                        >
-                                            <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', FOOD_GROUP_META[food.food_group ?? 'other']?.dot)} />
-                                            <span className="min-w-0 flex-1">
-                                                <span className="flex items-center gap-1.5">
-                                                    <span className="truncate font-medium">{food.name}</span>
-                                                    {food.brand && <span className="truncate text-xs text-muted-foreground">{food.brand}</span>}
-                                                    {food.is_generic && (
-                                                        <span className="shrink-0 rounded bg-muted px-1 text-[10px] font-medium uppercase text-muted-foreground">Genérico</span>
-                                                    )}
-                                                </span>
-                                                <span className="block text-[11px] tabular-nums text-muted-foreground">
-                                                    {formatPer100(food)}
-                                                    {food.unit_weight_g ? ` · 1 ${food.unit_label ?? 'ud'} = ${food.unit_weight_g} g` : ''}
-                                                </span>
-                                            </span>
-                                        </CommandItem>
-                                    ))}
+                                {isUnlinked && !query && suggestions.length > 0 && (
+                                    <CommandGroup heading="Sugerencias">
+                                        {suggestions.map(food => renderFood(food, 'sugerencia-'))}
+                                    </CommandGroup>
+                                )}
+                                <CommandGroup heading={isUnlinked && !query && suggestions.length > 0 ? 'Todos los alimentos' : undefined}>
+                                    {results.map(food => renderFood(food))}
                                 </CommandGroup>
                             </>
                         )}

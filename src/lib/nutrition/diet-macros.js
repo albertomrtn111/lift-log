@@ -302,6 +302,22 @@ function targetError(totals, target, keys) {
   }, 0)
 }
 
+/**
+ * Macros que persigue el ajuste según el objetivo.
+ * @param {MacroTarget} target
+ * @param {{ includeKcal?: boolean }} options
+ * @returns {Array<keyof Macros>}
+ */
+function targetKeys(target, options) {
+  /** @type {Array<keyof Macros>} */
+  const macroKeys = ['protein_g', 'carbs_g', 'fat_g'].filter((key) => Number(target?.[key]) > 0)
+  const kcal = Number(target?.kcal)
+  if (macroKeys.length === 0) return kcal > 0 ? ['kcal'] : []
+  if (!options.includeKcal || macroKeys.length === 3 || !(kcal > 0)) return macroKeys
+  const fromMacros = (Number(target.protein_g) || 0) * 4 + (Number(target.carbs_g) || 0) * 4 + (Number(target.fat_g) || 0) * 9
+  return Math.abs(kcal - fromMacros) > 1 ? [...macroKeys, 'kcal'] : macroKeys
+}
+
 const MIN_SCALE = 0.3
 const MAX_SCALE = 3
 // Regularización hacia las cantidades del coach, relativa a la escala del
@@ -315,18 +331,21 @@ const RIDGE_FACTOR = 1e-3
  *
  * - Solo se usan los macros con objetivo. Si hay P/C/G se ignoran las kcal
  *   (salen solas); si solo hay kcal, se escala todo por igual.
+ * - Con `includeKcal`, unas kcal escritas junto a una parte de los macros
+ *   también cuentan (p. ej. «486 kcal y 34 g de proteína»: el resto de
+ *   hidratos y grasa queda libre). No cuentan si solo repiten lo que ya suman
+ *   esos macros (4/4/9), porque entonces no añaden nada.
  * - Ítems bloqueados, alternativas y texto libre no se tocan, pero sus macros
  *   sí cuentan para el total.
  *
  * @template {DietItem & { unit_based?: boolean }} T
  * @param {T[]} items
  * @param {MacroTarget} target
- * @param {{ skipUnitPass?: boolean }} [options]
+ * @param {{ skipUnitPass?: boolean, includeKcal?: boolean }} [options]
  * @returns {{ items: T[], totals: Macros & { uncounted: number }, changed: boolean }}
  */
 export function adjustOptionToTarget(items, target, options = {}) {
-  const macroKeys = ['protein_g', 'carbs_g', 'fat_g'].filter((key) => Number(target?.[key]) > 0)
-  const keys = macroKeys.length > 0 ? macroKeys : (Number(target?.kcal) > 0 ? ['kcal'] : [])
+  const keys = targetKeys(target, options)
   if (keys.length === 0) return { items, totals: optionTotals(items), changed: false }
 
   const adjustableIdx = []
@@ -420,7 +439,7 @@ export function adjustOptionToTarget(items, target, options = {}) {
         if (position === -1) return item
         return { ...item, quantity_g: round1(combo[position] * Number(item.food.unit_weight_g)), locked: true }
       })
-      const candidate = adjustOptionToTarget(pinned, target, { skipUnitPass: true })
+      const candidate = adjustOptionToTarget(pinned, target, { ...options, skipUnitPass: true })
       const error = targetError(candidate.totals, target, keys)
       if (!best || error < best.error) best = { error, items: candidate.items }
     }
@@ -432,4 +451,134 @@ export function adjustOptionToTarget(items, target, options = {}) {
 
   const synced = syncAlternatives(adjusted)
   return { items: synced, totals: optionTotals(synced), changed }
+}
+
+// ---------------------------------------------------------------------------
+// Opciones de una comida comparadas entre sí y total del día
+// ---------------------------------------------------------------------------
+
+/**
+ * Por qué un ítem no suma en los macros, o null si suma (o es una alternativa,
+ * que nunca suma).
+ * - 'unlinked': tiene una cantidad medible (200 g, 2 uds) pero no está vinculado
+ *   a un alimento. Debería contar: es el caso que hay que avisar.
+ * - 'free': texto libre o cantidad no medible («libre», «al gusto», «Café»).
+ * @param {DietItem & { quantity_value?: number | string | null, quantity_unit?: string | null }} item
+ * @returns {'unlinked' | 'free' | null}
+ */
+export function uncountedReason(item) {
+  if (!item || item.is_alternative) return null
+  if (itemMacros(item)) return null
+  const raw = item.quantity_value
+  const value = Number(raw)
+  const hasNumber = raw !== null && raw !== undefined && raw !== '' && Number.isFinite(value) && value > 0
+  const unit = String(item.quantity_unit ?? '').trim().toLowerCase()
+  if (!item.food && hasNumber && (unit === '' || GRAM_UNITS.has(unit) || COUNT_UNITS.has(unit))) return 'unlinked'
+  return 'free'
+}
+
+/**
+ * Mínimo y máximo de cada macro entre las opciones de una comida. Las opciones
+ * sin macros (todo texto libre) no cuentan. Null si ninguna tiene macros.
+ * @param {Macros[]} totalsList
+ * @returns {{ min: Macros, max: Macros, count: number } | null}
+ */
+export function optionsRange(totalsList) {
+  const counted = (totalsList ?? []).filter((totals) => totals && Number(totals.kcal) > 0)
+  if (counted.length === 0) return null
+  const min = emptyMacros()
+  const max = emptyMacros()
+  for (const key of MACRO_KEYS) {
+    const values = counted.map((totals) => Number(totals[key]) || 0)
+    min[key] = round1(Math.min(...values))
+    max[key] = round1(Math.max(...values))
+  }
+  return { min, max, count: counted.length }
+}
+
+/**
+ * ¿Las opciones de una comida se separan demasiado entre sí? Mismo criterio que
+ * el aviso de kcal frente a un objetivo (más de 50 kcal y más de un 12 %).
+ * @param {{ min: Macros, max: Macros, count: number } | null} range
+ */
+export function isUnevenRange(range) {
+  if (!range || range.count < 2) return false
+  const diff = range.max.kcal - range.min.kcal
+  return diff > TOLERANCE.kcal.abs * 2 && diff / range.max.kcal > TOLERANCE.kcal.pct[1]
+}
+
+/**
+ * Total del día según la opción que elija el atleta en cada comida: suma de los
+ * mínimos y de los máximos de cada macro. Las comidas se eligen por separado,
+ * así que la suma de mínimos es el mínimo real del día.
+ * @param {({ min: Macros, max: Macros } | null)[]} ranges
+ * @returns {{ min: Macros, max: Macros, meals: number } | null}
+ */
+export function dayRange(ranges) {
+  const valid = (ranges ?? []).filter(Boolean)
+  if (valid.length === 0) return null
+  const min = emptyMacros()
+  const max = emptyMacros()
+  for (const range of valid) {
+    for (const key of MACRO_KEYS) {
+      min[key] += range.min[key]
+      max[key] += range.max[key]
+    }
+  }
+  for (const key of MACRO_KEYS) {
+    min[key] = round1(min[key])
+    max[key] = round1(max[key])
+  }
+  return { min, max, meals: valid.length }
+}
+
+/**
+ * Objetivo de comida sacado de los totales de una opción (redondeado).
+ * @param {Macros} totals
+ * @returns {MacroTarget}
+ */
+export function targetFromTotals(totals) {
+  return {
+    kcal: Math.round(Number(totals.kcal) || 0),
+    protein_g: Math.round(Number(totals.protein_g) || 0),
+    carbs_g: Math.round(Number(totals.carbs_g) || 0),
+    fat_g: Math.round(Number(totals.fat_g) || 0),
+  }
+}
+
+/**
+ * Objetivo para igualar opciones: las kcal y la proteína de la referencia. Los
+ * hidratos y la grasa quedan libres, porque cada opción tiene sus alimentos
+ * (unos huevos no pueden tener la grasa de una avena sin dejar de ser huevos).
+ * @param {Macros} totals
+ * @returns {MacroTarget}
+ */
+export function equivalenceTarget(totals) {
+  const { kcal, protein_g } = targetFromTotals(totals)
+  return { kcal, protein_g, carbs_g: null, fat_g: null }
+}
+
+/**
+ * Iguala las opciones de una comida a la opción de referencia: sus kcal y su
+ * proteína pasan a ser el objetivo y el resto de opciones se ajustan a él. La
+ * referencia no se toca. Devuelve también cuántas cambiaron y cuántas siguen
+ * lejos (porque les falta un alimento que aporte el macro, o todo está
+ * bloqueado).
+ * @template {DietItem & { unit_based?: boolean }} T
+ * @param {T[][]} optionsItems  Ítems de cada opción
+ * @param {number} referenceIndex
+ */
+export function equalizeOptions(optionsItems, referenceIndex) {
+  const reference = optionsItems[referenceIndex]
+  const target = equivalenceTarget(optionTotals(reference ?? []))
+  let changed = 0
+  let stillOff = 0
+  const items = optionsItems.map((option, index) => {
+    if (index === referenceIndex) return option
+    const result = adjustOptionToTarget(option, target, { includeKcal: true })
+    if (result.changed) changed += 1
+    if (compareToTarget(result.totals, target).status === 'off') stillOff += 1
+    return result.items
+  })
+  return { target, items, changed, stillOff }
 }
