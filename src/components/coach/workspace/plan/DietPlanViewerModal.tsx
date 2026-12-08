@@ -22,6 +22,8 @@ interface DietPlanViewerModalProps {
     planId: string | null
     open: boolean
     onOpenChange: (open: boolean) => void
+    /** Acciones al pie (p. ej. Editar y Activar desde el historial) */
+    footer?: React.ReactNode
 }
 
 // Labels for all possible day_type values
@@ -42,6 +44,7 @@ export function DietPlanViewerModal({
     planId,
     open,
     onOpenChange,
+    footer,
 }: DietPlanViewerModalProps) {
     const { data: plan, isLoading, error } = useDietPlanStructure(planId)
 
@@ -62,6 +65,12 @@ export function DietPlanViewerModal({
                 ) : plan ? (
                     <PlanViewer plan={plan} />
                 ) : null}
+
+                {footer && plan && (
+                    <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col-reverse gap-2 border-t border-border/70 bg-background px-4 py-3 dark:bg-card sm:-mx-6 sm:-mb-6 sm:flex-row sm:justify-end sm:px-6">
+                        {footer}
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     )
