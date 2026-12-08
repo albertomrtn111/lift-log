@@ -122,6 +122,9 @@ export function DietPageClient({ macroPlan, dietPlan, dietMeals, supplements, ca
     const selectedKey = format(date, 'yyyy-MM-dd')
     const selectedDay = calendarByDate.get(selectedKey)
     const macroPlanForDate = selectedDay ? macroPlanForDay(selectedDay, macroPlan) : macroPlan
+    // «Comidas» registra siempre en el día de hoy: su resumen usa el objetivo de hoy
+    const todayDay = calendarByDate.get(format(new Date(), 'yyyy-MM-dd'))
+    const macroPlanToday = todayDay ? macroPlanForDay(todayDay, macroPlan) : macroPlan
 
     return (
         <div className="app-mobile-page min-h-screen pb-4">
@@ -169,7 +172,7 @@ export function DietPageClient({ macroPlan, dietPlan, dietMeals, supplements, ca
                         </>
                     )
                     if (tab === 'supplements') return <SupplementsTracker supplements={supplements} date={date} onDateChange={setDate} />
-                    if (hasStructuredMeals && dietPlan) return <DietOptionsPlan planId={dietPlan.id} planName={dietPlan.name} meals={dietMeals} />
+                    if (hasStructuredMeals && dietPlan) return <DietOptionsPlan planId={dietPlan.id} planName={dietPlan.name} meals={dietMeals} macroPlan={macroPlanToday} />
                     if (hasLegacyMeals && dietPlan) return <LegacyDietPlan plan={dietPlan} />
                     return (
                         <ClientEmptyState

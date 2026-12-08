@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { ProgressRing } from '@/components/ui/progress-ring'
 import { Input } from '@/components/ui/input'
 import {
     DropdownMenu,
@@ -58,6 +57,7 @@ import {
     type NutritionLogEntry,
 } from '@/data/nutrition/tracking-types'
 import { AddFoodDialog, EditNutritionEntryDialog } from './AddFoodDialog'
+import { DayMacrosPanel } from './DayMacrosPanel'
 import { toast } from 'sonner'
 import {
     buildMealSlotsForDate,
@@ -317,9 +317,6 @@ export function MacrosTracker({ macroPlan, date }: MacrosTrackerProps) {
 
     if (!targets) return null
 
-    const kcalRatio = targets.kcal > 0 ? totals.kcal / targets.kcal : 0
-    const kcalLeft = Math.round(targets.kcal - totals.kcal)
-
     return (
         <div className="space-y-4">
             {/* Plan activo: objetivos de entreno y descanso (y selector del tipo de día) */}
@@ -383,39 +380,13 @@ export function MacrosTracker({ macroPlan, date }: MacrosTrackerProps) {
                 )}
             </section>
 
-            {/* Resumen del día: panel de tinta en los dos temas, como el del Plan (`dark` da los colores oscuros por dentro) */}
-            <section className="dark nt-stage nt-rise rounded-[24px] p-5 text-foreground">
-                <div className="flex items-center gap-4">
-                    <ProgressRing value={kcalRatio} size={96} stroke={8} className={cn('[&_circle:first-child]:stroke-white/10', kcalLeft < 0 && '[&_circle:last-child]:stroke-destructive')}>
-                        <span className="flex flex-col items-center leading-none">
-                            <span className={cn('nt-number text-[22px] text-white', kcalLeft < 0 && 'text-destructive')}>
-                                {Math.abs(kcalLeft).toLocaleString('es-ES')}
-                            </span>
-                            <span className="nt-eyebrow mt-1 text-[9.5px] text-white/50">
-                                {kcalLeft < 0 ? 'de más' : 'restantes'}
-                            </span>
-                        </span>
-                    </ProgressRing>
-                    <div className="min-w-0 flex-1">
-                        <p className="nt-eyebrow text-white/50">Calorías</p>
-                        <p className="nt-title mt-1 text-[21px] leading-tight text-white">
-                            <span className="nt-number">{Math.round(totals.kcal).toLocaleString('es-ES')}</span>
-                            <span className="text-[14px] font-normal text-white/55"> / {Math.round(targets.kcal).toLocaleString('es-ES')} kcal</span>
-                        </p>
-                        <p className="mt-0.5 text-[13px] text-white/55">
-                            {loading ? (
-                                <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Cargando…</span>
-                            ) : entries.length === 0 ? 'Aún no has registrado nada este día' : `${entries.length} ${entries.length === 1 ? 'alimento registrado' : 'alimentos registrados'}`}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="mt-5 grid grid-cols-3 gap-3 border-t border-white/10 pt-4">
-                    <MacroColumn label="Proteína" consumed={totals.protein} target={targets.protein} colorText="text-rose-600 dark:text-rose-400" colorBar="bg-rose-500" />
-                    <MacroColumn label="Hidratos" consumed={totals.carbs} target={targets.carbs} colorText="text-amber-600 dark:text-amber-400" colorBar="bg-amber-500" />
-                    <MacroColumn label="Grasa" consumed={totals.fat} target={targets.fat} colorText="text-sky-600 dark:text-sky-400" colorBar="bg-sky-500" />
-                </div>
-            </section>
+            {/* Resumen del día: panel de tinta en los dos temas, como el del Plan */}
+            <DayMacrosPanel
+                consumed={totals}
+                target={targets}
+                loading={loading}
+                status={entries.length === 0 ? 'Aún no has registrado nada este día' : `${entries.length} ${entries.length === 1 ? 'alimento registrado' : 'alimentos registrados'}`}
+            />
 
             {/* Comidas */}
             <div className="space-y-3">
@@ -523,39 +494,6 @@ function PlanTargets({ kcal, protein, carbs, fat }: { kcal: number; protein: num
                 {' · '}<span className="text-sky-600 dark:text-sky-400">G {Math.round(fat)}</span>
             </span>
         </span>
-    )
-}
-
-function MacroColumn({
-    label,
-    consumed,
-    target,
-    colorText,
-    colorBar,
-}: {
-    label: string
-    consumed: number
-    target: number
-    colorText: string
-    colorBar: string
-}) {
-    const safeTarget = target > 0 ? target : 0
-    const pct = safeTarget > 0 ? Math.min(100, (consumed / safeTarget) * 100) : 0
-    const left = Math.round(safeTarget - consumed)
-    const over = left < 0
-    return (
-        <div className="min-w-0">
-            <p className={cn('text-[11px] font-semibold', colorText)}>{label}</p>
-            <p className="mt-0.5 text-sm font-semibold tabular-nums">
-                {Math.round(consumed)}<span className="text-xs font-normal text-muted-foreground">/{Math.round(safeTarget)} g</span>
-            </p>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className={cn('h-full rounded-full transition-[width] duration-500', over ? 'bg-destructive' : colorBar)} style={{ width: `${pct}%` }} />
-            </div>
-            <p className={cn('mt-1 text-[11px] tabular-nums', over ? 'text-destructive' : 'text-muted-foreground')}>
-                {over ? `+${Math.abs(left)} g` : `quedan ${left} g`}
-            </p>
-        </div>
     )
 }
 
