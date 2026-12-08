@@ -33,7 +33,6 @@ import {
     MoreVertical,
     ChevronDown,
     AlertCircle,
-    Play,
     Utensils,
     Upload,
 } from 'lucide-react'
@@ -45,7 +44,6 @@ import {
     useDietPlans,
     useArchiveDietPlan,
     useDuplicateDietPlan,
-    useSetDietPlanStatus,
 } from '@/hooks/useDietOptions'
 import type { DayType, DietPlan, DietPlanWithStructure } from '@/data/nutrition/types'
 import { DietOptionsWizard } from './DietOptionsWizard'
@@ -90,7 +88,6 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
 
     const archiveMutation = useArchiveDietPlan(clientId)
     const duplicateMutation = useDuplicateDietPlan(clientId)
-    const setStatusMutation = useSetDietPlanStatus(clientId)
 
     const [wizardOpen, setWizardOpen] = useState(false)
     const [editingPlanId, setEditingPlanId] = useState<string | null>(null)
@@ -132,10 +129,6 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
         archiveMutation.mutate(planToArchive.id)
         setArchiveDialogOpen(false)
         setPlanToArchive(null)
-    }
-
-    const handleActivate = (plan: DietPlan) => {
-        setStatusMutation.mutate({ planId: plan.id, status: 'active' })
     }
 
     if (isLoading) {
@@ -229,26 +222,20 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                 {activePlan && structure ? (
                     <ActivePlanView plan={activePlan} structure={structure} clientId={clientId} />
                 ) : (
-                    <EmptyState onCreateClick={handleCreate} onImportClick={handleImportCsv} />
+                    <EmptyState onCreateClick={handleCreate} onImportClick={handleImportCsv} draftCount={draftPlans.length} />
                 )}
 
-                {/* Drafts Section */}
-                <DraftPlans
-                    plans={draftPlans}
-                    onActivate={handleActivate}
-                    onEdit={(id) => {
-                        setEditingPlanId(id)
-                        setWizardOpen(true)
-                    }}
-                />
             </Card>
 
-            {/* Diet Plans History - Only Archived */}
+            {/* Historial: borradores (también los del MCP) y dietas archivadas */}
             <DietPlansHistory
                 coachId={coachId}
                 clientId={clientId}
-                activePlanId={activePlan?.id}
-                onlyArchived={true}
+                activePlan={activePlan}
+                onEdit={(id) => {
+                    setEditingPlanId(id)
+                    setWizardOpen(true)
+                }}
             />
 
             {/* DEV DEBUG */}
@@ -440,14 +427,21 @@ function MealRangeLabel({ meal, className }: { meal: DietPlanWithStructure['meal
 function EmptyState({
     onCreateClick,
     onImportClick,
+    draftCount,
 }: {
     onCreateClick: () => void
     onImportClick: () => void
+    draftCount: number
 }) {
     return (
         <div className="text-center py-8 space-y-2">
             <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-3 opacity-30" />
             <p className="text-muted-foreground">Sin dieta por opciones activa</p>
+            {draftCount > 0 && (
+                <p className="text-sm text-primary">
+                    {draftCount === 1 ? 'Tienes un borrador' : `Tienes ${draftCount} borradores`} en el historial de abajo: ábrelo para revisarlo y activarlo.
+                </p>
+            )}
             <div className="flex items-center justify-center gap-2 mt-4">
                 <Button variant="outline" onClick={onCreateClick}>
                     <Plus className="h-4 w-4 mr-1" />
@@ -457,50 +451,6 @@ function EmptyState({
                     <Upload className="h-4 w-4 mr-1" />
                     Importar CSV
                 </Button>
-            </div>
-        </div>
-    )
-}
-
-function DraftPlans({
-    plans,
-    onActivate,
-    onEdit,
-}: {
-    plans: DietPlan[]
-    onActivate: (plan: DietPlan) => void
-    onEdit: (id: string) => void
-}) {
-    // Only show if there are drafts
-    if (!plans || plans.length === 0) return null
-
-    return (
-        <div className="mt-6 pt-4 border-t">
-            <h4 className="text-sm font-medium text-muted-foreground mb-3">Borradores</h4>
-            <div className="space-y-2">
-                {plans.map(plan => (
-                    <div key={plan.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
-                        <div>
-                            <span className="font-medium text-sm">{plan.name}</span>
-                            <div className="flex items-center gap-2 mt-1">
-                                <Badge variant="secondary" className="text-xs">
-                                    Borrador
-                                </Badge>
-                                <span className="text-xs text-muted-foreground">
-                                    {format(new Date(plan.created_at), 'dd MMM yyyy', { locale: es })}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="flex gap-2">
-                            <Button variant="ghost" size="sm" onClick={() => onEdit(plan.id)}>
-                                <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => onActivate(plan)}>
-                                <Play className="h-4 w-4" />
-                            </Button>
-                        </div>
-                    </div>
-                ))}
             </div>
         </div>
     )

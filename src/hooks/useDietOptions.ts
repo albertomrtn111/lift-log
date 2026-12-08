@@ -300,8 +300,8 @@ export function useActivateDietPlan(coachId: string, clientId: string) {
             await queryClient.refetchQueries({ queryKey: dietPlanKeys.list(clientId) })
 
             toast({
-                title: 'Plan activado',
-                description: 'El plan se ha marcado como activo y los anteriores se han archivado.',
+                title: 'Dieta activada',
+                description: 'La dieta que estaba activa ha pasado al historial.',
             })
         },
         onError: (error) => {
