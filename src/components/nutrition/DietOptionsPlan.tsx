@@ -55,7 +55,7 @@ const MEAL_STYLE = [
     { match: ['entreno', 'pre', 'post'], icon: Dumbbell, tile: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
 ]
 
-function mealStyle(name: string) {
+export function mealStyle(name: string) {
     const key = normalize(name)
     return MEAL_STYLE.find(style => style.match.some(token => key.includes(token)))
         ?? { icon: Utensils, tile: 'bg-violet-500/10 text-violet-600 dark:text-violet-400' }
@@ -148,7 +148,7 @@ function dominantMacroColor(item: ClientDietItem) {
     return top.kcal > 0 ? top.color : 'bg-muted-foreground/25'
 }
 
-function readStorage<T>(key: string, fallback: T): T {
+export function readStorage<T>(key: string, fallback: T): T {
     try {
         const raw = window.localStorage.getItem(key)
         return raw ? (JSON.parse(raw) as T) : fallback
@@ -157,7 +157,7 @@ function readStorage<T>(key: string, fallback: T): T {
     }
 }
 
-function writeStorage(key: string, value: unknown) {
+export function writeStorage(key: string, value: unknown) {
     try {
         window.localStorage.setItem(key, JSON.stringify(value))
     } catch {
@@ -165,7 +165,7 @@ function writeStorage(key: string, value: unknown) {
     }
 }
 
-const DAY_TYPE_LABEL: Record<string, string> = { default: 'Normal', training: 'Entreno', rest: 'Descanso' }
+export const DAY_TYPE_LABEL: Record<string, string> = { default: 'Normal', training: 'Entreno', rest: 'Descanso' }
 
 const round = (value: number) => Math.round(value).toLocaleString('es-ES')
 

@@ -21,6 +21,7 @@ export interface DBDietPlan {
     client_id: string
     name: string
     meals: any // JSON content
+    with_macros?: boolean
     effective_from: string
     effective_to?: string
     created_at: string

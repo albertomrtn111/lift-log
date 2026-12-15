@@ -88,6 +88,35 @@ export async function saveDietAdherenceLog(payload: {
     return { success: true }
 }
 
+/**
+ * Guarda solo el porcentaje del día, sin tocar las notas que ya hubiera.
+ * `null` deja el día sin valorar.
+ */
+export async function saveDietAdherencePct(date: Date, adherencePct: number | null): Promise<boolean> {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return false
+
+    const { data: client } = await supabase
+        .from('clients')
+        .select('id, coach_id')
+        .eq('user_id', user.id)
+        .single()
+    if (!client) return false
+
+    const { error } = await supabase
+        .from('diet_adherence_logs')
+        .upsert({
+            client_id: client.id,
+            coach_id: client.coach_id,
+            log_date: format(date, 'yyyy-MM-dd'),
+            adherence_pct: adherencePct,
+        }, { onConflict: 'client_id,log_date' })
+
+    if (error) console.error('Error saving diet adherence:', error)
+    return !error
+}
+
 export async function backfillDietAdherenceLogs(): Promise<{ success: boolean, count: number }> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()

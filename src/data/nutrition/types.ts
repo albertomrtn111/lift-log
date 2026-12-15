@@ -89,6 +89,8 @@ export interface DietPlan {
     effective_to?: string | null
     archived_at?: string | null
     change_note?: string | null
+    /** false = dieta sin macros: texto libre con medidas caseras */
+    with_macros?: boolean
     created_at: string
     updated_at?: string
 }
@@ -205,6 +207,8 @@ export interface DietPlanInput {
     effective_to?: string | null
     /** Motivo del cambio respecto a la dieta anterior */
     change_note?: string | null
+    /** Sin valor: al crear es con macros y al editar no cambia */
+    with_macros?: boolean
     meals: DietMealInput[]
 }
 

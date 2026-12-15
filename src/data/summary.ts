@@ -254,6 +254,7 @@ export async function getMacroAdherence(range: MetricsRange) {
         .from('diet_adherence_logs')
         .select('adherence_pct')
         .eq('client_id', client.id)
+        .not('adherence_pct', 'is', null)
         .gte('log_date', format(startDate, 'yyyy-MM-dd'))
         .lte('log_date', format(today, 'yyyy-MM-dd'))
 

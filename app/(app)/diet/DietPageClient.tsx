@@ -11,6 +11,7 @@ import type { CalendarDay } from '@/data/nutrition/calendar'
 import { NutritionWeekStrip } from '@/components/nutrition/NutritionWeekStrip'
 import { MacrosTracker } from '@/components/nutrition/MacrosTracker'
 import { DietOptionsPlan } from '@/components/nutrition/DietOptionsPlan'
+import { FreeDietPlan } from '@/components/nutrition/FreeDietPlan'
 import { DayNavigator } from '@/components/nutrition/DayNavigator'
 import { SupplementsTracker, type ClientSupplement } from '@/components/nutrition/SupplementsTracker'
 import { ClientEmptyState } from '@/components/ui/client-empty-state'
@@ -44,6 +45,8 @@ interface ParsedDietPlan {
     name: string
     meals: DietPlanMeals
     effectiveFrom: string
+    /** false = dieta sin macros: el atleta no ve kcal ni macros */
+    withMacros: boolean
 }
 
 interface DietPageClientProps {
@@ -82,8 +85,6 @@ const DIET_TAB_OPTIONS: Array<{ value: DietTab; label: string }> = [
     { value: 'supplements', label: 'Suplementos' },
 ]
 
-const DIET_TABS = DIET_TAB_OPTIONS.map(option => option.value)
-
 function isDietTab(value: string | null): value is DietTab {
     return value === 'macros' || value === 'meals' || value === 'supplements'
 }
@@ -106,12 +107,16 @@ export function DietPageClient({ macroPlan, dietPlan, dietMeals, supplements, ca
     const hasStructuredMeals = dietMeals.length > 0
     const hasLegacyMeals = !!(dietPlan?.meals?.labels?.length)
     const hasMeals = hasStructuredMeals || hasLegacyMeals
+    // Dieta sin macros: se entra por «Comidas», y «Macros» solo está si el coach ha puesto objetivos
+    const freeDiet = hasMeals && dietPlan?.withMacros === false
+    const tabOptions = freeDiet && !hasMacros ? DIET_TAB_OPTIONS.filter(option => option.value !== 'macros') : DIET_TAB_OPTIONS
     const requestedTab = searchParams.get('tab')
     const initialTab: DietTab = isDietTab(requestedTab)
         ? requestedTab
-        : (hasMacros ? 'macros' : (hasMeals ? 'meals' : (supplements.length > 0 ? 'supplements' : 'macros')))
+        : freeDiet ? 'meals' : (hasMacros ? 'macros' : (hasMeals ? 'meals' : (supplements.length > 0 ? 'supplements' : 'macros')))
 
-    const [activeTab, setActiveTab] = useState<DietTab>(initialTab)
+    const [selectedTab, setActiveTab] = useState<DietTab>(initialTab)
+    const activeTab = tabOptions.some(option => option.value === selectedTab) ? selectedTab : 'meals'
     // Un único día para Macros y Suplementos: cambiar de pestaña no lo pierde
     const [date, setDate] = useState<Date>(() => parseDateParam(searchParams.get('date')) ?? new Date())
     const swipeLink = useTabSwipeLink()
@@ -145,7 +150,7 @@ export function DietPageClient({ macroPlan, dietPlan, dietMeals, supplements, ca
                         aria-label="Secciones de la dieta"
                         idBase="diet"
                         value={activeTab}
-                        options={DIET_TAB_OPTIONS}
+                        options={tabOptions}
                         onValueChange={setActiveTab}
                         swipeLink={swipeLink}
                     />
@@ -157,7 +162,7 @@ export function DietPageClient({ macroPlan, dietPlan, dietMeals, supplements, ca
 
             <SwipeTabPanels
                 idBase="diet"
-                values={DIET_TABS}
+                values={tabOptions.map(option => option.value)}
                 value={activeTab}
                 onValueChange={setActiveTab}
                 swipeLink={swipeLink}
@@ -172,6 +177,7 @@ export function DietPageClient({ macroPlan, dietPlan, dietMeals, supplements, ca
                         </>
                     )
                     if (tab === 'supplements') return <SupplementsTracker supplements={supplements} date={date} onDateChange={setDate} />
+                    if (freeDiet && hasStructuredMeals) return <FreeDietPlan planId={dietPlan.id} planName={dietPlan.name} meals={dietMeals} />
                     if (hasStructuredMeals && dietPlan) return <DietOptionsPlan planId={dietPlan.id} planName={dietPlan.name} meals={dietMeals} macroPlan={macroPlanToday} />
                     if (hasLegacyMeals && dietPlan) return <LegacyDietPlan plan={dietPlan} />
                     return (

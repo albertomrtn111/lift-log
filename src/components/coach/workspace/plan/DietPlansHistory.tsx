@@ -212,6 +212,7 @@ export function DietPlansHistory({ coachId, clientId, activePlan, onEdit }: Diet
                                                     >
                                                         {status.label}
                                                     </Badge>
+                                                    {plan.with_macros === false && <span>Sin macros ·</span>}
                                                     <span>{planDates(plan)}</span>
                                                 </span>
                                             </button>

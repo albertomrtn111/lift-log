@@ -34,7 +34,6 @@ import {
     ChevronDown,
     AlertCircle,
     Utensils,
-    Upload,
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -47,6 +46,8 @@ import {
 } from '@/hooks/useDietOptions'
 import type { DayType, DietPlan, DietPlanWithStructure } from '@/data/nutrition/types'
 import { DietOptionsWizard } from './DietOptionsWizard'
+import { FreeDietEditor } from './FreeDietEditor'
+import { NewDietDialog } from './NewDietDialog'
 import { OptionMacroView, mealTargetLabel, savedDayRange, savedMealRange } from './diet-editor/OptionMacroView'
 import { DailyOptionsRange, referenceForDayType, useMacroPlanReference } from './diet-editor/MealTargets'
 import { isUnevenRange } from '@/lib/nutrition/diet-macros'
@@ -89,7 +90,10 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
     const archiveMutation = useArchiveDietPlan(clientId)
     const duplicateMutation = useDuplicateDietPlan(clientId)
 
+    // Con macros y sin macros son dos editores distintos
+    const [newDietOpen, setNewDietOpen] = useState(false)
     const [wizardOpen, setWizardOpen] = useState(false)
+    const [freeEditorOpen, setFreeEditorOpen] = useState(false)
     const [editingPlanId, setEditingPlanId] = useState<string | null>(null)
     const [csvImportOpen, setCsvImportOpen] = useState(false)
     usePlanStartIntent('csv', () => setCsvImportOpen(true))
@@ -98,9 +102,15 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
 
     const isLoading = loadingActive || (activePlan && loadingStructure)
 
-    const handleCreate = () => {
-        setEditingPlanId(null)
-        setWizardOpen(true)
+    const openEditor = (planId: string | null, withMacros: boolean) => {
+        setEditingPlanId(planId)
+        if (withMacros) setWizardOpen(true)
+        else setFreeEditorOpen(true)
+    }
+
+    const editPlan = (planId: string) => {
+        const plan = allPlans?.find(p => p.id === planId) ?? (activePlan?.id === planId ? activePlan : null)
+        openEditor(planId, plan?.with_macros !== false)
     }
 
     const handleImportCsv = () => {
@@ -108,9 +118,7 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
     }
 
     const handleEdit = () => {
-        if (!activePlan) return
-        setEditingPlanId(activePlan.id)
-        setWizardOpen(true)
+        if (activePlan) editPlan(activePlan.id)
     }
 
     const handleDuplicate = () => {
@@ -196,33 +204,17 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         )}
-                        {/* Nueva dieta dropdown: manual or CSV import */}
-                        <DropdownMenu modal={false}>
-                            <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="outline" className="rounded-full">
-                                    <Plus className="h-4 w-4 mr-1" />
-                                    Nueva
-                                    <ChevronDown className="h-3.5 w-3.5 ml-1 opacity-70" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={handleCreate}>
-                                    <Plus className="h-4 w-4 mr-2" />
-                                    Crear manualmente
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={handleImportCsv}>
-                                    <Upload className="h-4 w-4 mr-2" />
-                                    Importar CSV
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        <Button size="sm" variant="outline" className="rounded-full" onClick={() => setNewDietOpen(true)}>
+                            <Plus className="h-4 w-4 mr-1" />
+                            Nueva
+                        </Button>
                     </div>
                 </div>
 
                 {activePlan && structure ? (
                     <ActivePlanView plan={activePlan} structure={structure} clientId={clientId} />
                 ) : (
-                    <EmptyState onCreateClick={handleCreate} onImportClick={handleImportCsv} draftCount={draftPlans.length} />
+                    <EmptyState onCreateClick={() => setNewDietOpen(true)} draftCount={draftPlans.length} />
                 )}
 
             </Card>
@@ -232,10 +224,7 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                 coachId={coachId}
                 clientId={clientId}
                 activePlan={activePlan}
-                onEdit={(id) => {
-                    setEditingPlanId(id)
-                    setWizardOpen(true)
-                }}
+                onEdit={editPlan}
             />
 
             {/* DEV DEBUG */}
@@ -273,6 +262,23 @@ export function DietPlanPanel({ coachId, clientId }: DietPlanPanelProps) {
                     </div>
                 </Card>
             )}
+
+            {/* Nueva dieta: con o sin macros */}
+            <NewDietDialog
+                open={newDietOpen}
+                onOpenChange={setNewDietOpen}
+                onCreateWithMacros={() => openEditor(null, true)}
+                onCreateWithoutMacros={() => openEditor(null, false)}
+                onImportCsv={handleImportCsv}
+            />
+
+            <FreeDietEditor
+                open={freeEditorOpen}
+                onOpenChange={setFreeEditorOpen}
+                coachId={coachId}
+                clientId={clientId}
+                editingPlanId={editingPlanId}
+            />
 
             {/* Manual creation wizard */}
             <DietOptionsWizard
@@ -315,6 +321,7 @@ function ActivePlanView({ plan, structure, clientId }: { plan: DietPlan; structu
     // Get unique day types from meals
     const dayTypes = [...new Set(structure.meals.map(m => m.day_type))] as DayType[]
     const macroPlan = useMacroPlanReference(clientId)
+    const withMacros = plan.with_macros !== false
 
     return (
         <div className="space-y-4">
@@ -328,6 +335,7 @@ function ActivePlanView({ plan, structure, clientId }: { plan: DietPlan; structu
                         {/* El badge depende solo del estado */}
                         {plan.status === 'active' ? 'Activo' : plan.status === 'draft' ? 'Borrador' : 'Archivado'}
                     </Badge>
+                    {!withMacros && <Badge variant="outline">Sin macros</Badge>}
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                     Desde el {format(new Date(plan.effective_from), "d 'de' MMMM yyyy", { locale: es })}
@@ -346,28 +354,32 @@ function ActivePlanView({ plan, structure, clientId }: { plan: DietPlan; structu
                     </TabsList>
                     {dayTypes.map(dt => (
                         <TabsContent key={dt} value={dt} className="space-y-3">
-                            <DailyOptionsRange
-                                range={savedDayRange(structure.meals.filter(m => m.day_type === dt))}
-                                reference={referenceForDayType(macroPlan, dt)}
-                            />
-                            <MealsList meals={structure.meals.filter(m => m.day_type === dt)} />
+                            {withMacros && (
+                                <DailyOptionsRange
+                                    range={savedDayRange(structure.meals.filter(m => m.day_type === dt))}
+                                    reference={referenceForDayType(macroPlan, dt)}
+                                />
+                            )}
+                            <MealsList meals={structure.meals.filter(m => m.day_type === dt)} withMacros={withMacros} />
                         </TabsContent>
                     ))}
                 </Tabs>
             ) : (
                 <div className="space-y-3">
-                    <DailyOptionsRange
-                        range={savedDayRange(structure.meals)}
-                        reference={referenceForDayType(macroPlan, dayTypes[0] ?? 'default')}
-                    />
-                    <MealsList meals={structure.meals} />
+                    {withMacros && (
+                        <DailyOptionsRange
+                            range={savedDayRange(structure.meals)}
+                            reference={referenceForDayType(macroPlan, dayTypes[0] ?? 'default')}
+                        />
+                    )}
+                    <MealsList meals={structure.meals} withMacros={withMacros} />
                 </div>
             )}
         </div>
     )
 }
 
-function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
+function MealsList({ meals, withMacros }: { meals: DietPlanWithStructure['meals']; withMacros: boolean }) {
     return (
         <div className="space-y-2">
             {meals.map(meal => (
@@ -379,15 +391,15 @@ function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
                                 <span className="min-w-0 text-left">
                                     <span className="font-medium">{meal.name}</span>
                                     {/* En el móvil, el rango va debajo del nombre */}
-                                    <MealRangeLabel meal={meal} className="block sm:hidden" />
+                                    {withMacros && <MealRangeLabel meal={meal} className="block sm:hidden" />}
                                 </span>
-                                {mealTargetLabel(meal) && (
+                                {withMacros && mealTargetLabel(meal) && (
                                     <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">· {mealTargetLabel(meal)}</span>
                                 )}
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
-                                <MealRangeLabel meal={meal} className="hidden sm:inline" />
-                                <Badge variant="secondary" className="whitespace-nowrap">{meal.options.length} opciones</Badge>
+                                {withMacros && <MealRangeLabel meal={meal} className="hidden sm:inline" />}
+                                <Badge variant="secondary" className="whitespace-nowrap">{meal.options.length} {meal.options.length === 1 ? 'opción' : 'opciones'}</Badge>
                                 <ChevronDown className="h-4 w-4 text-muted-foreground" />
                             </div>
                         </CollapsibleTrigger>
@@ -395,7 +407,7 @@ function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
                             <div className="border-t divide-y">
                                 {meal.options.map(option => (
                                     <div key={option.id} className="p-4">
-                                        <OptionMacroView meal={meal} option={option} />
+                                        <OptionMacroView meal={meal} option={option} withMacros={withMacros} />
                                     </div>
                                 ))}
                             </div>
@@ -426,11 +438,9 @@ function MealRangeLabel({ meal, className }: { meal: DietPlanWithStructure['meal
 
 function EmptyState({
     onCreateClick,
-    onImportClick,
     draftCount,
 }: {
     onCreateClick: () => void
-    onImportClick: () => void
     draftCount: number
 }) {
     return (
@@ -445,11 +455,7 @@ function EmptyState({
             <div className="flex items-center justify-center gap-2 mt-4">
                 <Button variant="outline" onClick={onCreateClick}>
                     <Plus className="h-4 w-4 mr-1" />
-                    Crear manualmente
-                </Button>
-                <Button variant="ghost" onClick={onImportClick}>
-                    <Upload className="h-4 w-4 mr-1" />
-                    Importar CSV
+                    Nueva dieta
                 </Button>
             </div>
         </div>

@@ -99,6 +99,7 @@ function PlanViewer({ plan }: { plan: DietPlanWithStructure }) {
     // Get unique day_types from the plan's meals dynamically
     const dayTypes = [...new Set(plan.meals.map(m => m.day_type))] as DayType[]
     const [activeTab, setActiveTab] = useState(dayTypes[0] || 'default')
+    const withMacros = plan.with_macros !== false
 
     return (
         <div className="space-y-4 py-2">
@@ -107,6 +108,7 @@ function PlanViewer({ plan }: { plan: DietPlanWithStructure }) {
                 <Badge variant={plan.status === 'active' ? 'default' : 'secondary'}>
                     {plan.status === 'active' ? 'Activo' : plan.status === 'draft' ? 'Borrador' : 'Archivado'}
                 </Badge>
+                {!withMacros && <Badge variant="outline">Sin macros</Badge>}
                 <Badge variant="outline">
                     Desde: {format(new Date(plan.effective_from), 'dd MMM yyyy', { locale: es })}
                 </Badge>
@@ -134,18 +136,18 @@ function PlanViewer({ plan }: { plan: DietPlanWithStructure }) {
                     </TabsList>
                     {dayTypes.map(dt => (
                         <TabsContent key={dt} value={dt}>
-                            <MealsList meals={plan.meals.filter(m => m.day_type === dt)} />
+                            <MealsList meals={plan.meals.filter(m => m.day_type === dt)} withMacros={withMacros} />
                         </TabsContent>
                     ))}
                 </Tabs>
             ) : (
-                <MealsList meals={plan.meals} />
+                <MealsList meals={plan.meals} withMacros={withMacros} />
             )}
         </div>
     )
 }
 
-function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
+function MealsList({ meals, withMacros }: { meals: DietPlanWithStructure['meals']; withMacros: boolean }) {
     if (meals.length === 0) {
         return (
             <div className="text-center py-8 text-muted-foreground">
@@ -161,7 +163,7 @@ function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
                     <h4 className="font-medium mb-3 flex items-center gap-2">
                         <Utensils className="h-4 w-4 text-muted-foreground" />
                         {meal.name}
-                        {mealTargetLabel(meal) && (
+                        {withMacros && mealTargetLabel(meal) && (
                             <span className="text-xs font-normal tabular-nums text-muted-foreground">· {mealTargetLabel(meal)}</span>
                         )}
                         <Badge variant="secondary" className="ml-auto">
@@ -172,7 +174,7 @@ function MealsList({ meals }: { meals: DietPlanWithStructure['meals'] }) {
                     <div className="space-y-3">
                         {meal.options.sort((a, b) => a.order_index - b.order_index).map(option => (
                             <div key={option.id} className="pl-4 border-l-2 border-primary/20">
-                                <OptionMacroView meal={meal} option={option} />
+                                <OptionMacroView meal={meal} option={option} withMacros={withMacros} />
                             </div>
                         ))}
                     </div>

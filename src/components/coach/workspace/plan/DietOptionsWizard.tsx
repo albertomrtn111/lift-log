@@ -48,6 +48,7 @@ import {
     mealsToInput,
     type EditorMeal,
 } from '@/lib/nutrition/diet-plan-model'
+import { DiscardChangesBar } from './diet-editor/DiscardChangesBar'
 import { MealOptionsBoard } from './diet-editor/MealOptionsBoard'
 import { DailyOptionsRange, DailyTargetSummary, MealTargetInputs, referenceForDayType, useMacroPlanReference } from './diet-editor/MealTargets'
 
@@ -219,29 +220,7 @@ export function DietOptionsWizard({
                 )}
 
                 {confirmDiscard ? (
-                    // Aviso dentro del editor y no en otra ventana encima: con dos ventanas
-                    // cerrándose a la vez la página se quedaba sin responder a los clics.
-                    <div
-                        role="alertdialog"
-                        aria-labelledby="diet-discard-title"
-                        aria-describedby="diet-discard-text"
-                        className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-3 border-t border-destructive/40 bg-background px-4 py-4 dark:bg-card sm:-mx-6 sm:-mb-6 sm:flex-row sm:items-center sm:justify-between sm:px-6"
-                    >
-                        <div className="min-w-0">
-                            <p id="diet-discard-title" className="text-sm font-semibold">¿Descartar los cambios?</p>
-                            <p id="diet-discard-text" className="text-xs text-muted-foreground">
-                                Hay cambios sin guardar en la dieta. Si cierras ahora se pierden, y la próxima vez se abrirá la dieta guardada.
-                            </p>
-                        </div>
-                        <div className="flex shrink-0 gap-2">
-                            <Button variant="outline" autoFocus onClick={() => setConfirmDiscard(false)}>
-                                Seguir editando
-                            </Button>
-                            <Button variant="destructive" onClick={closeEditor}>
-                                Descartar cambios
-                            </Button>
-                        </div>
-                    </div>
+                    <DiscardChangesBar onKeepEditing={() => setConfirmDiscard(false)} onDiscard={closeEditor} />
                 ) : (
                 <div className="flex justify-between pt-4 border-t">
                     {step > 1 ? (

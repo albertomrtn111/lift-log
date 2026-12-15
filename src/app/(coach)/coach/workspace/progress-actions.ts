@@ -262,6 +262,7 @@ export async function getProgressData(
             .from('diet_adherence_logs')
             .select('log_date, adherence_pct')
             .eq('client_id', clientId)
+            .not('adherence_pct', 'is', null)
             .gte('log_date', dateFrom)
             .lte('log_date', dateTo)
             .order('log_date', { ascending: true })
