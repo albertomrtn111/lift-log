@@ -26,9 +26,9 @@ function mealTargetOf(meal: DietMealWithOptions) {
 }
 
 /** Opción de un plan guardado, con macros y desviación frente al objetivo de la comida */
-export function OptionMacroView({ meal, option }: { meal: DietMealWithOptions; option: DietOptionWithItems }) {
+export function OptionMacroView({ meal, option, withMacros = true }: { meal: DietMealWithOptions; option: DietOptionWithItems; withMacros?: boolean }) {
     const items = [...option.items].sort((a, b) => a.order_index - b.order_index)
-    const hasMacros = items.some(item => item.kcal != null)
+    const hasMacros = withMacros && items.some(item => item.kcal != null)
     const target = mealTargetOf(meal)
 
     return (
@@ -55,7 +55,7 @@ export function OptionMacroView({ meal, option }: { meal: DietMealWithOptions; o
                             {item.name}
                             {item.notes && <span className="text-muted-foreground/70"> ({item.notes})</span>}
                         </span>
-                        {item.kcal != null ? (
+                        {!withMacros ? null : item.kcal != null ? (
                             <span className="shrink-0 text-xs tabular-nums">{Math.round(Number(item.kcal))} kcal</span>
                         ) : !item.food_id ? (
                             <span className="shrink-0 text-[11px] text-muted-foreground/60">sin macros</span>

@@ -62,7 +62,7 @@ export default async function DietPage() {
     if (todayEntry?.diet_plan_id && todayEntry.diet_plan_id !== activeDietPlan?.id) {
         const { data: scheduled } = await supabase
             .from('diet_plans')
-            .select('id, client_id, name, meals, effective_from, effective_to, created_at')
+            .select('id, client_id, name, meals, with_macros, effective_from, effective_to, created_at')
             .eq('id', todayEntry.diet_plan_id)
             .maybeSingle()
         if (scheduled) dietPlan = scheduled
@@ -83,6 +83,7 @@ export default async function DietPage() {
                     ? JSON.parse(dietPlan.meals)
                     : dietPlan.meals,
                 effectiveFrom: dietPlan.effective_from,
+                withMacros: dietPlan.with_macros !== false,
             }
         } catch (e) {
             console.error('Error parsing diet plan:', e)

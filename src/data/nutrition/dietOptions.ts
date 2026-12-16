@@ -53,7 +53,8 @@ function buildLegacyMealsJson(meals: DietPlanInput['meals']) {
                 notes: opt.notes,
                 items: opt.items.map(item => ({
                     name: item.name,
-                    quantity: item.quantity_value ? `${item.quantity_value} ${item.quantity_unit || ''}`.trim() : '',
+                    // Sin número también vale: «un puñado», «al gusto»
+                    quantity: `${item.quantity_value || ''} ${item.quantity_unit || ''}`.trim(),
                     note: item.notes,
                     food_id: item.food_id ?? null,
                     quantity_g: item.quantity_g ?? null,
@@ -397,6 +398,7 @@ export async function createDietPlanOptions(
         effective_from: input.effective_from,
         effective_to: effectiveTo,
         change_note: input.change_note?.trim() || null,
+        with_macros: input.with_macros ?? true,
         // Description and macros not on input type currently
     }
     const { data: plan, error: planError } = await supabase
@@ -515,6 +517,7 @@ export async function updateDietPlanOptions(
             effective_from: input.effective_from,
             effective_to: input.effective_to || null,
             ...(input.change_note !== undefined && { change_note: input.change_note?.trim() || null }),
+            ...(input.with_macros !== undefined && { with_macros: input.with_macros }),
             updated_at: new Date().toISOString(),
             meals: mealsJson, // KEY: Legacy JSON field
         })
@@ -587,6 +590,7 @@ export async function duplicateDietPlanOptions(
         client_id: original.client_id,
         name: overrides.name || `${original.name} (copia)`,
         type: original.type,
+        with_macros: original.with_macros ?? true,
         status: overrides.status || 'draft',
         effective_from: overrides.effective_from || new Date().toISOString().split('T')[0],
         effective_to: overrides.effective_to,
