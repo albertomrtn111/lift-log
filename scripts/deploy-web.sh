@@ -25,7 +25,7 @@
 set -euo pipefail
 
 SSH_KEY="${NEXTTRAIN_SSH_KEY:-/Users/albertomrtn/SERVIDORALBERTO@2026}"
-SSH_HOST="${NEXTTRAIN_SSH_HOST:-alberto@72.61.167.159}"
+SSH_HOST="${NEXTTRAIN_SSH_HOST:-alberto@191.45.23.94}"
 APP_DIR=/srv/NextTrain
 SITE=https://nexttrain.ascenttech.cloud
 SERVICES="nexttrain_app supplement_reminder_worker"
