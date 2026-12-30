@@ -40,7 +40,7 @@ El despliegue:
 
 Si una build falla después de traer el código (por ejemplo, por disco lleno), el servidor ya está en la revisión de main y el script diría «Nada que desplegar» aunque los contenedores sigan con la versión anterior. Arregla la causa y repite con `REBUILD=1 scripts/deploy-web.sh`.
 
-Variables opcionales: `NEXTTRAIN_SSH_KEY` (por defecto `/Users/albertomrtn/SERVIDORALBERTO@2026`) y `NEXTTRAIN_SSH_HOST` (por defecto `alberto@72.61.167.159`).
+Variables opcionales: `NEXTTRAIN_SSH_KEY` (por defecto `/Users/albertomrtn/SERVIDORALBERTO@2026`) y `NEXTTRAIN_SSH_HOST` (por defecto `alberto@191.45.23.94`).
 
 ### Volver atrás
 
